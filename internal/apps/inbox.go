@@ -80,6 +80,14 @@ func (s *Service) WatchInbox(ctx context.Context) {
 				s.Changed(events.Inbox)
 				s.Changed(events.Library)
 				s.Changed(events.Shrink)
+				// A reconnect needs one fresh read now. As an event it could
+				// land on the snapshot of the start-up wake and add a second
+				// read when that snapshot expires.
+				select {
+				case s.shrinkWake <- struct{}{}:
+				default:
+				}
+				return
 			case events.Inbox:
 				s.Changed(events.Inbox)
 				return
