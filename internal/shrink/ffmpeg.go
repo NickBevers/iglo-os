@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -225,6 +226,58 @@ func keptAudio(p Probe, kind string) []Stream {
 	}
 	return all
 }
+
+// partialSubtitle reports a track with only signs and songs. Dual audio
+// releases flag it default and forced for the dub, like Death March by
+// YURASUKA, checked 2026-11-29.
+func partialSubtitle(s Stream) bool {
+	title := strings.ToLower(s.Tags["title"])
+	if strings.Contains(title, "full") || strings.Contains(title, "dialog") {
+		return false
+	}
+	return s.Disposition["forced"] != 0 || strings.Contains(title, "sign") || strings.Contains(title, "song")
+}
+
+// subtitleDispositions moves the default from a signs and songs track to the
+// full track in its language, when an anime keeps only Japanese audio. With
+// the dub gone, the signs track alone leaves the dialogue untranslated. The
+// result holds the new dispositions by stream index.
+func subtitleDispositions(p Probe, kind string, audio []Stream) map[int]map[string]int {
+	if (kind != "anime" && kind != "anime-movies") || len(audio) == 0 {
+		return nil
+	}
+	for _, s := range audio {
+		if s.Tags["language"] != "jpn" {
+			return nil
+		}
+	}
+	subs := []Stream{}
+	for _, s := range p.Streams {
+		if s.Type == "subtitle" {
+			subs = append(subs, s)
+		}
+	}
+	i := slices.IndexFunc(subs, func(s Stream) bool { return s.Disposition["default"] != 0 })
+	if i < 0 || !partialSubtitle(subs[i]) {
+		return nil
+	}
+	partial := subs[i]
+	j := slices.IndexFunc(subs, func(s Stream) bool {
+		return !partialSubtitle(s) && s.Tags["language"] == partial.Tags["language"]
+	})
+	if j < 0 {
+		return nil
+	}
+	full := subs[j]
+	cleared := maps.Clone(partial.Disposition)
+	cleared["default"], cleared["forced"] = 0, 0
+	chosen := maps.Clone(full.Disposition)
+	if chosen == nil {
+		chosen = map[string]int{}
+	}
+	chosen["default"] = 1
+	return map[int]map[string]int{partial.Index: cleared, full.Index: chosen}
+}
 func lossless(s Stream) bool {
 	return s.Codec == "flac" || s.Codec == "truehd" || s.Codec == "alac" || strings.HasPrefix(s.Codec, "pcm_") || (s.Codec == "dts" && (strings.Contains(strings.ToUpper(s.Profile), "MA") || strings.Contains(strings.ToUpper(s.Profile), "MASTER")))
 }
@@ -272,6 +325,7 @@ func Estimate(p Probe, kind, profile string) int64 {
 // Jellyfin FFmpeg 7 QSV settings were measured on the owner's UHD 770,
 // checked 2026-11-08. Debian's QSV runtime is not a substitute. Metadata and
 // dispositions are mapped explicitly so removing an audio stream keeps them.
+// Anime without its dub gets the full subtitles as default, not signs only.
 func Arguments(p Probe, kind, profile, input, output string, gpu bool) []string {
 	a := []string{"-nostdin", "-v", "error", "-n", "-progress", "pipe:1"}
 	if gpu {
@@ -322,11 +376,16 @@ func Arguments(p Probe, kind, profile, input, output string, gpu bool) []string 
 		}
 	}
 	specs := map[string]string{"video": "v", "audio": "a", "subtitle": "s", "attachment": "t"}
+	subtitles := subtitleDispositions(p, kind, audio)
 	for _, s := range selected {
 		spec := fmt.Sprintf("%s:%d", specs[s.Type], groups[s.Type])
 		groups[s.Type]++
+		dispositions := s.Disposition
+		if d, ok := subtitles[s.Index]; ok && s.Type == "subtitle" {
+			dispositions = d
+		}
 		names := []string{}
-		for name, on := range s.Disposition {
+		for name, on := range dispositions {
 			if on != 0 {
 				names = append(names, name)
 			}

@@ -34,7 +34,8 @@ Standard or 0.37 GB with High. The rows and selection summary show the current
 size and an estimate for that profile. Actual output varies. The GPU encodes
 HEVC where available, with a CPU fallback. Anime keeps Japanese audio when
 present. If there is no Japanese track, it keeps all audio. Subtitles and fonts
-stay.
+stay. When only Japanese audio is left and the default subtitle has just signs
+and songs, the full subtitles in that language become the default instead.
 
 Choose **Shrink…**, review the numbers and tick **I understand the originals
 are replaced**. Only then can you confirm. **The originals are replaced and
@@ -158,7 +159,12 @@ Other kinds keep all tracks. FLAC, TrueHD, PCM, ALAC and DTS-HD MA become Opus:
 160 kbps for up to two channels, 384 kbps through six channels, 512 kbps above
 six channels. Multichannel Opus uses mapping family 1. Lossy audio is copied.
 Subtitles, attachments, chapters, ordinary metadata and stream dispositions
-are kept. Attached cover images are mapped and copied as video streams.
+are kept, with one exception. Dual audio releases often flag a signs and songs
+track default and forced, for the dub. When an anime keeps only Japanese audio
+and its default subtitle is such a track, that track loses both flags and the
+first full track in its language becomes the default. A track counts as signs
+and songs when it is forced or its title has "sign" or "song", unless the title
+says "full" or "dialog". Without a full track in that language nothing changes. Attached cover images are mapped and copied as video streams.
 Re-encoded video and audio lose old mkvmerge statistics tags, including `BPS`,
 `NUMBER_OF_BYTES`, `NUMBER_OF_FRAMES`, `DURATION` and `_STATISTICS_*`, with their
 language suffixes. Copied streams retain their unchanged metadata.
