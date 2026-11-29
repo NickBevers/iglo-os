@@ -1,6 +1,7 @@
 package shrink
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -174,5 +175,59 @@ func TestFirstError(t *testing.T) {
 	}
 	if got := firstError("libva info: only\n\n"); got != "" {
 		t.Fatalf("firstError = %q", got)
+	}
+}
+
+// The tracks of a dual audio Death March episode, as ffprobe showed them on
+// 2026-11-29.
+func dualAudioProbe() Probe {
+	return Probe{Streams: []Stream{
+		{Index: 0, Type: "video", Codec: "hevc", Width: 1920, Height: 1080},
+		{Index: 1, Type: "audio", Codec: "flac", Channels: 6, Tags: map[string]string{"language": "eng"}, Disposition: map[string]int{"default": 1}},
+		{Index: 2, Type: "audio", Codec: "flac", Channels: 2, Tags: map[string]string{"language": "jpn"}, Disposition: map[string]int{"default": 1}},
+		{Index: 3, Type: "subtitle", Codec: "ass", Tags: map[string]string{"language": "eng", "title": "Signs & Songs [Asakura]"}, Disposition: map[string]int{"default": 1, "forced": 1}},
+		{Index: 4, Type: "subtitle", Codec: "ass", Tags: map[string]string{"language": "eng", "title": "Full Subtitles [Asakura]"}, Disposition: map[string]int{"default": 0, "forced": 0}},
+	}}
+}
+
+func TestAnimeWithoutDubDefaultsToFullSubtitles(t *testing.T) {
+	a := strings.Join(Arguments(dualAudioProbe(), "anime", "standard", "in.mkv", "out.mkv", false), " ")
+	if !strings.Contains(a, "-disposition:s:0 0 ") || !strings.Contains(a, "-disposition:s:1 default ") {
+		t.Fatal(a)
+	}
+
+	// Series keep the dub, so the signs track stays the default.
+	a = strings.Join(Arguments(dualAudioProbe(), "series", "standard", "in.mkv", "out.mkv", false), " ")
+	if !strings.Contains(a, "-disposition:s:0 default+forced ") || !strings.Contains(a, "-disposition:s:1 0 ") {
+		t.Fatal(a)
+	}
+
+	// Anything else keeps the dispositions of the source.
+	for name, change := range map[string]func(*Probe){
+		"no japanese audio":            func(p *Probe) { p.Streams[2].Tags["language"] = "eng" },
+		"full track is default":        func(p *Probe) { p.Streams[3].Disposition = map[string]int{}; p.Streams[4].Disposition["default"] = 1 },
+		"no full track":                func(p *Probe) { p.Streams = p.Streams[:4] },
+		"full track in other language": func(p *Probe) { p.Streams[4].Tags["language"] = "spa" },
+	} {
+		p := dualAudioProbe()
+		change(&p)
+		a := " " + strings.Join(Arguments(p, "anime", "standard", "in.mkv", "out.mkv", false), " ") + " "
+		n := 0
+		for _, s := range p.Streams {
+			if s.Type != "subtitle" {
+				continue
+			}
+			want := "0"
+			switch {
+			case s.Disposition["default"] != 0 && s.Disposition["forced"] != 0:
+				want = "default+forced"
+			case s.Disposition["default"] != 0:
+				want = "default"
+			}
+			if arg := fmt.Sprintf(" -disposition:s:%d %s ", n, want); !strings.Contains(a, arg) {
+				t.Errorf("%s: want%s in %s", name, arg, a)
+			}
+			n++
+		}
 	}
 }
