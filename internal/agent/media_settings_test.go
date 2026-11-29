@@ -132,7 +132,17 @@ func TestChangeMediaSettings(t *testing.T) {
 	if unchanged, err := os.ReadFile(path); err != nil || string(unchanged) != string(want) {
 		t.Fatalf("running settings changed: %s, %v", unchanged, err)
 	}
+	// The shell creates the exit file before it writes the code.
+	if err := os.WriteFile(installer.exitPath(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status := installer.Status(); status.State != UpgradeRunning {
+		t.Fatalf("empty exit file while running = %+v", status)
+	}
 	unit.running = false
+	if status := installer.Status(); status.State != UpgradeFailed || status.Message != "the media settings change stopped before it finished" {
+		t.Fatalf("empty exit file after the shell = %+v", status)
+	}
 	if err := os.WriteFile(installer.exitPath(), []byte("1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -700,9 +700,11 @@ func (i *AppInstaller) Status() AppInstallStatus {
 		return status
 	}
 
+	// The shell and the mock create the exit file before they write the code,
+	// so an empty file is a code that is not there yet.
 	exit, err := os.ReadFile(i.exitPath())
 	switch {
-	case err == nil:
+	case err == nil && strings.TrimSpace(string(exit)) != "":
 		if info, statErr := os.Stat(i.exitPath()); statErr == nil {
 			status.FinishedAt = info.ModTime()
 		}
