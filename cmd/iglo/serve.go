@@ -99,6 +99,8 @@ func serve() error {
 		Agent:    agentClient,
 		SelfVMID: cfg.SelfVMID,
 		Logger:   logger,
+		// The agent checks whether the host can have one.
+		HostSnapshots: agentClient,
 	})
 	if err != nil {
 		return err

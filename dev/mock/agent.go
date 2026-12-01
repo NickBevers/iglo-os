@@ -82,6 +82,7 @@ func serveAgent(socket string) error {
 	mux.HandleFunc("GET /v1/upgrade", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, agent.UpgradeStatus{State: agent.UpgradeIdle})
 	})
+	(&fakeHostSnapshots{}).register(mux)
 	mux.HandleFunc("POST /v1/jobs", fake.startJob)
 	mux.HandleFunc("GET /v1/jobs/{id}", fake.job)
 	mux.HandleFunc("GET /v1/logs/journal", journal)

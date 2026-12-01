@@ -1,7 +1,8 @@
 // Package updates keeps the Proxmox host and its containers up to date.
 // Containers get a snapshot before each update and roll back when it fails.
-// The host can't be snapshotted, so it is only checked on the schedule and
-// updated when the user clicks.
+// The host gets an LVM snapshot of its root volume when it has room for one.
+// Its rollback needs a reboot, so the user starts it, never this package. The
+// host is only checked on the schedule and updated when the user clicks.
 package updates
 
 import (
@@ -33,6 +34,7 @@ const (
 
 var (
 	ErrBusy            = errors.New("an update or check is already running")
+	ErrNoHostSnapshots = errors.New("this host has no snapshots")
 	ErrInvalidSettings = errors.New("invalid settings")
 )
 
@@ -49,6 +51,14 @@ type Agent interface {
 	RunJob(ctx context.Context, request agent.JobRequest) (agent.Job, error)
 }
 
+// HostSnapshots is the snapshot of the host's root volume, through the agent.
+type HostSnapshots interface {
+	HostSnapshot(ctx context.Context) (agent.HostSnapshotView, error)
+	CreateHostSnapshot(ctx context.Context) (agent.HostSnapshotView, error)
+	RollbackHost(ctx context.Context) error
+	RemoveHostSnapshot(ctx context.Context) error
+}
+
 type Notifier interface {
 	Send(ctx context.Context, text string) error
 }
@@ -58,6 +68,8 @@ type Options struct {
 	DataDir string
 	Proxmox Proxmox
 	Agent   Agent
+	// HostSnapshots is nil when the host can't have them, like in tests.
+	HostSnapshots HostSnapshots
 	// SelfVMID is the manager's own container. The schedule skips it, and a
 	// failed manual update does not roll it back, because that would stop us mid-run.
 	SelfVMID int
@@ -203,9 +215,26 @@ func (s *Service) checkAll(ctx context.Context) Run {
 func (s *Service) updateHost(ctx context.Context) Run {
 	run := s.newRun(RunHostUpdate, "Proxmox host", 0, false)
 
+	if s.HostSnapshots != nil {
+		view, err := s.HostSnapshots.HostSnapshot(ctx)
+		if err != nil {
+			return s.finishRun(run, RunFailed, "Could not check for a snapshot of the host, so nothing was updated: "+err.Error(), "")
+		}
+		if view.Supported {
+			if _, err := s.HostSnapshots.CreateHostSnapshot(ctx); err != nil {
+				return s.finishRun(run, RunFailed, "Could not create a snapshot of the host, so nothing was updated: "+err.Error(), "")
+			}
+			run.Snapshot = agent.HostSnapshotName
+		}
+	}
+
 	job, err := s.Agent.RunJob(ctx, agent.JobRequest{Kind: agent.HostUpgrade})
 	if err != nil || job.Status != agent.JobSucceeded {
-		return s.finishRun(run, RunFailed, "The update failed. Nothing was rolled back: the host has no snapshots.", jobError(job, err))
+		// A rollback restarts the host, so it is the user's call.
+		if run.Snapshot != "" {
+			return s.finishRun(run, RunFailed, "The update failed. The snapshot from before it is kept: roll back on the Updates page to undo it. That restarts the host.", logOrError(job, jobError(job, err)))
+		}
+		return s.finishRun(run, RunFailed, "The update failed. Nothing was rolled back: the host has no snapshots.", logOrError(job, jobError(job, err)))
 	}
 
 	s.mu.Lock()
@@ -219,8 +248,49 @@ func (s *Service) updateHost(ctx context.Context) Run {
 	if job.RebootRequired {
 		message = "Updated. A new kernel is installed: reboot the host to use it."
 	}
+	if run.Snapshot != "" {
+		message += " The snapshot from before the update is kept for 2 days, so you can roll back."
+	}
 
 	return s.finishRun(run, RunSucceeded, message, job.Log)
+}
+
+// StartHostRollback merges the host snapshot back. The agent restarts the
+// host, so the manager restarts with it.
+func (s *Service) StartHostRollback(ctx context.Context) error {
+	if s.HostSnapshots == nil {
+		return ErrNoHostSnapshots
+	}
+	return s.start(ctx, "Rolling back the Proxmox host", func(ctx context.Context) {
+		run := s.newRun(RunHostRollback, "Proxmox host", 0, false)
+		run.Snapshot = agent.HostSnapshotName
+		if err := s.HostSnapshots.RollbackHost(ctx); err != nil {
+			s.finishRun(run, RunFailed, "Could not roll back the host: "+err.Error(), "")
+			return
+		}
+		// The host comes back as it was before the update, so the last
+		// check no longer holds.
+		s.mu.Lock()
+		s.state.Host = Target{Name: "Proxmox host"}.withLists()
+		s.mu.Unlock()
+		run = s.finishRun(run, RunRolledBack, "Rolled back. The host restarts now, and the containers with it. Check for updates after it is back.", "")
+		s.Notify(ctx, runMessage(run))
+	})
+}
+
+// KeepHostUpdate drops the host snapshot, which keeps the update.
+func (s *Service) KeepHostUpdate(ctx context.Context) error {
+	if s.HostSnapshots == nil {
+		return ErrNoHostSnapshots
+	}
+	s.mu.Lock()
+	busy := s.busy != ""
+	s.mu.Unlock()
+	if busy {
+		return ErrBusy
+	}
+	defer s.publishChanged()
+	return s.HostSnapshots.RemoveHostSnapshot(ctx)
 }
 
 func (s *Service) updateGuest(ctx context.Context, vmid int, scheduled bool) Run {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"iglo/internal/agent"
 	"iglo/internal/updates"
 )
 
@@ -38,6 +39,28 @@ func (s *server) updatesHost(w http.ResponseWriter, r *http.Request) {
 	s.startUpdate(w, s.Updates.StartHostUpdate(s.Background))
 }
 
+func (s *server) updatesHostRollback(w http.ResponseWriter, r *http.Request) {
+	s.startUpdate(w, s.Updates.StartHostRollback(s.Background))
+}
+
+// updatesKeepHost keeps the host update by dropping its snapshot.
+func (s *server) updatesKeepHost(w http.ResponseWriter, r *http.Request) {
+	err := s.Updates.KeepHostUpdate(r.Context())
+	switch {
+	case errors.Is(err, updates.ErrBusy):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, updates.ErrNoHostSnapshots):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, agent.ErrHostSnapshotMissing):
+		writeError(w, http.StatusNotFound, "there is no snapshot of the host")
+	case err != nil:
+		s.Logger.Error("remove host snapshot", "error", err)
+		writeError(w, http.StatusBadGateway, "could not remove the snapshot of the host")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (s *server) updatesGuest(w http.ResponseWriter, r *http.Request) {
 	vmid, err := strconv.Atoi(r.PathValue("vmid"))
 	if err != nil || vmid < 100 {
@@ -52,6 +75,8 @@ func (s *server) startUpdate(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, updates.ErrBusy):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, updates.ErrNoHostSnapshots):
+		writeError(w, http.StatusNotFound, err.Error())
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, err.Error())
 	default:

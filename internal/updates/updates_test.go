@@ -108,6 +108,7 @@ type fakeAgent struct {
 	failVMID map[int]bool
 	checks   map[int]agent.Job
 	host     agent.Job
+	failHost bool
 	jobs     []agent.JobRequest
 }
 
@@ -119,6 +120,10 @@ func (f *fakeAgent) RunJob(_ context.Context, request agent.JobRequest) (agent.J
 	switch request.Kind {
 	case agent.HostCheck:
 		return f.host, nil
+	case agent.HostUpgrade:
+		if f.failHost {
+			return agent.Job{Status: agent.JobFailed, Error: "exit status 100", Log: "E: broken packages"}, nil
+		}
 	case agent.GuestCheck:
 		return f.checks[request.VMID], nil
 	case agent.GuestUpdate:
@@ -441,3 +446,5 @@ func TestLiveUpdatesIgnoreCheckTimes(t *testing.T) {
 		t.Fatal("busy state did not publish")
 	}
 }
+
+func waitABit() { time.Sleep(5 * time.Millisecond) }

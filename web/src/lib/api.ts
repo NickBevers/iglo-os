@@ -328,7 +328,7 @@ export type Schedule = { enabled: boolean; weekday: number; hour: number; minute
 
 export type UpdateRun = {
     id: string
-    kind: 'check' | 'host-update' | 'guest-update'
+    kind: 'check' | 'host-update' | 'guest-update' | 'host-rollback'
     target: string
     vmid?: number
     scheduled: boolean
@@ -346,8 +346,24 @@ export type Updates = {
     nextRun: string | null
     ntfy: { configured: boolean; server: string; topic: string; hasToken: boolean }
     host: UpdateTarget
+    hostSnapshot?: HostSnapshotView
     guests: GuestUpdates[]
     history: UpdateRun[]
+}
+
+// HostSnapshotView is the LVM snapshot of the host's root volume.
+export type HostSnapshotView = {
+    supported: boolean
+    reason?: string
+    snapshot?: {
+        name: string
+        createdAt: string
+        expiresAt: string
+        sizeBytes: number
+        usedPercent: number
+        invalid?: boolean
+        merging?: boolean
+    }
 }
 
 export type JellyfinNowPlaying = {
@@ -964,6 +980,8 @@ export const api = {
     updateRun: (id: string) => request<UpdateRun>('GET', `/updates/runs/${id}`),
     checkUpdates: () => request<void>('POST', '/updates/check'),
     updateHost: () => request<void>('POST', '/updates/host'),
+    rollbackHost: () => request<void>('POST', '/updates/host/rollback'),
+    keepHostUpdate: () => request<void>('DELETE', '/updates/host/snapshot'),
     updateGuest: (vmid: number) => request<void>('POST', `/updates/guests/${vmid}`),
     saveUpdateSettings: (settings: UpdateSettings) => request<void>('PUT', '/updates/settings', settings),
     testNotification: () => request<void>('POST', '/updates/test-notification'),

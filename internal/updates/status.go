@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
+
+	"iglo/internal/agent"
+	"iglo/internal/proxmox"
 )
 
 var ErrRunNotFound = errors.New("run not found")
@@ -26,18 +30,38 @@ type NtfyView struct {
 
 type View struct {
 	// Busy describes the running operation. Empty means idle.
-	Busy     string      `json:"busy"`
-	Schedule Schedule    `json:"schedule"`
-	NextRun  *time.Time  `json:"nextRun"`
-	Ntfy     NtfyView    `json:"ntfy"`
-	Host     Target      `json:"host"`
-	Guests   []GuestView `json:"guests"`
+	Busy     string     `json:"busy"`
+	Schedule Schedule   `json:"schedule"`
+	NextRun  *time.Time `json:"nextRun"`
+	Ntfy     NtfyView   `json:"ntfy"`
+	Host     Target     `json:"host"`
+	// HostSnapshot is nil when the agent could not say.
+	HostSnapshot *agent.HostSnapshotView `json:"hostSnapshot,omitempty"`
+	Guests       []GuestView             `json:"guests"`
 	// History has no logs, to keep polling light. Use Run for the log.
 	History []Run `json:"history"`
 }
 
 func (s *Service) Status(ctx context.Context) (View, error) {
-	resources, err := s.Proxmox.Resources(ctx)
+	var (
+		resources []proxmox.Resource
+		err       error
+		snapshot  *agent.HostSnapshotView
+		group     sync.WaitGroup
+	)
+	group.Go(func() { resources, err = s.Proxmox.Resources(ctx) })
+	if s.HostSnapshots != nil {
+		group.Go(func() {
+			view, err := s.HostSnapshots.HostSnapshot(ctx)
+			if err != nil {
+				// The page still works, only without the snapshot.
+				s.Logger.Debug("host snapshot status", "error", err)
+				return
+			}
+			snapshot = &view
+		})
+	}
+	group.Wait()
 	if err != nil {
 		return View{}, err
 	}
@@ -47,12 +71,13 @@ func (s *Service) Status(ctx context.Context) (View, error) {
 
 	settings := s.state.Settings
 	view := View{
-		Busy:     s.busy,
-		Schedule: settings.Schedule,
-		Ntfy:     NtfyView{Configured: settings.Ntfy.Topic != "", Server: settings.Ntfy.Server, Topic: settings.Ntfy.Topic, HasToken: settings.Ntfy.Token != ""},
-		Host:     s.state.Host.withLists(),
-		Guests:   []GuestView{},
-		History:  make([]Run, 0, len(s.state.History)),
+		Busy:         s.busy,
+		Schedule:     settings.Schedule,
+		Ntfy:         NtfyView{Configured: settings.Ntfy.Topic != "", Server: settings.Ntfy.Server, Topic: settings.Ntfy.Topic, HasToken: settings.Ntfy.Token != ""},
+		Host:         s.state.Host.withLists(),
+		HostSnapshot: snapshot,
+		Guests:       []GuestView{},
+		History:      make([]Run, 0, len(s.state.History)),
 	}
 	if settings.Schedule.Enabled {
 		next := nextSlot(settings.Schedule, s.Now())
