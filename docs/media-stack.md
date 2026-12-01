@@ -149,6 +149,16 @@ Install, Update, VPN changes and FlareSolverr changes use `iglo-arr media render
 
 Cleanup follows Radarr v6.4.4.10685 `QualityProfileService.Delete` and `RefreshMovieService.cs:136-147`, as supplied in the review on 2026-11-08. The local Seerr v3.5.1 `MediaRequest.ts:266-346` stores a request's profile ID, and `sub.ts:263-266` uses it on approval. Its request list route and status constants were not supplied. Iglo-OS assumes `GET /api/v1/request?filter=all&take=100&skip=N`, with `pageInfo.results` as the total. It reads every page and conservatively keeps profiles referenced by any movie request, including pending and approved requests. A failed read or missing pagination keeps the profiles and logs the reason.
 
+## Series in 4K when available
+
+Sonarr has a **4K when available (Iglo-OS)** profile next to WEB-1080p. There is no switch: new series stay on WEB-1080p, and you opt in per series. To pick it, open the series in Sonarr, choose **Edit** and set **Quality Profile**. For a new request, choose it in Seerr's request dialog. A search in Sonarr starts the download.
+
+It prefers Bluray-2160p, then WEB 2160p (WEB-DL and WEBRip). When no 4K release exists, it takes WEB 1080p, and it upgrades once when 4K shows up. Upgrades stop at WEB 2160p. Remux is left out. A series that never had a 4K release, like a show from before 4K, stays at 1080p on this profile. The upgrade means a second download, so choose WEB-1080p for a series where 4K doesn't matter.
+
+Recyclarr creates it from TRaSH's **WEB-2160p** profile, ID `d1498e7d189fbe6c7110ceaabb7473e6`, with the same overrides as the film profile. The guide's default groups add HDR (500), the x265 (no HDR/DV) penalty, the unwanted formats and the streaming boosts. Iglo-OS adds HDR10+ Boost at its guide score and gives DV without HDR fallback and x265 (HD) -10000, for the same reasons as films. Checked on 2026-12-01 against the Recyclarr v8.8.0 profile schema and the guide clone on the host.
+
+Series in 4K share the one series size limit, because Sonarr has one set of quality sizes. A series limit below what 4K needs makes Sonarr fall back to 1080p. Keep **No limit** for series when you use this profile.
+
 ## Maximum download size
 
 Open **Languages** on the media stack card for **Maximum download size**. Series, Dutch series and anime share one limit because Sonarr's quality definitions apply to all series. Films have separate Radarr limits for **Films in HD (1080p and lower)** and **Films in 4K**. The choices show sizes per 24-minute episode or 2-hour film. They use decimal GB (1000 MB), rounded down to whole MB per minute of runtime. The 4K choices are 40 GB (333 MB/min), 25 GB (208 MB/min), 20 GB (166 MB/min) and 15 GB (125 MB/min). A saved value outside the choices appears as **Custom** and stays available until you close the dialog.
