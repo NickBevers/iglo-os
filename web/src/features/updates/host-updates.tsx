@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RotateCwIcon, TriangleAlertIcon } from 'lucide-react'
+import { HistoryIcon, RotateCwIcon, TriangleAlertIcon } from 'lucide-react'
 
 import {
     AlertDialog,
@@ -15,15 +15,24 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type UpdateTarget } from '@/lib/api'
-import { formatRelative } from '@/lib/format'
+import { api, type HostSnapshotView, type UpdateTarget } from '@/lib/api'
+import { formatDateTime, formatRelative } from '@/lib/format'
 import { PackageList } from './package-list'
 import { useStartUpdate } from './use-updates'
 
-export function HostUpdates({ host, busy }: { host: UpdateTarget; busy: boolean }) {
+export function HostUpdates({
+    host,
+    snapshot,
+    busy,
+}: {
+    host: UpdateTarget
+    snapshot?: HostSnapshotView
+    busy: boolean
+}) {
     const start = useStartUpdate()
     const [confirmOpen, setConfirmOpen] = useState(false)
     const count = host.packages.length
+    const merging = Boolean(snapshot?.snapshot?.merging)
 
     return (
         <Card>
@@ -36,15 +45,16 @@ export function HostUpdates({ host, busy }: { host: UpdateTarget; busy: boolean 
                 </CardDescription>
                 <CardAction>
                     <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-                        <AlertDialogTrigger render={<Button disabled={busy || count === 0} />}>
+                        <AlertDialogTrigger render={<Button disabled={busy || merging || count === 0} />}>
                             Install updates
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                             <AlertDialogHeader>
                                 <AlertDialogTitle>Update the Proxmox host?</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                    This installs {count} updates with apt. The host has no snapshots, so a bad update
-                                    can not be rolled back automatically. Containers keep running.
+                                    {snapshot?.supported
+                                        ? `This installs ${count} updates with apt. First the host gets a snapshot, so you can roll back the update for 2 days. A rollback restarts the host. Containers keep running during the update.`
+                                        : `This installs ${count} updates with apt. ${snapshot?.reason ?? 'The host has no snapshots.'} So a bad update can not be rolled back. Containers keep running.`}
                                 </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -63,7 +73,8 @@ export function HostUpdates({ host, busy }: { host: UpdateTarget; busy: boolean 
                 </CardAction>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-                {host.rebootRequired && (
+                {snapshot?.snapshot && <HostSnapshotAlert snapshot={snapshot.snapshot} busy={busy} />}
+                {host.rebootRequired && !merging && (
                     <Alert>
                         <RotateCwIcon />
                         <AlertTitle>Reboot needed</AlertTitle>
@@ -80,5 +91,93 @@ export function HostUpdates({ host, busy }: { host: UpdateTarget; busy: boolean 
                 <PackageList target={host} />
             </CardContent>
         </Card>
+    )
+}
+
+type Snapshot = NonNullable<HostSnapshotView['snapshot']>
+
+// HostSnapshotAlert offers to keep the update or roll the host back.
+function HostSnapshotAlert({ snapshot, busy }: { snapshot: Snapshot; busy: boolean }) {
+    const start = useStartUpdate()
+    const [confirmOpen, setConfirmOpen] = useState(false)
+
+    if (snapshot.merging) {
+        return (
+            <Alert>
+                <RotateCwIcon />
+                <AlertTitle>Rolling back</AlertTitle>
+                <AlertDescription>
+                    The host restarts and puts its disk back as it was before the update. This page works again once the
+                    manager is back up.
+                </AlertDescription>
+            </Alert>
+        )
+    }
+
+    if (snapshot.invalid) {
+        return (
+            <Alert variant="destructive">
+                <TriangleAlertIcon />
+                <AlertTitle>The snapshot ran out of space</AlertTitle>
+                <AlertDescription>
+                    It can not roll back anything any more, and is removed soon. The update itself is fine.
+                </AlertDescription>
+            </Alert>
+        )
+    }
+
+    const used = Math.round(snapshot.usedPercent)
+
+    return (
+        <Alert>
+            <HistoryIcon />
+            <AlertTitle>Snapshot from before the update</AlertTitle>
+            <AlertDescription className="flex flex-col gap-3">
+                <p>
+                    Taken {formatRelative(snapshot.createdAt)}. It stays until {formatDateTime(snapshot.expiresAt)}, and
+                    is {used}% full.
+                    {used >= 80 && ' When it is full, it can no longer roll back. Keep the update or roll back soon.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy || start.isPending}
+                        onClick={() => start.mutate(api.keepHostUpdate)}
+                    >
+                        Keep this update
+                    </Button>
+                    <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+                        <AlertDialogTrigger
+                            render={<Button size="sm" variant="destructive" disabled={busy || start.isPending} />}
+                        >
+                            Roll back…
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Roll back the Proxmox host?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    The host restarts with its disk as it was before the update, and all containers
+                                    restart with it. Changes on the host since then are lost too, like Proxmox settings
+                                    or a container you created. The disks of the containers stay as they are.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                    variant="destructive"
+                                    onClick={() => {
+                                        setConfirmOpen(false)
+                                        start.mutate(api.rollbackHost)
+                                    }}
+                                >
+                                    Roll back and restart
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                </div>
+            </AlertDescription>
+        </Alert>
     )
 }

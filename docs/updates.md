@@ -5,10 +5,56 @@
 The Updates page checks the Proxmox host and all running containers for updates. It uses apt and Docker Compose images.
 
 - **Containers**: once a week (Sunday 04:00 by default), each container with auto-update on gets a snapshot and then its updates. If the update fails, or the container stops, the manager rolls it back to the snapshot. The last 3 snapshots are kept.
-- **Proxmox host**: the schedule only checks it, because the host has no snapshots. Install host updates from the dashboard. The page tells you when a new kernel needs a reboot.
+- **Proxmox host**: the schedule only checks it. Install host updates from the dashboard. The page tells you when a new kernel needs a reboot. When the host has room for it, it gets a snapshot first, so you can roll the update back. See [host snapshots](#host-snapshots).
 - **Scoped Photos, Music, Video tools and Gaming containers** never get automatic disk rollback, including through this page. Their NAS data cannot be rewound with the local database or queue. Inspect a failed operation and use the application recovery procedure.
 - **The manager itself** is never updated by the schedule, and a failed update of it is not rolled back automatically.
 - **Apps of Iglo-OS** run images pinned to a digest, so the weekly run finds no new images for them. Their new versions come with a new Iglo-OS version, through **Update** on the Apps page. Legacy stacks use snapshots; scoped apps export their application data and require deliberate recovery.
+
+## Host snapshots
+
+Proxmox can't snapshot the host itself, only containers. On a default ext4
+install, the system disk of the host (`/`) is a plain LVM volume, `pve/root`,
+and the containers live in the thin pool `pve/data`. A classic LVM snapshot of
+`pve/root` works there. It uses the free space of the volume group, not the
+thin pool, so the space the containers can grow into stays the same.
+
+Before a host update, the host agent:
+
+1. checks that `/` is a plain LVM volume, that the host doesn't boot through
+   `proxmox-boot-tool`, and that the volume group has at least 2 GB free;
+2. saves the files of the EFI partition (`/boot/efi`) to
+   `/var/lib/iglo-agent/host-snapshot/efi.tar`, because GRUB updates write
+   there and the partition is not part of `/`;
+3. takes the snapshot `iglo-preupdate`, with all free space of the volume group
+   up to 8 GB.
+
+If any check fails, the update runs without a snapshot, like before, and the
+page says why. If the snapshot itself fails, nothing is updated. An apt
+upgrade with a new kernel writes about 1 to 2 GB.
+
+After the update, the Updates page shows the snapshot with two choices:
+
+- **Keep this update** removes the snapshot.
+- **Roll back…** puts the EFI files back, asks LVM to merge the snapshot into
+  `pve/root`, and restarts the host. LVM merges it while the host starts, so
+  the host comes back exactly as before the update, kernel included. All
+  containers restart with it. Changes on the host since the snapshot are lost
+  too, like Proxmox settings or a container you created in between. The disks
+  of the containers don't change.
+
+A failed update never rolls back by itself, because a rollback restarts the
+host. The page offers it instead.
+
+While the snapshot exists, every first write to a block of `/` is copied into
+it. That costs a little speed, and it fills the snapshot over time. A full
+snapshot stops working: the host is fine, but it can't roll back any more. So
+the agent removes the snapshot after 2 days, or at once when it is full. The
+page shows how full it is. A new host update replaces an old snapshot.
+
+To check it by hand on the host: `lvs pve` lists `iglo-preupdate` with its
+origin `root` and how full it is.
+
+Checked against lvm2 2.03.31 on Proxmox VE 9 (Debian 13), on 30 November 2026.
 
 ## Notifications
 

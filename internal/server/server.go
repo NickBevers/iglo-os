@@ -63,6 +63,8 @@ type Updates interface {
 	Run(id string) (updates.Run, error)
 	StartCheck(ctx context.Context) error
 	StartHostUpdate(ctx context.Context) error
+	StartHostRollback(ctx context.Context) error
+	KeepHostUpdate(ctx context.Context) error
 	StartGuestUpdate(ctx context.Context, vmid int) error
 	SaveSettings(input updates.SettingsInput) error
 	SendTestNotification(ctx context.Context) error
@@ -215,6 +217,8 @@ func New(options Options) http.Handler {
 	mux.Handle("GET /api/updates/runs/{id}", s.requireSession(http.HandlerFunc(s.updatesRun)))
 	mux.Handle("POST /api/updates/check", s.requireSession(http.HandlerFunc(s.updatesCheck)))
 	mux.Handle("POST /api/updates/host", s.requireSession(http.HandlerFunc(s.updatesHost)))
+	mux.Handle("POST /api/updates/host/rollback", s.requireSession(http.HandlerFunc(s.updatesHostRollback)))
+	mux.Handle("DELETE /api/updates/host/snapshot", s.requireSession(http.HandlerFunc(s.updatesKeepHost)))
 	mux.Handle("POST /api/updates/guests/{vmid}", s.requireSession(http.HandlerFunc(s.updatesGuest)))
 	mux.Handle("PUT /api/updates/settings", s.requireSession(http.HandlerFunc(s.updatesSettings)))
 	mux.Handle("POST /api/updates/test-notification", s.requireSession(http.HandlerFunc(s.updatesTestNotification)))

@@ -72,6 +72,8 @@ const (
 	RunCheck       RunKind = "check"
 	RunHostUpdate  RunKind = "host-update"
 	RunGuestUpdate RunKind = "guest-update"
+	// RunHostRollback merges the host snapshot back and restarts the host.
+	RunHostRollback RunKind = "host-rollback"
 )
 
 type RunStatus string

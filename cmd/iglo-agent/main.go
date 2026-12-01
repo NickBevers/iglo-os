@@ -85,6 +85,8 @@ func run(socketPath, adminPath string, socketGID int, logger *slog.Logger) error
 		}
 		writeJSON(w, http.StatusOK, memory)
 	})
+	hostSnapshots := agent.NewHostSnapshots(logger)
+	agent.RegisterHostSnapshots(mux, hostSnapshots)
 	mux.HandleFunc("POST /v1/jobs", startJob(runner, logger))
 	mux.HandleFunc("GET /v1/jobs/{id}", getJob(runner))
 	mux.HandleFunc("GET /v1/mounts", listMounts(agent.NewMounts()))
@@ -219,6 +221,7 @@ func run(socketPath, adminPath string, socketGID int, logger *slog.Logger) error
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go gpu.Run(ctx)
+	go hostSnapshots.Run(ctx)
 
 	go func() {
 		<-ctx.Done()

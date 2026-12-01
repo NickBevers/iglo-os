@@ -67,7 +67,7 @@ export function UpdatesPage() {
 
             <SelfUpdateCard />
 
-            <HostUpdates host={data.host} busy={busy} />
+            <HostUpdates host={data.host} snapshot={data.hostSnapshot} busy={busy} />
 
             <section className="flex flex-col gap-3">
                 <h2 className="section-title">Containers</h2>
