@@ -231,3 +231,100 @@ func TestAnimeWithoutDubDefaultsToFullSubtitles(t *testing.T) {
 		}
 	}
 }
+
+// hdr10 makes a probe HDR10 with the metadata FFprobe prints for a typical
+// 1000-nit master.
+func hdr10(p Probe) Probe {
+	p.Streams[0].Transfer, p.Streams[0].Primaries, p.Streams[0].Space = "smpte2084", "bt2020", "bt2020nc"
+	p.Streams[0].SideData = []SideData{
+		{Type: masteringDisplay, RedX: "34000/50000", RedY: "16000/50000", GreenX: "13250/50000", GreenY: "34500/50000",
+			BlueX: "7500/50000", BlueY: "3000/50000", WhiteX: "15635/50000", WhiteY: "16450/50000",
+			MinLuminance: "50/10000", MaxLuminance: "10000000/10000"},
+		{Type: contentLightLevel, MaxContent: 1000, MaxAverage: 400},
+	}
+	p.FramesChecked = true
+	return p
+}
+
+func TestVerifyHDR(t *testing.T) {
+	src := hdr10(sourceProbe())
+	if err := Verify(src, hdr10(resultProbe()), "anime"); err != nil {
+		t.Fatal(err)
+	}
+	// Other denominators for the same values pass, as hevc_qsv rescales them.
+	out := hdr10(resultProbe())
+	out.Streams[0].SideData[0].MaxLuminance = "1000/1"
+	out.Streams[0].SideData[0].RedX = "17/25"
+	if err := Verify(src, out, "anime"); err != nil {
+		t.Fatal("rescaled metadata", err)
+	}
+	for name, change := range map[string]func(*Stream){
+		"lost transfer":      func(s *Stream) { s.Transfer = "" },
+		"lost primaries":     func(s *Stream) { s.Primaries = "bt709" },
+		"lost matrix":        func(s *Stream) { s.Space = "" },
+		"lost mastering":     func(s *Stream) { s.SideData = s.SideData[1:] },
+		"lost light level":   func(s *Stream) { s.SideData = s.SideData[:1] },
+		"changed luminance":  func(s *Stream) { s.SideData[0].MaxLuminance = "4000/1" },
+		"changed white":      func(s *Stream) { s.SideData[0].WhiteX = "15700/50000" },
+		"unreadable value":   func(s *Stream) { s.SideData[0].BlueY = "N/A" },
+		"changed light":      func(s *Stream) { s.SideData[1].MaxContent = 400 },
+		"changed frame avg.": func(s *Stream) { s.SideData[1].MaxAverage = 0 },
+	} {
+		out := hdr10(resultProbe())
+		change(&out.Streams[0])
+		if err := Verify(src, out, "anime"); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	// HLG has no static metadata. Only the colour description must stay.
+	hlg := sourceProbe()
+	hlg.Streams[0].Transfer, hlg.Streams[0].Primaries, hlg.Streams[0].Space = "arib-std-b67", "bt2020", "bt2020nc"
+	result := resultProbe()
+	result.Streams[0].Transfer, result.Streams[0].Primaries, result.Streams[0].Space = "arib-std-b67", "bt2020", "bt2020nc"
+	if err := Verify(hlg, result, "anime"); err != nil {
+		t.Fatal("HLG", err)
+	}
+	result.Streams[0].Transfer = "bt709"
+	if err := Verify(hlg, result, "anime"); err == nil {
+		t.Fatal("HLG turned SDR accepted")
+	}
+	// Dolby Vision never passes, even when its HDR10 base layer would.
+	dv := hdr10(sourceProbe())
+	dv.Streams[0].SideData = append(dv.Streams[0].SideData, SideData{Type: "DOVI configuration record"})
+	if err := Verify(dv, hdr10(resultProbe()), "anime"); err == nil {
+		t.Fatal("Dolby Vision accepted")
+	}
+	// HDR10+ never passes, and neither does PQ whose frames were not checked.
+	plus := hdr10(sourceProbe())
+	plus.HDR10Plus = true
+	unchecked := hdr10(sourceProbe())
+	unchecked.FramesChecked = false
+	for _, src := range []Probe{plus, unchecked} {
+		if err := Verify(src, hdr10(resultProbe()), "anime"); err == nil || err.Error() != "HDR10+ is not supported" {
+			t.Fatalf("HDR10+ check: %v", err)
+		}
+	}
+	// SDR sources keep the old checks only.
+	if err := Verify(sourceProbe(), resultProbe(), "anime"); err != nil {
+		t.Fatal("SDR", err)
+	}
+}
+
+// Frame output trimmed from FFprobe 9.0.1 on a synthetic x265 HDR10 clip,
+// with the HDR10+ entry name from Jellyfin FFmpeg v7.1.4-3.
+func TestParseFrames(t *testing.T) {
+	hdr10Frames := `{"frames": [{"side_data_list": [{"side_data_type": "H.26[45] User Data Unregistered SEI message"}, {"side_data_type": "Mastering display metadata", "red_x": "34000/50000"}, {"side_data_type": "Content light level metadata", "max_content": 1000, "max_average": 400}]}, {"side_data_list": [{"side_data_type": "Content light level metadata", "max_content": 1}]}]}`
+	found, static, err := parseFrames([]byte(hdr10Frames))
+	if found || err != nil || len(static) != 2 || static[0].RedX != "34000/50000" || static[1].MaxContent != 1000 || static[1].MaxAverage != 400 {
+		t.Fatalf("HDR10: %v, %+v, %v", found, static, err)
+	}
+	plusFrames := `{"frames": [{"side_data_list": [{"side_data_type": "Mastering display metadata"}]}, {"side_data_list": [{"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)", "application version": 1}]}]}`
+	if found, _, err := parseFrames([]byte(plusFrames)); !found || err != nil {
+		t.Fatalf("HDR10+: %v, %v", found, err)
+	}
+	for _, bad := range []string{`{"frames": []}`, `not JSON`} {
+		if _, _, err := parseFrames([]byte(bad)); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+}

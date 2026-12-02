@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -316,5 +317,86 @@ func TestLegacyStagingSymlinkIsRetainedWithoutFollowingIt(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(s.Root, ".iglo-shrink")); err != nil {
 		t.Fatal("deleted legacy symlink", err)
+	}
+}
+
+// The HDR10 chain from source frames to the result's Matroska track needs
+// FFmpeg 7 or newer, like the pinned Jellyfin FFmpeg v7.1.4-3: older encoders
+// don't take frame side data at init. CI's Ubuntu FFmpeg is older and skips.
+func TestRealFFmpegKeepsHDR10(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	version, err := exec.Command(ffmpeg, "-version").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var major int
+	if _, err := fmt.Sscanf(string(version), "ffmpeg version %d.", &major); err != nil || major < 7 {
+		t.Skipf("needs FFmpeg 7 or newer: %.40s", version)
+	}
+	dir := t.TempDir()
+	src, out := filepath.Join(dir, "source.mkv"), filepath.Join(dir, "result.mkv")
+	cmd := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=10:d=1,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+		"-c:v", "libx265", "-x265-params", "log-level=error:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400", "-c:a", "flac", "-metadata:s:a:0", "language=jpn", src)
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("no libx265 for the fixture: %v %s", err, data)
+	}
+	probe := func(path string) Probe {
+		t.Helper()
+		data, err := exec.Command(ffprobe, "-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", path).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p Probe
+		if err = json.Unmarshal(data, &p); err != nil {
+			t.Fatal(err)
+		}
+		// The same frame check as Encoder.checkFrames, without nice and ionice.
+		frames, err := exec.Command(ffprobe, "-v", "error", "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_frames", "-of", "json", path).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		plus, static, err := parseFrames(frames)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.addFrames(plus, static)
+		return p
+	}
+	before := probe(src)
+	if v, _ := before.Video(); v.Transfer != "smpte2084" || before.HDR10Plus {
+		t.Fatalf("fixture is not plain HDR10: %+v", v)
+	}
+	// FFmpeg 9 writes the HDR10 data only into the HEVC stream here, so it
+	// comes from the frames.
+	if v, _ := before.Video(); len(v.SideData) != 2 {
+		t.Fatalf("source HDR10 data not found: %+v", v.SideData)
+	}
+	cmd = exec.Command(ffmpeg, Arguments(before, "anime", "standard", src, out, false)...)
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("encode fixture: %v %s", err, data)
+	}
+	after := probe(out)
+	if err = Verify(before, after, "anime"); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := after.Video()
+	mdcv, ok := v.sideData(masteringDisplay)
+	cll, ok2 := v.sideData(contentLightLevel)
+	if !ok || !ok2 || mdcv.MaxLuminance != "1000/1" || cll.MaxContent != 1000 || cll.MaxAverage != 400 {
+		t.Fatalf("result lost HDR10 metadata: %+v", v.SideData)
+	}
+	// Verification now also compares the track metadata it carries.
+	broken := after
+	broken.Streams = slices.Clone(after.Streams)
+	broken.Streams[0].SideData = nil
+	if err := Verify(after, broken, "anime"); err == nil {
+		t.Fatal("lost track metadata accepted")
 	}
 }

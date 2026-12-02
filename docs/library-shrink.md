@@ -27,7 +27,8 @@ Scan the library, then expand Anime, Series, Films or Anime films. Expand a
 title and season to see files. A checkbox on a folder selects its ready files.
 A partly selected folder shows a mixed checkbox. Already small files, skipped
 files and files already shrunk cannot be selected. Skipped files show why,
-including HDR and files outside Matroska. Home Videos is excluded.
+including Dolby Vision, HDR10+ and files outside Matroska. Home Videos is
+excluded.
 
 Choose **Standard** or **High**. A 24-minute episode is about 0.27 GB with
 Standard or 0.37 GB with High. The rows and selection summary show the current
@@ -131,8 +132,9 @@ validate or replace files.
 
 Only explicitly selected `ready` files become jobs. Folder checkboxes expand
 to the visible files in the browser; the worker never expands folder paths.
-A file is skipped if it is not `.mkv`, is HDR or Dolby Vision, is under 300 MB,
-or changed in the last 30 minutes. Extra primary video streams, data streams,
+A file is skipped if it is not `.mkv`, is Dolby Vision or HDR10+, is under
+300 MB, or changed in the last 30 minutes. HDR10 and HLG files are shrunk, see
+[HDR](#hdr). Extra primary video streams, data streams,
 unknown stream types and missing video-stream duration are also refused rather
 than being dropped silently. Probe errors skip the file with a reason. HEVC or AV1 files at or below
 1.25 times the standard estimate are `small`. A cached result replaced by this
@@ -341,6 +343,35 @@ commands are available as `iglo-arr shrink-check [--env FILE] PATH...` and
 Agent client helpers: `Library`, `ScanLibrary`, `ShrinkJobs`, `SubmitShrink`,
 `ShrinkSettings`, `CancelShrink`, `ShrinkRescanned`, `ShrinkCheck` and
 `RescanLibrary`. `InboxEvents` follows the shared event stream.
+
+## HDR
+
+HDR10 and HLG files shrink like other files, and stay HDR. FFmpeg passes the
+colour description (BT.2020, PQ or HLG) and the static HDR10 metadata
+(mastering display and light levels) from the decoded frames to both `hevc_qsv`
+and `libx265`, and the Matroska muxer writes them on the result's track. This
+was checked in the source of Jellyfin FFmpeg v7.1.4-3 on 2026-12-02:
+`decode.c` `ff_decode_frame_props`, `fftools/ffmpeg_enc.c`, `encode.c`,
+`libx265.c` `handle_side_data`, `qsvenc_hevc.c` `qsv_hevc_set_encode_ctrl` and
+`matroskaenc.c`. A test encodes a generated HDR10 clip with `libx265` on
+FFmpeg 7 or newer and checks the result. The QSV path still needs a check on
+the host.
+
+Verification refuses a result whose transfer, primaries or matrix differ from
+an HDR source. When the source track has mastering display or light level
+metadata, the result must have the same values. Chromaticity may differ by
+1/50000 and luminance by 1/10000 cd/m², the steps `hevc_qsv` rounds to.
+
+Two kinds stay skipped, because re-encoding would drop their extra layer for
+good:
+
+- **Dolby Vision**, found by its configuration record in the stream side data.
+  The Pi 4 can't play Dolby Vision without an HDR fallback either.
+- **HDR10+**, whose per-scene metadata FFprobe only shows on decoded frames.
+  For PQ files, the probe decodes the first three frames and looks for
+  `HDR Dynamic Metadata SMPTE2094-40 (HDR10+)`, which the HEVC decoder attaches
+  to each frame. PQ probes cached before this check are probed again once. The
+  check runs again before an encode and in verification.
 
 ## Validation and hardware limits
 
