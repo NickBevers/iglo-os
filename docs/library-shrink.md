@@ -19,9 +19,9 @@ same `admit-until` file. An expired lease holds work.
 
 ## Pick files and start
 
-Open **Services → Video tools → Shrink library**. Inbox imports stay in the
-**Inbox** section with their existing controls. Each queue starts paused and
-has its own pause button.
+Open **Services → Shrink**. Shrink runs in the Video tools worker, but has
+its own page. Inbox imports stay on the **Video tools** page with their own
+controls. Each queue starts paused and has its own pause button.
 
 Scan the library, then expand Anime, Series, Films or Anime films. Expand a
 title and season to see files. A checkbox on a folder selects its ready files.
