@@ -35,6 +35,7 @@ const (
 var (
 	ErrBusy            = errors.New("an update or check is already running")
 	ErrNoHostSnapshots = errors.New("this host has no snapshots")
+	ErrNoHostReboot    = errors.New("this host can't be restarted from here")
 	ErrInvalidSettings = errors.New("invalid settings")
 )
 
@@ -59,6 +60,11 @@ type HostSnapshots interface {
 	RemoveHostSnapshot(ctx context.Context) error
 }
 
+// HostReboot restarts the host through the agent.
+type HostReboot interface {
+	RebootHost(ctx context.Context) error
+}
+
 type Notifier interface {
 	Send(ctx context.Context, text string) error
 }
@@ -70,6 +76,8 @@ type Options struct {
 	Agent   Agent
 	// HostSnapshots is nil when the host can't have them, like in tests.
 	HostSnapshots HostSnapshots
+	// HostReboot is nil in tests that don't need it.
+	HostReboot HostReboot
 	// SelfVMID is the manager's own container. The schedule skips it, and a
 	// failed manual update does not roll it back, because that would stop us mid-run.
 	SelfVMID int
@@ -291,6 +299,22 @@ func (s *Service) KeepHostUpdate(ctx context.Context) error {
 	}
 	defer s.publishChanged()
 	return s.HostSnapshots.RemoveHostSnapshot(ctx)
+}
+
+// RebootHost restarts the host, like after a new kernel. The manager runs in
+// a container on it, so it restarts too.
+func (s *Service) RebootHost(ctx context.Context) error {
+	if s.HostReboot == nil {
+		return ErrNoHostReboot
+	}
+	s.mu.Lock()
+	busy := s.busy != ""
+	s.mu.Unlock()
+	if busy {
+		return ErrBusy
+	}
+	s.Logger.Warn("host reboot asked for")
+	return s.HostReboot.RebootHost(ctx)
 }
 
 func (s *Service) updateGuest(ctx context.Context, vmid int, scheduled bool) Run {

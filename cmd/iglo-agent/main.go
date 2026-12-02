@@ -110,6 +110,19 @@ func run(socketPath, adminPath string, socketGID int, logger *slog.Logger) error
 	agent.RegisterInbox(mux)
 	agent.RegisterMediaLibrary(mux, apps)
 	agent.RegisterPhotosBackups(mux, agent.NewPhotosBackups(), logger)
+	agent.RegisterHostReboot(mux, agent.NewHostReboot(logger, func() string {
+		switch {
+		case runner.Busy():
+			return "an update is running"
+		case upgrader.Status().State == agent.UpgradeRunning:
+			return "Iglo-OS is updating"
+		case apps.Status().State == agent.UpgradeRunning:
+			return "an app is being installed or changed"
+		case restorer.Status().Running:
+			return "a backup is being restored"
+		}
+		return ""
+	}))
 	for _, action := range []agent.AppAction{agent.ActionBackup, agent.ActionVerify} {
 		mux.HandleFunc("POST /v1/apps/photos/"+string(action), appOnContainer(func(app string, vmid int) error { return apps.Recover(agent.PhotosApp, vmid, action) }, "photos recovery started", logger))
 	}

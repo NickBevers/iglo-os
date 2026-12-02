@@ -61,6 +61,24 @@ func (s *server) updatesKeepHost(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// updatesRebootHost restarts the host. This manager restarts with it.
+func (s *server) updatesRebootHost(w http.ResponseWriter, r *http.Request) {
+	err := s.Updates.RebootHost(r.Context())
+	switch {
+	case errors.Is(err, updates.ErrBusy):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, agent.ErrHostBusy):
+		writeError(w, http.StatusConflict, "The host is busy. Try again when the update, install or restore has finished.")
+	case errors.Is(err, updates.ErrNoHostReboot):
+		writeError(w, http.StatusNotFound, err.Error())
+	case err != nil:
+		s.Logger.Error("reboot host", "error", err)
+		writeError(w, http.StatusBadGateway, "could not restart the host")
+	default:
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
 func (s *server) updatesGuest(w http.ResponseWriter, r *http.Request) {
 	vmid, err := strconv.Atoi(r.PathValue("vmid"))
 	if err != nil || vmid < 100 {

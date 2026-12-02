@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { HistoryIcon, RotateCwIcon, TriangleAlertIcon } from 'lucide-react'
 
 import {
@@ -78,7 +79,10 @@ export function HostUpdates({
                     <Alert>
                         <RotateCwIcon />
                         <AlertTitle>Reboot needed</AlertTitle>
-                        <AlertDescription>A new kernel is installed. Reboot the host to use it.</AlertDescription>
+                        <AlertDescription className="flex flex-col items-start gap-3">
+                            A new kernel is installed. Reboot the host to use it.
+                            <RebootHostButton busy={busy} />
+                        </AlertDescription>
                     </Alert>
                 )}
                 {host.error && (
@@ -179,5 +183,43 @@ function HostSnapshotAlert({ snapshot, busy }: { snapshot: Snapshot; busy: boole
                 </div>
             </AlertDescription>
         </Alert>
+    )
+}
+
+// RebootHostButton restarts the host. This manager runs on it, so the page
+// loses its connection until the host is back.
+function RebootHostButton({ busy }: { busy: boolean }) {
+    const start = useStartUpdate()
+    const [open, setOpen] = useState(false)
+    return (
+        <AlertDialog open={open} onOpenChange={setOpen}>
+            <AlertDialogTrigger render={<Button variant="outline" disabled={busy || start.isPending} />}>
+                Reboot host…
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Reboot the host?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        All apps stop and start again, including this page. Playback, downloads and video jobs stop for
+                        a few minutes. Downloads and queued jobs continue afterwards. The host refuses while an update,
+                        an app install or a restore is running.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => {
+                            setOpen(false)
+                            start.mutate(api.rebootHost, {
+                                onSuccess: () =>
+                                    toast.success('The host is restarting. This page is back in a few minutes.'),
+                            })
+                        }}
+                    >
+                        Reboot
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     )
 }

@@ -73,6 +73,15 @@ func (f *fakeHostSnapshots) register(mux *http.ServeMux) {
 		}()
 		w.WriteHeader(http.StatusAccepted)
 	})
+	// The fake host "reboots" by doing nothing. Create .dev/host-busy to see
+	// the agent refuse, like during an update.
+	mux.HandleFunc("POST /v1/host/reboot", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := os.Stat(statePath("host-busy")); err == nil {
+			http.Error(w, agent.ErrHostBusy.Error()+": an update is running", http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})
 	mux.HandleFunc("DELETE /v1/host/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
