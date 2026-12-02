@@ -27,8 +27,8 @@ Scan the library, then expand Anime, Series, Films or Anime films. Expand a
 title and season to see files. A checkbox on a folder selects its ready files.
 A partly selected folder shows a mixed checkbox. Already small files, skipped
 files and files already shrunk cannot be selected. Skipped files show why,
-including Dolby Vision, HDR10+ and files outside Matroska. Home Videos is
-excluded.
+including Dolby Vision, HDR10+, 4K and files outside Matroska. Home Videos
+is excluded.
 
 Choose **Standard** or **High**. A 24-minute episode is about 0.27 GB with
 Standard or 0.37 GB with High. The rows and selection summary show the current
@@ -354,8 +354,9 @@ was checked in the source of Jellyfin FFmpeg v7.1.4-3 on 2026-12-02:
 `decode.c` `ff_decode_frame_props`, `fftools/ffmpeg_enc.c`, `encode.c`,
 `libx265.c` `handle_side_data`, `qsvenc_hevc.c` `qsv_hevc_set_encode_ctrl` and
 `matroskaenc.c`. A test encodes a generated HDR10 clip with `libx265` on
-FFmpeg 7 or newer and checks the result. The QSV path still needs a check on
-the host.
+FFmpeg 7 or newer and checks the result. On 2026-12-02 the QSV path kept the
+HLG tags of a 4K WEB-DL on the UHD 770, and the results played as HLG on a
+Pi 4 in Kodi.
 
 Verification refuses a result whose transfer, primaries or matrix differ from
 an HDR source. When the source track has mastering display or light level
@@ -372,6 +373,15 @@ good:
   `HDR Dynamic Metadata SMPTE2094-40 (HDR10+)`, which the HEVC decoder attaches
   to each frame. PQ probes cached before this check are probed again once. The
   check runs again before an encode and in verification.
+
+## 4K
+
+Video wider than 1920 or taller than 1080 pixels is skipped for now, with
+the reason "4K, not shrunk yet". It is not offered for selection, the
+automatic anime pass leaves it alone, and a job queued before a file turned
+4K fails without touching the original. On 4K HLG samples, these QSV
+settings looked worse on the TV than NVENC with tuned settings, and an
+original is gone once it is replaced. 4K will get its own encoder settings.
 
 ## Validation and hardware limits
 

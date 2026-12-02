@@ -163,6 +163,12 @@ func TestLibraryStatuses(t *testing.T) {
 	}}, {"hdr10plus", "skipped", func(p *Probe) {
 		p.Streams[0].Transfer = "smpte2084"
 		p.FramesChecked, p.HDR10Plus = true, true
+	}}, {"uhd", "skipped", func(p *Probe) {
+		p.Streams[0].Transfer = "arib-std-b67"
+		p.Streams[0].Width, p.Streams[0].Height = 3840, 2160
+	}}, {"scope", "skipped", func(p *Probe) {
+		p.Streams[0].Transfer = "smpte2084"
+		p.Streams[0].Width, p.Streams[0].Height = 3840, 1600
 	}}, {"small", "small", func(p *Probe) {
 		p.Streams[0].Codec = "hevc"
 		p.Format.Duration = "3600"
@@ -186,7 +192,7 @@ func TestLibraryStatuses(t *testing.T) {
 			if tc.name != "small" && !s.files[p].HDR {
 				t.Fatalf("%s: HDR flag missing", tc.name)
 			}
-			if want := map[string]string{"dv": "Dolby Vision", "hdr10plus": "HDR10+"}[tc.name]; s.files[p].Reason != want {
+			if want := map[string]string{"dv": "Dolby Vision", "hdr10plus": "HDR10+", "uhd": "4K, not shrunk yet", "scope": "4K, not shrunk yet"}[tc.name]; s.files[p].Reason != want {
 				t.Fatalf("reason = %q", s.files[p].Reason)
 			}
 		})
@@ -562,5 +568,30 @@ func TestCachedPQProbeIsCheckedAgain(t *testing.T) {
 	}
 	if probes.Load() != 1 || s.files[p].Status != "skipped" || s.files[p].Reason != "HDR10+" {
 		t.Fatalf("probes = %d, file = %+v", probes.Load(), s.files[p])
+	}
+}
+
+// A job queued before its file became 4K, like after an upgrade by Sonarr,
+// fails instead of encoding it.
+func TestQueuedJobRefusesUHD(t *testing.T) {
+	s, p := fixture(t)
+	submit(t, s, p)
+	s.Inspect = func(context.Context, *os.File) (Probe, error) {
+		probe := sourceProbe()
+		probe.Streams[0].Width, probe.Streams[0].Height = 3840, 2160
+		return probe, nil
+	}
+	s.mu.Lock()
+	s.state.Cache = map[string]cached{}
+	s.mu.Unlock()
+	s.Settings(false)
+	s.step(context.Background())
+	got := s.Status().Jobs[0]
+	if got.State != "failed" || !strings.Contains(got.Error, "no longer ready") {
+		t.Fatal(got)
+	}
+	info, _ := os.Stat(filepath.Join(s.Root, p))
+	if info.Size() != 400000000 {
+		t.Fatal("original changed")
 	}
 }
