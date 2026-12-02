@@ -489,6 +489,9 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 			case c.Probe.HDR10Plus:
 				entry.Status = "skipped"
 				entry.Reason = "HDR10+"
+			case v.UHD():
+				entry.Status = "skipped"
+				entry.Reason = "4K, not shrunk yet"
 			case info.Size() < 300000000:
 				entry.Status = "skipped"
 				entry.Reason = "under 300 MB"
@@ -892,7 +895,7 @@ func (s *Service) process(ctx context.Context, j Job) (int64, error) {
 		return fail(err)
 	}
 	video, err := probe.Video()
-	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
+	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || video.UHD() || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
 		return fail(errors.New("source is no longer ready"))
 	}
 	kind := strings.Split(j.Path, "/")[0]

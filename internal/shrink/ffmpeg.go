@@ -234,6 +234,14 @@ func (s Stream) HDR() bool {
 	return s.Transfer == "smpte2084" || s.Transfer == "arib-std-b67" || s.DolbyVision()
 }
 
+// UHD is true for video wider than 1920 or taller than 1080 pixels. Shrink
+// skips it for now: on 4K HLG samples, Shrink's QSV settings looked worse on
+// the TV than NVENC on the home PC, and an original is gone once replaced.
+// Checked on 2 December 2026. A later change sends these to the home PC.
+func (s Stream) UHD() bool {
+	return s.Width > 1920 || s.Height > 1080
+}
+
 // DolbyVision files are skipped: re-encoding drops the Dolby Vision layer,
 // and the Pi 4 can't play Dolby Vision without an HDR fallback.
 func (s Stream) DolbyVision() bool {

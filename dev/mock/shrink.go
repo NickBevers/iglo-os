@@ -59,7 +59,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 	}
 	samples := map[string]int64{"anime/Sample show (2026)/Season 01/episode.mkv": 400000000}
 	for _, kind := range shrink.LibraryFolders {
-		for _, name := range []string{"Ready title/Season 01/episode.mkv", "Already small/episode.mkv", "HDR title/hdr.mkv", "Dolby Vision title/dv.mkv", "Camera video/video.mp4", "Not smaller/episode.mkv"} {
+		for _, name := range []string{"Ready title/Season 01/episode.mkv", "Already small/episode.mkv", "HDR title/hdr.mkv", "Dolby Vision title/dv.mkv", "4K title/uhd.mkv", "Camera video/video.mp4", "Not smaller/episode.mkv"} {
 			size := int64(400000000)
 			if strings.HasPrefix(name, "Already small/") {
 				size = 310000000
@@ -116,6 +116,9 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		// metadata passes verification like a real encode.
 		marker := make([]byte, len(mockHDRMarker))
 		f.ReadAt(marker, 0)
+		if strings.Contains(f.Name(), "uhd.mkv") {
+			video.Width, video.Height = 3840, 2160
+		}
 		if strings.Contains(f.Name(), "hdr.mkv") || strings.Contains(f.Name(), "dv.mkv") || string(marker) == mockHDRMarker {
 			video.Transfer, video.Primaries, video.Space = "smpte2084", "bt2020", "bt2020nc"
 			video.SideData = []shrink.SideData{{Type: "Content light level metadata", MaxContent: 1000, MaxAverage: 400}}
