@@ -357,20 +357,26 @@ func TestRealFFmpegKeepsHDR10(t *testing.T) {
 		if err = json.Unmarshal(data, &p); err != nil {
 			t.Fatal(err)
 		}
-		// The same frame check as Encoder.hdr10Plus, without nice and ionice.
+		// The same frame check as Encoder.checkFrames, without nice and ionice.
 		frames, err := exec.Command(ffprobe, "-v", "error", "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_frames", "-of", "json", path).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.HDR10Plus, err = framesHaveHDR10Plus(frames); err != nil {
+		plus, static, err := parseFrames(frames)
+		if err != nil {
 			t.Fatal(err)
 		}
-		p.FramesChecked = true
+		p.addFrames(plus, static)
 		return p
 	}
 	before := probe(src)
 	if v, _ := before.Video(); v.Transfer != "smpte2084" || before.HDR10Plus {
 		t.Fatalf("fixture is not plain HDR10: %+v", v)
+	}
+	// FFmpeg 9 writes the HDR10 data only into the HEVC stream here, so it
+	// comes from the frames.
+	if v, _ := before.Video(); len(v.SideData) != 2 {
+		t.Fatalf("source HDR10 data not found: %+v", v.SideData)
 	}
 	cmd = exec.Command(ffmpeg, Arguments(before, "anime", "standard", src, out, false)...)
 	if data, err := cmd.CombinedOutput(); err != nil {

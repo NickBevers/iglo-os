@@ -312,17 +312,18 @@ func TestVerifyHDR(t *testing.T) {
 
 // Frame output trimmed from FFprobe 9.0.1 on a synthetic x265 HDR10 clip,
 // with the HDR10+ entry name from Jellyfin FFmpeg v7.1.4-3.
-func TestFramesHaveHDR10Plus(t *testing.T) {
-	hdr10Frames := `{"frames": [{"side_data_list": [{"side_data_type": "H.26[45] User Data Unregistered SEI message"}, {"side_data_type": "Mastering display metadata", "red_x": "34000/50000"}, {"side_data_type": "Content light level metadata", "max_content": 1000, "max_average": 400}]}, {}]}`
-	if found, err := framesHaveHDR10Plus([]byte(hdr10Frames)); found || err != nil {
-		t.Fatalf("HDR10: %v, %v", found, err)
+func TestParseFrames(t *testing.T) {
+	hdr10Frames := `{"frames": [{"side_data_list": [{"side_data_type": "H.26[45] User Data Unregistered SEI message"}, {"side_data_type": "Mastering display metadata", "red_x": "34000/50000"}, {"side_data_type": "Content light level metadata", "max_content": 1000, "max_average": 400}]}, {"side_data_list": [{"side_data_type": "Content light level metadata", "max_content": 1}]}]}`
+	found, static, err := parseFrames([]byte(hdr10Frames))
+	if found || err != nil || len(static) != 2 || static[0].RedX != "34000/50000" || static[1].MaxContent != 1000 || static[1].MaxAverage != 400 {
+		t.Fatalf("HDR10: %v, %+v, %v", found, static, err)
 	}
 	plusFrames := `{"frames": [{"side_data_list": [{"side_data_type": "Mastering display metadata"}]}, {"side_data_list": [{"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)", "application version": 1}]}]}`
-	if found, err := framesHaveHDR10Plus([]byte(plusFrames)); !found || err != nil {
+	if found, _, err := parseFrames([]byte(plusFrames)); !found || err != nil {
 		t.Fatalf("HDR10+: %v, %v", found, err)
 	}
 	for _, bad := range []string{`{"frames": []}`, `not JSON`} {
-		if _, err := framesHaveHDR10Plus([]byte(bad)); err == nil {
+		if _, _, err := parseFrames([]byte(bad)); err == nil {
 			t.Fatalf("accepted %s", bad)
 		}
 	}

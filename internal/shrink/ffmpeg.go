@@ -685,20 +685,42 @@ func (e *Encoder) Probe(ctx context.Context, f *os.File) (Probe, error) {
 		return p, errors.New("invalid video probe")
 	}
 	if p.needsFrameCheck() {
-		if p.HDR10Plus, err = e.hdr10Plus(ctx, f); err != nil {
+		plus, static, err := e.checkFrames(ctx, f)
+		if err != nil {
 			return p, err
 		}
-		p.FramesChecked = true
+		p.addFrames(plus, static)
 	}
 	return p, nil
 }
 
-// hdr10Plus decodes the first three video frames. The HEVC decoder attaches
+// addFrames stores what checkFrames found. HDR10 data from the frames only
+// fills in what the stream probe lacks.
+func (p *Probe) addFrames(plus bool, static []SideData) {
+	v, err := p.Video()
+	if err != nil {
+		return
+	}
+	for i, s := range p.Streams {
+		if s.Index != v.Index {
+			continue
+		}
+		for _, d := range static {
+			if _, ok := s.sideData(d.Type); !ok {
+				p.Streams[i].SideData = append(p.Streams[i].SideData, d)
+			}
+		}
+	}
+	p.HDR10Plus = plus
+	p.FramesChecked = true
+}
+
+// checkFrames decodes the first three video frames. The HEVC decoder attaches
 // HDR10+ SEI to each frame as AV_FRAME_DATA_DYNAMIC_HDR_PLUS, named
 // hdr10Plus (hevc/hevcdec.c and libavutil/frame.c, Jellyfin FFmpeg
 // v7.1.4-3, checked 2026-12-02). Re-encoding would drop it for good, so these
 // files are skipped.
-func (e *Encoder) hdr10Plus(ctx context.Context, f *os.File) (bool, error) {
+func (e *Encoder) checkFrames(ctx context.Context, f *os.File) (bool, []SideData, error) {
 	f.Seek(0, 0)
 	cmd := lowCommand(ctx, e.FFprobe, "-v", "error", "-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,matroska,webm,avi,mpegts,mpeg", "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_frames", "-of", "json", "/dev/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
@@ -706,31 +728,44 @@ func (e *Encoder) hdr10Plus(ctx context.Context, f *os.File) (bool, error) {
 	cmd.Stdout = b
 	cmd.Stderr = &limitedBuffer{limit: 8192}
 	if err := cmd.Run(); err != nil {
-		return false, fmt.Errorf("ffprobe frames failed: %w", err)
+		return false, nil, fmt.Errorf("ffprobe frames failed: %w", err)
 	}
-	return framesHaveHDR10Plus(b.Bytes())
+	return parseFrames(b.Bytes())
 }
 
-func framesHaveHDR10Plus(data []byte) (bool, error) {
+// parseFrames also returns the HDR10 mastering display and light level data
+// of the first frames. Some files carry it only in the HEVC stream and not
+// in the Matroska Colour element, so the stream probe shows none, and
+// verification would have nothing to compare. A sample muxed by FFmpeg 9
+// did that; hevc_qsv in Jellyfin FFmpeg 7.1.4-3 kept the data anyway,
+// checked on the UHD 770 on 2 December 2026.
+func parseFrames(data []byte) (bool, []SideData, error) {
 	var out struct {
 		Frames []struct {
 			SideData []SideData `json:"side_data_list"`
 		} `json:"frames"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if len(out.Frames) == 0 {
-		return false, errors.New("ffprobe decoded no frames")
+		return false, nil, errors.New("ffprobe decoded no frames")
 	}
+	plus := false
+	var static []SideData
+	seen := map[string]bool{}
 	for _, frame := range out.Frames {
 		for _, d := range frame.SideData {
-			if d.Type == hdr10Plus {
-				return true, nil
+			switch {
+			case d.Type == hdr10Plus:
+				plus = true
+			case (d.Type == masteringDisplay || d.Type == contentLightLevel) && !seen[d.Type]:
+				seen[d.Type] = true
+				static = append(static, d)
 			}
 		}
 	}
-	return false, nil
+	return plus, static, nil
 }
 func (e *Encoder) DetectGPU(ctx context.Context) bool {
 	e.GPU = false
