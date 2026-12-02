@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, type SubmitEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,8 +8,6 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { api, type InboxProfile } from '@/lib/api'
 import { isLive } from '@/lib/live'
 import { Field } from './form-parts'
-
-const ShrinkLibrary = lazy(() => import('./shrink-library'))
 
 export function InboxPage() {
     const query = useQuery({
@@ -168,9 +167,13 @@ export function InboxPage() {
                     ))}
                 </>
             )}
-            <Suspense fallback={<p>Loading Shrink library…</p>}>
-                <ShrinkLibrary />
-            </Suspense>
+            <p className="text-sm text-muted-foreground">
+                Shrinking library files has its own page:{' '}
+                <Link to="/shrink" className="underline underline-offset-4">
+                    Shrink
+                </Link>
+                .
+            </p>
         </div>
     )
 }

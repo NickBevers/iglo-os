@@ -11,6 +11,7 @@ import {
     HardDriveIcon,
     MusicIcon,
     Gamepad2Icon,
+    ShrinkIcon,
     WandSparklesIcon,
     type LucideIcon,
 } from 'lucide-react'
@@ -37,6 +38,7 @@ export const navigation: { label: string; items: NavItem[] }[] = [
             { to: '/apps', label: 'Apps', icon: BlocksIcon },
             { to: '/music', label: 'Music work', icon: MusicIcon },
             { to: '/inbox', label: 'Video tools', icon: FilmIcon },
+            { to: '/shrink', label: 'Shrink', icon: ShrinkIcon },
             { to: '/gaming', label: 'Gaming', icon: Gamepad2Icon },
             { to: '/jellyfin', label: 'Jellyfin', icon: FilmIcon },
             { to: '/tailscale', label: 'Remote access', icon: NetworkIcon },

@@ -22,6 +22,7 @@ import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppMusicRouteImport } from './routes/_app/music'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSetupRouteImport } from './routes/_app/setup'
+import { Route as AppShrinkRouteImport } from './routes/_app/shrink'
 import { Route as AppStorageRouteImport } from './routes/_app/storage'
 import { Route as AppTailscaleRouteImport } from './routes/_app/tailscale'
 import { Route as AppUpdatesRouteImport } from './routes/_app/updates'
@@ -92,6 +93,11 @@ const AppSetupRoute = AppSetupRouteImport.update({
   path: '/setup',
   getParentRoute: () => AppRoute,
 } as any)
+const AppShrinkRoute = AppShrinkRouteImport.update({
+  id: '/shrink',
+  path: '/shrink',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStorageRoute = AppStorageRouteImport.update({
   id: '/storage',
   path: '/storage',
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/music': typeof AppMusicRoute
   '/settings': typeof AppSettingsRoute
   '/setup': typeof AppSetupRoute
+  '/shrink': typeof AppShrinkRoute
   '/storage': typeof AppStorageRoute
   '/tailscale': typeof AppTailscaleRoute
   '/updates': typeof AppUpdatesRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/music': typeof AppMusicRoute
   '/settings': typeof AppSettingsRoute
   '/setup': typeof AppSetupRoute
+  '/shrink': typeof AppShrinkRoute
   '/storage': typeof AppStorageRoute
   '/tailscale': typeof AppTailscaleRoute
   '/updates': typeof AppUpdatesRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/_app/music': typeof AppMusicRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/setup': typeof AppSetupRoute
+  '/_app/shrink': typeof AppShrinkRoute
   '/_app/storage': typeof AppStorageRoute
   '/_app/tailscale': typeof AppTailscaleRoute
   '/_app/updates': typeof AppUpdatesRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/music'
     | '/settings'
     | '/setup'
+    | '/shrink'
     | '/storage'
     | '/tailscale'
     | '/updates'
@@ -210,6 +220,7 @@ export interface FileRouteTypes {
     | '/music'
     | '/settings'
     | '/setup'
+    | '/shrink'
     | '/storage'
     | '/tailscale'
     | '/updates'
@@ -230,6 +241,7 @@ export interface FileRouteTypes {
     | '/_app/music'
     | '/_app/settings'
     | '/_app/setup'
+    | '/_app/shrink'
     | '/_app/storage'
     | '/_app/tailscale'
     | '/_app/updates'
@@ -336,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSetupRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/shrink': {
+      id: '/_app/shrink'
+      path: '/shrink'
+      fullPath: '/shrink'
+      preLoaderRoute: typeof AppShrinkRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/storage': {
       id: '/_app/storage'
       path: '/storage'
@@ -385,6 +404,7 @@ interface AppRouteChildren {
   AppMusicRoute: typeof AppMusicRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppSetupRoute: typeof AppSetupRoute
+  AppShrinkRoute: typeof AppShrinkRoute
   AppStorageRoute: typeof AppStorageRoute
   AppTailscaleRoute: typeof AppTailscaleRoute
   AppUpdatesRoute: typeof AppUpdatesRoute
@@ -404,6 +424,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMusicRoute: AppMusicRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppSetupRoute: AppSetupRoute,
+  AppShrinkRoute: AppShrinkRoute,
   AppStorageRoute: AppStorageRoute,
   AppTailscaleRoute: AppTailscaleRoute,
   AppUpdatesRoute: AppUpdatesRoute,

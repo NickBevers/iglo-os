@@ -50,8 +50,8 @@ entitled to download; no account cookies, subscriptions or login bypass are set 
 
 ## Video tools
 
-The **Inbox** section imports local videos. **Shrink library** replaces chosen
-library files after confirmation. See [Library shrink](library-shrink.md).
+The **Video tools** page imports local videos. The **Shrink** page replaces
+chosen library files after confirmation. See [Library shrink](library-shrink.md).
 
 Video tools uses a native Go service without Docker. Inbox imports use Debian
 FFmpeg. Library shrink uses Jellyfin FFmpeg 7 with a verified HEVC Main10 QSV

@@ -192,13 +192,18 @@ export default function ShrinkLibrarySection() {
     return (
         <section aria-labelledby="shrink-heading" className="flex flex-col gap-4">
             <h2 id="shrink-heading" className="text-xl font-semibold">
-                Shrink library
+                Library
             </h2>
             <p className="text-sm text-muted-foreground">
                 The GPU re-encodes to HEVC. Anime keeps only Japanese audio when available. Subtitles and fonts stay.
             </p>
             {(library.isPending || queue.isPending) && <p>Loading the library…</p>}
-            {(library.error || queue.error) && <p role="alert">{library.error?.message || queue.error?.message}</p>}
+            {(library.error || queue.error) && (
+                <p role="alert">
+                    {library.error?.message || queue.error?.message}. Install Video tools from Apps and start its
+                    container first.
+                </p>
+            )}
             <Card>
                 <CardContent className="flex flex-col gap-4 pt-6">
                     <div className="flex flex-wrap items-center gap-3">
