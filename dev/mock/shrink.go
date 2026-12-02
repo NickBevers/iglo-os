@@ -21,6 +21,8 @@ import (
 const mockShrinkAdmissionDelay = 3 * time.Second
 
 // Hold briefly so the admission state can be seen before simulated work runs.
+const mockHDRMarker = "iglo-mock-hdr10"
+
 func mockShrinkAdmission(dir string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -57,7 +59,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 	}
 	samples := map[string]int64{"anime/Sample show (2026)/Season 01/episode.mkv": 400000000}
 	for _, kind := range shrink.LibraryFolders {
-		for _, name := range []string{"Ready title/Season 01/episode.mkv", "Already small/episode.mkv", "HDR title/hdr.mkv", "Camera video/video.mp4", "Not smaller/episode.mkv"} {
+		for _, name := range []string{"Ready title/Season 01/episode.mkv", "Already small/episode.mkv", "HDR title/hdr.mkv", "Dolby Vision title/dv.mkv", "Camera video/video.mp4", "Not smaller/episode.mkv"} {
 			size := int64(400000000)
 			if strings.HasPrefix(name, "Already small/") {
 				size = 310000000
@@ -109,11 +111,20 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		if info.Size() < 400000000 {
 			codec, pixel = "hevc", "yuv420p10le"
 		}
-		transfer := ""
-		if strings.Contains(f.Name(), "hdr.mkv") {
-			transfer = "smpte2084"
+		video := shrink.Stream{Index: 0, Type: "video", Duration: "1440", Codec: codec, Width: 1920, Height: 1080, Pixel: pixel}
+		// The fake encoder marks the result of an HDR source, so its HDR
+		// metadata passes verification like a real encode.
+		marker := make([]byte, len(mockHDRMarker))
+		f.ReadAt(marker, 0)
+		if strings.Contains(f.Name(), "hdr.mkv") || strings.Contains(f.Name(), "dv.mkv") || string(marker) == mockHDRMarker {
+			video.Transfer, video.Primaries, video.Space = "smpte2084", "bt2020", "bt2020nc"
+			video.SideData = []shrink.SideData{{Type: "Content light level metadata", MaxContent: 1000, MaxAverage: 400}}
+			p.FramesChecked = true
 		}
-		p.Streams = []shrink.Stream{{Index: 0, Type: "video", Duration: "1440", Codec: codec, Width: 1920, Height: 1080, Pixel: pixel, Transfer: transfer}, {Index: 1, Type: "audio", Codec: "aac", Channels: 2, Tags: map[string]string{"language": "jpn"}}}
+		if strings.Contains(f.Name(), "dv.mkv") {
+			video.SideData = append(video.SideData, shrink.SideData{Type: "DOVI configuration record"})
+		}
+		p.Streams = []shrink.Stream{video, {Index: 1, Type: "audio", Codec: "aac", Channels: 2, Tags: map[string]string{"language": "jpn"}}}
 		return p, nil
 	}
 	s.Encode = func(ctx context.Context, source *os.File, out string, _ shrink.Probe, _, _ string, progress func(float64)) error {
@@ -132,6 +143,11 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		defer f.Close()
 		if strings.Contains(source.Name(), "Not smaller/") {
 			return f.Truncate(380000000)
+		}
+		if strings.Contains(source.Name(), "hdr.mkv") {
+			if _, err := f.WriteString(mockHDRMarker); err != nil {
+				return err
+			}
 		}
 		return f.Truncate(40000000)
 	}

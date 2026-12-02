@@ -30,22 +30,62 @@ type Stream struct {
 	Pixel       string            `json:"pix_fmt"`
 	Bits        string            `json:"bits_per_raw_sample"`
 	Transfer    string            `json:"color_transfer"`
+	Primaries   string            `json:"color_primaries"`
+	Space       string            `json:"color_space"`
 	Channels    int               `json:"channels"`
 	BitRate     string            `json:"bit_rate"`
 	AvgRate     string            `json:"avg_frame_rate"`
 	BaseRate    string            `json:"r_frame_rate"`
 	Tags        map[string]string `json:"tags"`
 	Disposition map[string]int    `json:"disposition"`
-	SideData    []struct {
-		Type string `json:"side_data_type"`
-	} `json:"side_data_list"`
+	SideData    []SideData        `json:"side_data_list"`
 }
+
+// SideData is one entry of FFprobe's stream side data. Mastering display
+// values are rationals like "34000/50000"; light levels are integers. Names
+// from fftools/ffprobe.c print_pkt_side_data and libavcodec/packet.c in
+// Jellyfin FFmpeg v7.1.4-3, checked 2026-12-02.
+type SideData struct {
+	Type         string `json:"side_data_type"`
+	RedX         string `json:"red_x,omitempty"`
+	RedY         string `json:"red_y,omitempty"`
+	GreenX       string `json:"green_x,omitempty"`
+	GreenY       string `json:"green_y,omitempty"`
+	BlueX        string `json:"blue_x,omitempty"`
+	BlueY        string `json:"blue_y,omitempty"`
+	WhiteX       string `json:"white_point_x,omitempty"`
+	WhiteY       string `json:"white_point_y,omitempty"`
+	MinLuminance string `json:"min_luminance,omitempty"`
+	MaxLuminance string `json:"max_luminance,omitempty"`
+	MaxContent   int    `json:"max_content,omitempty"`
+	MaxAverage   int    `json:"max_average,omitempty"`
+}
+
+const (
+	masteringDisplay  = "Mastering display metadata"
+	contentLightLevel = "Content light level metadata"
+)
+
 type Probe struct {
 	Streams  []Stream          `json:"streams"`
 	Chapters []json.RawMessage `json:"chapters"`
 	Format   struct {
 		Duration string `json:"duration"`
 	} `json:"format"`
+	// FramesChecked says the first frames of a PQ source were decoded to look
+	// for HDR10+, which FFprobe only shows per frame. Iglo-OS sets both
+	// fields; FFprobe's own output has no such keys.
+	FramesChecked bool `json:"iglo_frames_checked,omitempty"`
+	HDR10Plus     bool `json:"iglo_hdr10_plus,omitempty"`
+}
+
+const hdr10Plus = "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"
+
+// needsFrameCheck is true for PQ video whose frames were not checked yet.
+// Dolby Vision is skipped anyway.
+func (p Probe) needsFrameCheck() bool {
+	v, err := p.Video()
+	return err == nil && v.Transfer == "smpte2084" && !v.DolbyVision() && !p.FramesChecked
 }
 
 func (p Probe) Duration() float64 {
@@ -188,10 +228,15 @@ func (p Probe) Video() (Stream, error) {
 	}
 	return Stream{}, errors.New("no video stream")
 }
+
+// HDR is true for PQ (HDR10, HDR10+), HLG and Dolby Vision video.
 func (s Stream) HDR() bool {
-	if s.Transfer == "smpte2084" || s.Transfer == "arib-std-b67" {
-		return true
-	}
+	return s.Transfer == "smpte2084" || s.Transfer == "arib-std-b67" || s.DolbyVision()
+}
+
+// DolbyVision files are skipped: re-encoding drops the Dolby Vision layer,
+// and the Pi 4 can't play Dolby Vision without an HDR fallback.
+func (s Stream) DolbyVision() bool {
 	for _, d := range s.SideData {
 		v := strings.ToLower(d.Type)
 		if strings.Contains(v, "dovi") || strings.Contains(v, "dolby vision") {
@@ -199,6 +244,75 @@ func (s Stream) HDR() bool {
 		}
 	}
 	return false
+}
+
+func (s Stream) sideData(kind string) (SideData, bool) {
+	for _, d := range s.SideData {
+		if d.Type == kind {
+			return d, true
+		}
+	}
+	return SideData{}, false
+}
+
+// rational reads FFprobe's "num/den" form. ok is false for anything else.
+func rational(v string) (float64, bool) {
+	num, den, found := strings.Cut(v, "/")
+	n, e1 := strconv.ParseFloat(num, 64)
+	d, e2 := strconv.ParseFloat(den, 64)
+	if !found || e1 != nil || e2 != nil || d == 0 {
+		return 0, false
+	}
+	return n / d, true
+}
+
+// verifyHDR checks that an HDR10 or HLG result kept its colour description
+// and static HDR metadata. Both encoders take the metadata from the decoded
+// frames and the Matroska muxer writes it from the encoder (libavcodec
+// decode.c ff_decode_frame_props, encode.c, libx265.c handle_side_data,
+// qsvenc_hevc.c qsv_hevc_set_encode_ctrl, matroskaenc.c; Jellyfin FFmpeg
+// v7.1.4-3, checked 2026-12-02). HDR10+ and Dolby Vision are skipped before
+// this. hevc_qsv rounds chromaticity to 1/50000 and luminance to
+// 1/10000 cd/m², so values compare within those steps.
+func verifyHDR(src, out Stream) error {
+	if src.Transfer != "smpte2084" && src.Transfer != "arib-std-b67" {
+		return nil
+	}
+	if out.Transfer != src.Transfer || out.Primaries != src.Primaries || out.Space != src.Space {
+		return errors.New("HDR colour verification failed")
+	}
+	if want, ok := src.sideData(masteringDisplay); ok {
+		got, found := out.sideData(masteringDisplay)
+		if !found {
+			return errors.New("HDR mastering display verification failed")
+		}
+		pairs := [][3]string{
+			{want.RedX, got.RedX, "c"}, {want.RedY, got.RedY, "c"}, {want.GreenX, got.GreenX, "c"}, {want.GreenY, got.GreenY, "c"},
+			{want.BlueX, got.BlueX, "c"}, {want.BlueY, got.BlueY, "c"}, {want.WhiteX, got.WhiteX, "c"}, {want.WhiteY, got.WhiteY, "c"},
+			{want.MinLuminance, got.MinLuminance, "l"}, {want.MaxLuminance, got.MaxLuminance, "l"},
+		}
+		for _, p := range pairs {
+			if p[0] == "" {
+				continue
+			}
+			a, ok1 := rational(p[0])
+			b, ok2 := rational(p[1])
+			step := 1.0 / 50000
+			if p[2] == "l" {
+				step = 1.0 / 10000
+			}
+			if !ok1 || !ok2 || math.Abs(a-b) > step {
+				return errors.New("HDR mastering display verification failed")
+			}
+		}
+	}
+	if want, ok := src.sideData(contentLightLevel); ok {
+		got, found := out.sideData(contentLightLevel)
+		if !found || got.MaxContent != min(want.MaxContent, 65535) || got.MaxAverage != min(want.MaxAverage, 65535) {
+			return errors.New("HDR light level verification failed")
+		}
+	}
+	return nil
 }
 func (s Stream) Depth() int {
 	if b, _ := strconv.Atoi(s.Bits); b > 0 {
@@ -470,6 +584,15 @@ func Verify(src, out Probe, kind string) error {
 	if video.Codec != "hevc" || video.Depth() != 10 || video.Width != sourceVideo.Width || video.Height != sourceVideo.Height {
 		return errors.New("HEVC Main10 verification failed")
 	}
+	if sourceVideo.DolbyVision() {
+		return errors.New("Dolby Vision is not supported")
+	}
+	if src.HDR10Plus || src.needsFrameCheck() {
+		return errors.New("HDR10+ is not supported")
+	}
+	if err := verifyHDR(sourceVideo, video); err != nil {
+		return err
+	}
 	for _, typ := range []string{"subtitle", "attachment"} {
 		if count(src, typ) != count(out, typ) {
 			return fmt.Errorf("%s stream verification failed", typ)
@@ -561,7 +684,53 @@ func (e *Encoder) Probe(ctx context.Context, f *os.File) (Probe, error) {
 	if err != nil || d <= 0 || math.IsNaN(d) || math.IsInf(d, 0) || v.Width <= 0 || v.Height <= 0 {
 		return p, errors.New("invalid video probe")
 	}
+	if p.needsFrameCheck() {
+		if p.HDR10Plus, err = e.hdr10Plus(ctx, f); err != nil {
+			return p, err
+		}
+		p.FramesChecked = true
+	}
 	return p, nil
+}
+
+// hdr10Plus decodes the first three video frames. The HEVC decoder attaches
+// HDR10+ SEI to each frame as AV_FRAME_DATA_DYNAMIC_HDR_PLUS, named
+// hdr10Plus (hevc/hevcdec.c and libavutil/frame.c, Jellyfin FFmpeg
+// v7.1.4-3, checked 2026-12-02). Re-encoding would drop it for good, so these
+// files are skipped.
+func (e *Encoder) hdr10Plus(ctx context.Context, f *os.File) (bool, error) {
+	f.Seek(0, 0)
+	cmd := lowCommand(ctx, e.FFprobe, "-v", "error", "-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,matroska,webm,avi,mpegts,mpeg", "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_frames", "-of", "json", "/dev/fd/3")
+	cmd.ExtraFiles = []*os.File{f}
+	b := &limitedBuffer{limit: 1 << 20}
+	cmd.Stdout = b
+	cmd.Stderr = &limitedBuffer{limit: 8192}
+	if err := cmd.Run(); err != nil {
+		return false, fmt.Errorf("ffprobe frames failed: %w", err)
+	}
+	return framesHaveHDR10Plus(b.Bytes())
+}
+
+func framesHaveHDR10Plus(data []byte) (bool, error) {
+	var out struct {
+		Frames []struct {
+			SideData []SideData `json:"side_data_list"`
+		} `json:"frames"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return false, err
+	}
+	if len(out.Frames) == 0 {
+		return false, errors.New("ffprobe decoded no frames")
+	}
+	for _, frame := range out.Frames {
+		for _, d := range frame.SideData {
+			if d.Type == hdr10Plus {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 func (e *Encoder) DetectGPU(ctx context.Context) bool {
 	e.GPU = false

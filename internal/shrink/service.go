@@ -430,7 +430,8 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 			if c.Done {
 				matches = (fileIdentity{Bytes: c.Bytes, Inode: c.Inode, Modified: c.Modified}).matchesResult(info)
 			}
-			if !ok || !matches || (!c.Done && !c.Modified.Equal(info.ModTime())) {
+			// PQ probes cached before the HDR10+ check are probed once more.
+			if !ok || !matches || (!c.Done && !c.Modified.Equal(info.ModTime())) || (!c.Done && c.Probe.needsFrameCheck()) {
 				s.probeMu.Lock()
 				probe, err := s.Inspect(ctx, f)
 				s.probeMu.Unlock()
@@ -482,9 +483,12 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 				entry.Reason = c.Probe.UnsupportedReason()
 			case c.Done:
 				entry.Status = "done"
-			case entry.HDR:
+			case v.DolbyVision():
 				entry.Status = "skipped"
-				entry.Reason = "HDR or Dolby Vision"
+				entry.Reason = "Dolby Vision"
+			case c.Probe.HDR10Plus:
+				entry.Status = "skipped"
+				entry.Reason = "HDR10+"
 			case info.Size() < 300000000:
 				entry.Status = "skipped"
 				entry.Reason = "under 300 MB"
@@ -888,7 +892,7 @@ func (s *Service) process(ctx context.Context, j Job) (int64, error) {
 		return fail(err)
 	}
 	video, err := probe.Video()
-	if err != nil || probe.UnsupportedReason() != "" || video.HDR() || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
+	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
 		return fail(errors.New("source is no longer ready"))
 	}
 	kind := strings.Split(j.Path, "/")[0]

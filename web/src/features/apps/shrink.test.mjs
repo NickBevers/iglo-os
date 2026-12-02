@@ -28,7 +28,7 @@ const ready = {
 }
 const second = { ...ready, path: 'anime/Title/Season 01/two.mkv' }
 const small = { ...ready, path: 'anime/Title/small.mkv', bytes: 310e6, status: 'small' }
-const skipped = { ...ready, path: 'anime/Title/hdr.mkv', status: 'skipped', reason: 'HDR or Dolby Vision' }
+const skipped = { ...ready, path: 'anime/Title/dv.mkv', status: 'skipped', reason: 'Dolby Vision' }
 const season = { path: 'anime/Title/Season 01', name: 'Season 01', folders: [], files: [ready, second] }
 const title = { path: 'anime/Title', name: 'Title', folders: [season], files: [small, skipped] }
 const kind = { path: 'anime', name: 'anime', folders: [title], files: [] }
@@ -159,7 +159,7 @@ test('tree starts collapsed and expanded rows show skipped reasons and labelled 
     const collapsed = render()
     assert.match(collapsed, /aria-expanded="false"/)
     assert.match(collapsed, /aria-label="Select Anime"/)
-    assert.doesNotMatch(collapsed, /one\.mkv|HDR or Dolby Vision|Season 01/)
+    assert.doesNotMatch(collapsed, /one\.mkv|Dolby Vision|Season 01/)
     assert.equal(button('Shrink…').disabled, true)
     state[6] = true
     state[7] = true
@@ -167,8 +167,8 @@ test('tree starts collapsed and expanded rows show skipped reasons and labelled 
     const expanded = render()
     assert.match(expanded, /Select anime\/Title\/Season 01\/one.mkv/)
     assert.match(expanded, /already small/)
-    assert.match(expanded, /skipped: HDR or Dolby Vision/)
-    assert.match(expanded, /aria-label="Select anime\/Title\/hdr.mkv"[^>]*disabled/)
+    assert.match(expanded, /skipped: Dolby Vision/)
+    assert.match(expanded, /aria-label="Select anime\/Title\/dv.mkv"[^>]*disabled/)
     jobs = [{ id: 'running', path: ready.path, state: 'running', progress: 0.4 }]
     assert.match(render(), /progress aria-label="Shrink progress for anime\/Title\/Season 01\/one.mkv"/)
 })

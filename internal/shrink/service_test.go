@@ -157,10 +157,12 @@ func TestLibraryStatuses(t *testing.T) {
 	for _, tc := range []struct {
 		name, status string
 		change       func(*Probe)
-	}{{"hdr", "skipped", func(p *Probe) { p.Streams[0].Transfer = "smpte2084" }}, {"hlg", "skipped", func(p *Probe) { p.Streams[0].Transfer = "arib-std-b67" }}, {"dv", "skipped", func(p *Probe) {
-		p.Streams[0].SideData = append(p.Streams[0].SideData, struct {
-			Type string `json:"side_data_type"`
-		}{"DOVI configuration record"})
+	}{{"hdr10", "ready", func(p *Probe) { p.Streams[0].Transfer = "smpte2084" }}, {"hlg", "ready", func(p *Probe) { p.Streams[0].Transfer = "arib-std-b67" }}, {"dv", "skipped", func(p *Probe) {
+		p.Streams[0].Transfer = "smpte2084"
+		p.Streams[0].SideData = append(p.Streams[0].SideData, SideData{Type: "DOVI configuration record"})
+	}}, {"hdr10plus", "skipped", func(p *Probe) {
+		p.Streams[0].Transfer = "smpte2084"
+		p.FramesChecked, p.HDR10Plus = true, true
 	}}, {"small", "small", func(p *Probe) {
 		p.Streams[0].Codec = "hevc"
 		p.Format.Duration = "3600"
@@ -180,6 +182,12 @@ func TestLibraryStatuses(t *testing.T) {
 			}
 			if s.files[p].Status != tc.status {
 				t.Fatal(s.files[p])
+			}
+			if tc.name != "small" && !s.files[p].HDR {
+				t.Fatalf("%s: HDR flag missing", tc.name)
+			}
+			if want := map[string]string{"dv": "Dolby Vision", "hdr10plus": "HDR10+"}[tc.name]; s.files[p].Reason != want {
+				t.Fatalf("reason = %q", s.files[p].Reason)
 			}
 		})
 	}
@@ -487,5 +495,72 @@ func TestScanDoesNotFollowKindSymlink(t *testing.T) {
 	}
 	if err := s.Scan(context.Background()); err == nil {
 		t.Fatal("accepted a symlink library kind")
+	}
+}
+
+// HDR10 shrinks like SDR when the result keeps its metadata. A result that
+// lost it fails and leaves the original in place.
+func TestHDRJobs(t *testing.T) {
+	for _, keep := range []bool{true, false} {
+		s, p := fixture(t)
+		s.Inspect = func(_ context.Context, f *os.File) (Probe, error) {
+			info, _ := f.Stat()
+			if info.Size() >= 400000000 {
+				return hdr10(sourceProbe()), nil
+			}
+			if keep {
+				return hdr10(resultProbe()), nil
+			}
+			return resultProbe(), nil
+		}
+		s.mu.Lock()
+		s.state.Cache = map[string]cached{}
+		s.mu.Unlock()
+		if err := s.Scan(context.Background()); err != nil || s.files[p].Status != "ready" {
+			t.Fatalf("scan: %+v, %v", s.files[p], err)
+		}
+		submit(t, s, p)
+		s.Settings(false)
+		if !s.step(context.Background()) {
+			t.Fatal("did not work")
+		}
+		got := s.Status().Jobs[0]
+		info, err := os.Stat(filepath.Join(s.Root, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if keep && (got.State != "done" || info.Size() != 40000000) {
+			t.Fatalf("kept metadata: %+v, size %d", got, info.Size())
+		}
+		if !keep && (got.State != "failed" || got.Error != "HDR colour verification failed" || info.Size() == 40000000) {
+			t.Fatalf("lost metadata: %+v, size %d", got, info.Size())
+		}
+	}
+}
+
+// A PQ probe cached before the HDR10+ check is probed again, once.
+func TestCachedPQProbeIsCheckedAgain(t *testing.T) {
+	s, p := fixture(t)
+	old := hdr10(sourceProbe())
+	old.FramesChecked = false
+	var probes atomic.Int32
+	s.Inspect = func(context.Context, *os.File) (Probe, error) {
+		probes.Add(1)
+		probe := hdr10(sourceProbe())
+		probe.HDR10Plus = true
+		return probe, nil
+	}
+	s.mu.Lock()
+	c := s.state.Cache[p]
+	c.Probe = old
+	s.state.Cache[p] = c
+	s.mu.Unlock()
+	for range 2 {
+		if err := s.Scan(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if probes.Load() != 1 || s.files[p].Status != "skipped" || s.files[p].Reason != "HDR10+" {
+		t.Fatalf("probes = %d, file = %+v", probes.Load(), s.files[p])
 	}
 }
