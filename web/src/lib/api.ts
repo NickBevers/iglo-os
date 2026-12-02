@@ -982,6 +982,7 @@ export const api = {
     updateHost: () => request<void>('POST', '/updates/host'),
     rollbackHost: () => request<void>('POST', '/updates/host/rollback'),
     keepHostUpdate: () => request<void>('DELETE', '/updates/host/snapshot'),
+    rebootHost: () => request<void>('POST', '/updates/host/reboot'),
     updateGuest: (vmid: number) => request<void>('POST', `/updates/guests/${vmid}`),
     saveUpdateSettings: (settings: UpdateSettings) => request<void>('PUT', '/updates/settings', settings),
     testNotification: () => request<void>('POST', '/updates/test-notification'),

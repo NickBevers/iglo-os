@@ -162,3 +162,27 @@ func waitIdle(t *testing.T, service *Service) {
 	}
 	t.Fatal("still busy")
 }
+
+type fakeHostReboot struct{ calls int }
+
+func (f *fakeHostReboot) RebootHost(context.Context) error {
+	f.calls++
+	return nil
+}
+
+func TestRebootHost(t *testing.T) {
+	service, _, _, _ := newTestService(t)
+	if err := service.RebootHost(context.Background()); !errors.Is(err, ErrNoHostReboot) {
+		t.Fatalf("without agent: %v", err)
+	}
+	reboot := &fakeHostReboot{}
+	service.HostReboot = reboot
+	service.busy = "host"
+	if err := service.RebootHost(context.Background()); !errors.Is(err, ErrBusy) || reboot.calls != 0 {
+		t.Fatalf("during an update: %v, %d calls", err, reboot.calls)
+	}
+	service.busy = ""
+	if err := service.RebootHost(context.Background()); err != nil || reboot.calls != 1 {
+		t.Fatalf("idle: %v, %d calls", err, reboot.calls)
+	}
+}

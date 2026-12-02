@@ -101,6 +101,7 @@ func serve() error {
 		Logger:   logger,
 		// The agent checks whether the host can have one.
 		HostSnapshots: agentClient,
+		HostReboot:    agentClient,
 	})
 	if err != nil {
 		return err

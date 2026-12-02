@@ -57,6 +57,18 @@ func NewRunner() *Runner {
 	}
 }
 
+// Busy reports whether any job runs, like an apt upgrade of the host.
+func (r *Runner) Busy() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, busy := range r.busy {
+		if busy {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Runner) Start(request JobRequest) (Job, error) {
 	if err := validate(request); err != nil {
 		return Job{}, err
