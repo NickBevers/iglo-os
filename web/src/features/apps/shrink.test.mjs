@@ -10,6 +10,7 @@ import {
     finishedJobs,
     folderStats,
     gb,
+    encoderOnline,
     jobName,
     jobStatus,
     kindNames,
@@ -135,6 +136,7 @@ const services = {
     DialogHeader: 'div',
     DialogTitle: 'h3',
     finishedJobs,
+    ShrinkEncoderCard: () => null,
     folderStats,
     gb,
     jobName,
@@ -544,4 +546,36 @@ test('finishedJobs matches what the worker clears', () => {
         finishedJobs(jobs).map((job) => job.id),
         ['a', 'c', 'd', 'e', 'f'],
     )
+})
+
+test('remote jobs say they wait for the PC', () => {
+    assert.equal(jobStatus({ state: 'queued', encoder: 'remote', progress: 0 }), 'Waiting for PC')
+    assert.equal(jobStatus({ state: 'running', encoder: 'remote', progress: 0.42 }), 'On the PC, 42%')
+    assert.equal(jobStatus({ state: 'queued', encoder: 'local', progress: 0 }), 'Queued')
+    const now = Date.parse('2026-12-03T12:00:00Z')
+    assert.equal(encoderOnline({ name: 'PC', pairedAt: '', lastSeen: '2026-12-03T11:59:00Z' }, now), true)
+    assert.equal(encoderOnline({ name: 'PC', pairedAt: '', lastSeen: '2026-12-03T11:50:00Z' }, now), false)
+    assert.equal(encoderOnline({ name: 'PC', pairedAt: '' }, now), false)
+})
+
+test('encoder requests use the right methods and URLs', async (t) => {
+    const calls = []
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        calls.push([options.method, url])
+        return new Response(
+            url.endsWith('pairing') ? '{"command":"x","url":"u","expiresAt":"2026-12-03T12:00:00Z"}' : null,
+            {
+                status: url.endsWith('pairing') ? 200 : 204,
+                headers: { 'Content-Type': 'application/json' },
+            },
+        )
+    })
+    await api.pairShrinkEncoder()
+    await api.unpairShrinkEncoder()
+    await api.runShrinkLocal('a/b')
+    assert.deepEqual(calls, [
+        ['POST', '/api/inbox/shrink/encoder/pairing'],
+        ['DELETE', '/api/inbox/shrink/encoder'],
+        ['POST', '/api/inbox/shrink/local/a%2Fb'],
+    ])
 })

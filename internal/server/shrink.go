@@ -16,6 +16,9 @@ type shrinkApps interface {
 	ShrinkJobs(context.Context) (shrink.View, error)
 	SubmitShrink(context.Context, shrink.Input) (apps.ShrinkSubmission, error)
 	ShrinkCommand(context.Context, string, shrink.Settings) error
+	PairShrinkEncoder(context.Context) (apps.EncoderPairing, error)
+	UnpairShrinkEncoder(context.Context) error
+	RunShrinkLocal(context.Context, string) error
 }
 
 func shrinkBody(w http.ResponseWriter, r *http.Request, limit int64, out any) bool {
@@ -67,6 +70,15 @@ func (s *server) shrinkWork(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, v)
 	case "/api/inbox/library/scan":
 		result(a.ShrinkCommand(r.Context(), "scan", shrink.Settings{}), 202)
+	case "/api/inbox/shrink/encoder/pairing":
+		v, err := a.PairShrinkEncoder(r.Context())
+		if err != nil {
+			result(err, 0)
+			return
+		}
+		writeJSON(w, 200, v)
+	case "/api/inbox/shrink/encoder":
+		result(a.UnpairShrinkEncoder(r.Context()), 204)
 	case "/api/inbox/shrink/settings":
 		var in shrink.Settings
 		if !shrinkBody(w, r, 512, &in) || !shrink.ValidSettings(in) {
@@ -77,6 +89,10 @@ func (s *server) shrinkWork(w http.ResponseWriter, r *http.Request) {
 	case "/api/inbox/shrink/clear":
 		result(a.ShrinkCommand(r.Context(), "clear", shrink.Settings{}), 204)
 	default:
+		if r.Pattern == "POST /api/inbox/shrink/local/{id}" {
+			result(a.RunShrinkLocal(r.Context(), r.PathValue("id")), 204)
+			return
+		}
 		result(a.ShrinkCommand(r.Context(), "cancel/"+r.PathValue("id"), shrink.Settings{}), 204)
 	}
 }

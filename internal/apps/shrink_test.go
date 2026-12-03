@@ -54,6 +54,11 @@ func (f *shrinkFake) ScanLibrary(context.Context, int) error {
 func (f *shrinkFake) ShrinkSettings(context.Context, int, shrink.Settings) error { return nil }
 func (f *shrinkFake) CancelShrink(context.Context, int, string) error            { return nil }
 func (f *shrinkFake) ClearShrink(context.Context, int) error                     { return nil }
+func (f *shrinkFake) StartShrinkPairing(context.Context, int) (shrink.Pairing, error) {
+	return shrink.Pairing{}, nil
+}
+func (f *shrinkFake) UnpairShrinkEncoder(context.Context, int) error    { return nil }
+func (f *shrinkFake) RunShrinkLocal(context.Context, int, string) error { return nil }
 func (f *shrinkFake) ShrinkJobs(ctx context.Context, _ int) (shrink.View, error) {
 	f.lock.Lock()
 	f.reads++

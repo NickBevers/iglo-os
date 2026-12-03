@@ -116,7 +116,9 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		// metadata passes verification like a real encode.
 		marker := make([]byte, len(mockHDRMarker))
 		f.ReadAt(marker, 0)
-		if strings.Contains(f.Name(), "uhd.mkv") {
+		uhd := make([]byte, len(mockUHDMarker))
+		f.ReadAt(uhd, 0)
+		if strings.Contains(f.Name(), "uhd.mkv") || string(uhd) == mockUHDMarker {
 			video.Width, video.Height = 3840, 2160
 		}
 		if strings.Contains(f.Name(), "hdr.mkv") || strings.Contains(f.Name(), "dv.mkv") || string(marker) == mockHDRMarker {
@@ -152,10 +154,18 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 				return err
 			}
 		}
+		// A 4K job sent to the local GPU with Run on Elite Mini.
+		if strings.Contains(source.Name(), "uhd.mkv") {
+			if _, err := f.WriteString(mockUHDMarker); err != nil {
+				return err
+			}
+		}
 		return f.Truncate(40000000)
 	}
 	h := s.Handler()
-	for _, route := range []struct{ method, target string }{{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"}} {
+	fake := newFakeEncoder(s)
+	mux.HandleFunc("POST /v1/inbox/{vmid}/remote/pairing", fake.pairingRoute)
+	for _, route := range []struct{ method, target string }{{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"}, {"POST", "/shrink/local/{id}"}, {"DELETE", "/remote"}} {
 		mux.HandleFunc(route.method+" /v1/inbox/{vmid}"+route.target, func(w http.ResponseWriter, r *http.Request) {
 			clone := r.Clone(r.Context())
 			u := *r.URL

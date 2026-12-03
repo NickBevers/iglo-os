@@ -76,6 +76,17 @@ func (a *shrinkManagerAgent) ShrinkSettings(ctx context.Context, id int, in shri
 func (a *shrinkManagerAgent) ClearShrink(ctx context.Context, id int) error {
 	return a.call(ctx, "POST", fmt.Sprintf("/v1/inbox/%d/shrink/clear", id), nil, nil)
 }
+func (a *shrinkManagerAgent) StartShrinkPairing(ctx context.Context, id int) (shrink.Pairing, error) {
+	var out shrink.Pairing
+	err := a.call(ctx, "POST", fmt.Sprintf("/v1/inbox/%d/remote/pairing", id), nil, &out)
+	return out, err
+}
+func (a *shrinkManagerAgent) UnpairShrinkEncoder(ctx context.Context, id int) error {
+	return a.call(ctx, "DELETE", fmt.Sprintf("/v1/inbox/%d/remote", id), nil, nil)
+}
+func (a *shrinkManagerAgent) RunShrinkLocal(ctx context.Context, id int, job string) error {
+	return a.call(ctx, "POST", fmt.Sprintf("/v1/inbox/%d/shrink/local/%s", id, job), nil, nil)
+}
 func (a *shrinkManagerAgent) CancelShrink(ctx context.Context, id int, job string) error {
 	return a.call(ctx, "POST", fmt.Sprintf("/v1/inbox/%d/shrink/cancel/%s", id, job), nil, nil)
 }

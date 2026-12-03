@@ -27,6 +27,7 @@ import {
     submissionPaths,
     toggleFiles,
 } from './shrink-tree'
+import { ShrinkEncoderCard } from './shrink-encoder'
 
 type TreeProps = {
     profile: ShrinkProfile
@@ -95,6 +96,7 @@ function FolderRow({ folder, ...props }: { folder: LibraryFolder } & TreeProps) 
                                 {gb(file.status === 'ready' ? file.estimates[props.profile] : file.bytes)} after ·{' '}
                                 {file.status === 'small' ? 'already small' : file.status}
                                 {file.reason && `: ${file.reason}`}
+                                {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
                             </span>
                         </li>
                     ))}
@@ -389,6 +391,18 @@ export default function ShrinkLibrarySection() {
                                             >
                                                 {jobStatus(job)}
                                             </span>
+                                            {job.state === 'queued' && job.encoder === 'remote' && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="xs"
+                                                    className="shrink-0"
+                                                    aria-label={`Run ${job.path} on the Elite Mini`}
+                                                    disabled={change.isPending}
+                                                    onClick={() => change.mutate(() => api.runShrinkLocal(job.id))}
+                                                >
+                                                    Run on Elite Mini
+                                                </Button>
+                                            )}
                                             {['queued', 'running'].includes(job.state) && (
                                                 <Button
                                                     variant="outline"
@@ -418,6 +432,7 @@ export default function ShrinkLibrarySection() {
                     </CardContent>
                 </Card>
             )}
+            {queue.data && <ShrinkEncoderCard encoder={queue.data.encoder} />}
             <Dialog
                 open={confirmation !== null}
                 onOpenChange={(open) => {

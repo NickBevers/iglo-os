@@ -1,4 +1,4 @@
-import type { LibraryFile, LibraryFolder, ShrinkJob, ShrinkProfile } from '../../lib/api'
+import type { LibraryFile, LibraryFolder, ShrinkEncoder, ShrinkJob, ShrinkProfile } from '../../lib/api'
 
 export const kindNames: Record<string, string> = {
     anime: 'Anime',
@@ -97,9 +97,11 @@ const finishedLabels: Partial<Record<ShrinkJob['state'], string>> = {
 export function jobStatus(job: ShrinkJob): string {
     switch (job.state) {
         case 'running':
-            return `${Math.floor(job.progress * 100)}%`
+            return job.encoder === 'remote'
+                ? `On the PC, ${Math.floor(job.progress * 100)}%`
+                : `${Math.floor(job.progress * 100)}%`
         case 'queued':
-            return 'Queued'
+            return job.encoder === 'remote' ? 'Waiting for PC' : 'Queued'
         case 'done':
             return `Done, saved ${gb(job.savedBytes)}`
         default:
@@ -109,4 +111,10 @@ export function jobStatus(job: ShrinkJob): string {
 
 export function jobName(path: string): string {
     return path.split('/').pop() ?? path
+}
+
+// encoderOnline is true when the encoder asked for work in the last 2 minutes.
+// It asks every minute while idle, and reports every 30 seconds while working.
+export function encoderOnline(encoder: ShrinkEncoder, now = Date.now()): boolean {
+    return Boolean(encoder.lastSeen) && now - Date.parse(encoder.lastSeen!) < 2 * 60 * 1000
 }

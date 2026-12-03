@@ -895,6 +895,8 @@ export type LibraryFile = {
     status: 'ready' | 'small' | 'skipped' | 'done'
     reason?: string
     autoTried?: boolean
+    // 'remote' for a ready 4K file: its job waits for the paired encoder.
+    encoder?: 'remote'
 }
 export type LibraryFolder = { path: string; name: string; folders: LibraryFolder[] | null; files: LibraryFile[] | null }
 export type ShrinkLibrary = { kinds: LibraryFolder[] | null; scanning: boolean; scannedAt?: string; error?: string }
@@ -911,8 +913,22 @@ export type ShrinkJob = {
     error?: string
     finishedAt?: string
     rescanned: boolean
+    // 'remote' waits for the paired encoder, 'local' is a 4K job sent to the
+    // local GPU.
+    encoder?: 'remote' | 'local'
 }
-export type ShrinkQueue = { paused: boolean; autoAnime?: '' | ShrinkProfile; admitted: boolean; jobs: ShrinkJob[] }
+// ShrinkEncoder is the paired remote encoder, like the home PC.
+export type ShrinkEncoder = { name: string; pairedAt: string; lastSeen?: string; job?: string; progress?: number }
+export type ShrinkQueue = {
+    paused: boolean
+    autoAnime?: '' | ShrinkProfile
+    admitted: boolean
+    jobs: ShrinkJob[]
+    encoder?: ShrinkEncoder
+}
+// EncoderPairing holds a one-time code for the encoder. The token it buys
+// never reaches the browser.
+export type EncoderPairing = { command: string; url: string; expiresAt: string }
 export type ShrinkRefusal = { path: string; paths: string[]; title: string; state: 'refused'; reason?: string }
 export type ShrinkSubmission = { jobs: ShrinkJob[]; refused: ShrinkRefusal[] }
 
@@ -925,6 +941,9 @@ export const api = {
     shrinkSettings: (paused: boolean) => request<void>('PUT', '/inbox/shrink/settings', { paused }),
     autoShrink: (autoAnime: '' | ShrinkProfile) => request<void>('PUT', '/inbox/shrink/settings', { autoAnime }),
     clearShrink: () => request<void>('POST', '/inbox/shrink/clear'),
+    pairShrinkEncoder: () => request<EncoderPairing>('POST', '/inbox/shrink/encoder/pairing'),
+    unpairShrinkEncoder: () => request<void>('DELETE', '/inbox/shrink/encoder'),
+    runShrinkLocal: (id: string) => request<void>('POST', `/inbox/shrink/local/${encodeURIComponent(id)}`),
     cancelShrink: (id: string) => request<void>('POST', `/inbox/shrink/cancel/${encodeURIComponent(id)}`),
     inboxJobs: () => request<InboxQueue>('GET', '/inbox'),
     submitInbox: (input: { path: string; profile: InboxProfile }) => request<InboxJob>('POST', '/inbox', input),

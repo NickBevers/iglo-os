@@ -15,6 +15,7 @@ import (
 func RegisterShrink(mux *http.ServeMux) {
 	for _, route := range []struct{ method, path string }{
 		{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"},
+		{"POST", "/shrink/local/{id}"}, {"POST", "/remote/pairing"}, {"DELETE", "/remote"},
 	} {
 		mux.HandleFunc(route.method+" /v1/inbox/{vmid}"+route.path, func(w http.ResponseWriter, r *http.Request) {
 			vmid, _ := strconv.Atoi(r.PathValue("vmid"))
@@ -37,7 +38,7 @@ func RegisterShrink(mux *http.ServeMux) {
 					return
 				}
 				in = body
-			case "/shrink/cancel/{id}", "/shrink/rescanned/{id}":
+			case "/shrink/cancel/{id}", "/shrink/rescanned/{id}", "/shrink/local/{id}":
 				id := r.PathValue("id")
 				b, e := hex.DecodeString(id)
 				if e != nil || len(b) != 16 {
@@ -48,7 +49,7 @@ func RegisterShrink(mux *http.ServeMux) {
 			}
 			var out json.RawMessage
 			var output any
-			if route.method == "GET" || (route.path == "/shrink" && route.method == "POST") {
+			if route.method == "GET" || (route.path == "/shrink" && route.method == "POST") || route.path == "/remote/pairing" {
 				output = &out
 			}
 			if err := inboxCall(r.Context(), vmid, route.method, target, in, output); err != nil {
@@ -95,6 +96,20 @@ func (c *Client) ClearShrink(ctx context.Context, id int) error {
 }
 func (c *Client) CancelShrink(ctx context.Context, id int, job string) error {
 	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/cancel/"+job, nil, nil)
+}
+
+// StartShrinkPairing asks the worker for a one-time code for the remote
+// encoder.
+func (c *Client) StartShrinkPairing(ctx context.Context, id int) (shrink.Pairing, error) {
+	var out shrink.Pairing
+	err := c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/remote/pairing", nil, &out)
+	return out, err
+}
+func (c *Client) UnpairShrinkEncoder(ctx context.Context, id int) error {
+	return c.do(ctx, "DELETE", "/v1/inbox/"+strconv.Itoa(id)+"/remote", nil, nil)
+}
+func (c *Client) RunShrinkLocal(ctx context.Context, id int, job string) error {
+	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/local/"+job, nil, nil)
 }
 func (c *Client) ShrinkRescanned(ctx context.Context, id int, job string) error {
 	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/rescanned/"+job, nil, nil)

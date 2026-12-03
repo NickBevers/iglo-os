@@ -258,7 +258,7 @@ func New(options Options) http.Handler {
 	for _, route := range []string{"GET /api/inbox", "POST /api/inbox", "PUT /api/inbox/settings", "POST /api/inbox/scan", "POST /api/inbox/retry/{id}"} {
 		mux.Handle(route, s.requireSession(http.HandlerFunc(s.inboxWork)))
 	}
-	for _, route := range []string{"GET /api/inbox/library", "POST /api/inbox/library/scan", "GET /api/inbox/shrink", "POST /api/inbox/shrink", "PUT /api/inbox/shrink/settings", "POST /api/inbox/shrink/clear", "POST /api/inbox/shrink/cancel/{id}"} {
+	for _, route := range []string{"GET /api/inbox/library", "POST /api/inbox/library/scan", "GET /api/inbox/shrink", "POST /api/inbox/shrink", "PUT /api/inbox/shrink/settings", "POST /api/inbox/shrink/clear", "POST /api/inbox/shrink/cancel/{id}", "POST /api/inbox/shrink/local/{id}", "POST /api/inbox/shrink/encoder/pairing", "DELETE /api/inbox/shrink/encoder"} {
 		mux.Handle(route, s.requireSession(http.HandlerFunc(s.shrinkWork)))
 	}
 	mux.Handle("GET /api/music/jobs", s.requireSession(http.HandlerFunc(s.musicJobs)))
