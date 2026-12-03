@@ -1,0 +1,232 @@
+package encoder
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"iglo/internal/shrink"
+)
+
+func probe(codec, pixel string) shrink.Probe {
+	p := shrink.Probe{}
+	p.Format.Duration = "1440"
+	p.Streams = []shrink.Stream{
+		{Index: 0, Type: "video", Codec: codec, Pixel: pixel, Width: 3840, Height: 2160, Duration: "1440"},
+		{Index: 1, Type: "audio", Codec: "aac", Channels: 2, Tags: map[string]string{"language": "eng"}},
+	}
+	return p
+}
+
+// worker is a real Shrink worker with one 4K file, behind TLS, with a
+// paired client.
+type worker struct {
+	s      *shrink.Service
+	root   string
+	path   string
+	client *Client
+}
+
+func newWorker(t *testing.T) *worker {
+	t.Helper()
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	p := "series/Blue Planet III/Season 01/e01.mkv"
+	full := filepath.Join(root, p)
+	os.MkdirAll(filepath.Dir(full), 0o700)
+	if err := os.WriteFile(full, []byte("original 4K source"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Truncate(full, 400000000)
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(full, old, old)
+	s, err := shrink.New(t.TempDir(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.MountOK = func() bool { return true }
+	s.Inspect = func(_ context.Context, f *os.File) (shrink.Probe, error) {
+		info, _ := f.Stat()
+		if info.Size() < 400000000 {
+			return probe("hevc", "yuv420p10le"), nil
+		}
+		return probe("h264", "yuv420p"), nil
+	}
+	srv := httptest.NewUnstartedServer(s.RemoteHandler())
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	pairing, err := s.StartPairing()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := NewClient(srv.URL, hex.EncodeToString(sum[:]), "")
+	token, err := client.Pair(context.Background(), pairing.Code, "test PC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Token = token
+	if err := s.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, err := s.Submit(shrink.Input{Paths: []string{p}, Profile: "high", Confirm: "replace-originals"}); err != nil || len(jobs) != 1 {
+		t.Fatalf("submit: %v %v", jobs, err)
+	}
+	s.Settings(false)
+	return &worker{s: s, root: root, path: p, client: client}
+}
+
+func (w *worker) waitState(t *testing.T, state string) shrink.Job {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if j := w.s.Status().Jobs[0]; j.State == state {
+			return j
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("job stayed %+v", w.s.Status().Jobs[0])
+	return shrink.Job{}
+}
+
+func testRunner(t *testing.T, w *worker, encode func(context.Context, shrink.RemoteJob, shrink.Probe, string, string, func(float64)) error) *Runner {
+	return &Runner{
+		Client:  w.client,
+		Idle:    func(context.Context) (bool, string) { return true, "test" },
+		GPUBusy: func(context.Context) (bool, string) { return false, "test" },
+		Probe:   func(context.Context, string) (shrink.Probe, error) { return probe("h264", "yuv420p"), nil },
+		Encode:  encode,
+		Work:    t.TempDir(),
+		Logf:    t.Logf,
+		Poll:    10 * time.Millisecond, Check: 10 * time.Millisecond, Report: 10 * time.Millisecond,
+		Free: func(string) (uint64, error) { return 1 << 40, nil },
+	}
+}
+
+func writeResult(out string, size int64) error {
+	if err := os.WriteFile(out, []byte("NVENC result"), 0o600); err != nil {
+		return err
+	}
+	return os.Truncate(out, size)
+}
+
+func TestRunnerShrinksA4KJob(t *testing.T) {
+	w := newWorker(t)
+	var sourceHead string
+	r := testRunner(t, w, func(_ context.Context, job shrink.RemoteJob, _ shrink.Probe, source, out string, progress func(float64)) error {
+		data, _ := os.ReadFile(source)
+		sourceHead = string(data[:18])
+		if job.Profile != "high" || job.Kind != "series" {
+			t.Errorf("job %+v", job)
+		}
+		progress(0.5)
+		return writeResult(out, 50000000)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	done := w.waitState(t, "done")
+	cancel()
+	if sourceHead != "original 4K source" {
+		t.Fatalf("downloaded %q", sourceHead)
+	}
+	if done.SavedBytes != 350000000 || done.Encoder != "remote" {
+		t.Fatalf("job %+v", done)
+	}
+	data, _ := os.ReadFile(filepath.Join(w.root, w.path))
+	if !strings.HasPrefix(string(data), "NVENC result") {
+		t.Fatal("original not replaced")
+	}
+	if entries, _ := os.ReadDir(r.Work); len(entries) != 0 {
+		t.Fatalf("work folder not cleaned: %v", entries)
+	}
+}
+
+func TestRunnerGivesTheJobBackWhenTheUserComesBack(t *testing.T) {
+	w := newWorker(t)
+	var back atomic.Bool
+	r := testRunner(t, w, func(ctx context.Context, _ shrink.RemoteJob, _ shrink.Probe, _, _ string, _ func(float64)) error {
+		back.Store(true)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	r.Idle = func(context.Context) (bool, string) { return !back.Load(), "test" }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	w.waitState(t, "running")
+	w.waitState(t, "queued")
+	cancel()
+	// The download stays, so the next try resumes it.
+	entries, _ := os.ReadDir(r.Work)
+	if len(entries) != 1 {
+		t.Fatalf("work folder: %v", entries)
+	}
+	info, err := os.Stat(filepath.Join(r.Work, entries[0].Name(), "source.mkv"))
+	if err != nil || info.Size() != 400000000 {
+		t.Fatalf("kept download: %v", err)
+	}
+	data, _ := os.ReadFile(filepath.Join(w.root, w.path))
+	if !strings.HasPrefix(string(data), "original 4K source") {
+		t.Fatal("original changed")
+	}
+}
+
+func TestRunnerReportsFailures(t *testing.T) {
+	for _, tc := range []struct {
+		encode func(string) error
+		state  string
+	}{
+		{func(string) error { return errors.New("ffmpeg failed: exit status 1: No NVENC capable devices found") }, "failed"},
+		{func(out string) error { return writeResult(out, 380000000) }, "not-smaller"},
+	} {
+		w := newWorker(t)
+		r := testRunner(t, w, func(_ context.Context, _ shrink.RemoteJob, _ shrink.Probe, _, out string, _ func(float64)) error {
+			return tc.encode(out)
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		go r.Run(ctx)
+		job := w.waitState(t, tc.state)
+		cancel()
+		if tc.state == "failed" && !strings.Contains(job.Error, "No NVENC capable devices") {
+			t.Fatalf("error %q", job.Error)
+		}
+		data, _ := os.ReadFile(filepath.Join(w.root, w.path))
+		if !strings.HasPrefix(string(data), "original 4K source") {
+			t.Fatal("original changed")
+		}
+	}
+}
+
+func TestClientRefusesAnotherCertificate(t *testing.T) {
+	w := newWorker(t)
+	other := NewClient(w.client.URL, strings.Repeat("0", 64), w.client.Token)
+	if _, _, err := other.Lease(context.Background()); err == nil || !strings.Contains(err.Error(), "pinned fingerprint") {
+		t.Fatalf("lease with a wrong pin: %v", err)
+	}
+}
+
+func TestConfigIsPrivate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "iglo-encoder", "config.json")
+	if err := SaveConfig(path, Config{URL: "https://x:8790", Fingerprint: strings.Repeat("a", 64), Token: "secret", Name: "pc"}); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Stat(path)
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("config mode %v", info.Mode())
+	}
+	c, err := LoadConfig(path)
+	if err != nil || c.Token != "secret" {
+		t.Fatalf("load: %v %+v", err, c)
+	}
+	if _, err := LoadConfig(filepath.Join(t.TempDir(), "none.json")); !errors.Is(err, ErrNotPaired) {
+		t.Fatalf("missing config: %v", err)
+	}
+}

@@ -449,9 +449,31 @@ func Estimate(p Probe, kind, profile string) int64 {
 // dispositions are mapped explicitly so removing an audio stream keeps them.
 // Anime without its dub gets the full subtitles as default, not signs only.
 func Arguments(p Probe, kind, profile, input, output string, gpu bool) []string {
-	a := []string{"-nostdin", "-v", "error", "-n", "-progress", "pipe:1"}
 	if gpu {
+		return ArgumentsFor(p, kind, profile, input, output, QSV)
+	}
+	return ArgumentsFor(p, kind, profile, input, output, CPU)
+}
+
+// VideoEncoder picks the video encoder. Streams, metadata and audio are the
+// same for all of them, so verification treats their results alike.
+type VideoEncoder int
+
+const (
+	CPU VideoEncoder = iota
+	QSV
+	// NVENC is the remote encoder's NVIDIA GPU, like the home PC's RTX 4070.
+	NVENC
+)
+
+// ArgumentsFor builds the FFmpeg arguments for one encoder.
+func ArgumentsFor(p Probe, kind, profile, input, output string, encoder VideoEncoder) []string {
+	a := []string{"-nostdin", "-v", "error", "-n", "-progress", "pipe:1"}
+	switch encoder {
+	case QSV:
 		a = append(a, "-init_hw_device", "vaapi=va:/dev/dri/renderD128", "-init_hw_device", "qsv=qs@va", "-filter_hw_device", "qs", "-hwaccel", "qsv", "-hwaccel_output_format", "qsv")
+	case NVENC:
+		a = append(a, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
 	}
 	video, _ := p.Video()
 	a = append(a, "-protocol_whitelist", "file,pipe", "-format_whitelist", "matroska,webm", "-i", input, "-map", fmt.Sprintf("0:%d", video.Index))
@@ -464,7 +486,25 @@ func Arguments(p Probe, kind, profile, input, output string, gpu bool) []string 
 		a = append(a, "-map", fmt.Sprintf("0:%d", s.Index))
 	}
 	a = append(a, "-map", "0:s?", "-map", "0:t?", "-map_metadata", "0", "-map_chapters", "0", "-c:v", "copy", "-c:a", "copy", "-c:s", "copy", "-c:t", "copy")
-	if gpu {
+	switch encoder {
+	case NVENC:
+		// Settings from 4K HLG samples of Blue Planet III on an RTX 4070,
+		// 2 December 2026: without spatial or temporal AQ, cq26 was about
+		// 10 to 25% smaller than QSV High at the same VMAF and looked as
+		// good as the original on the TV. AQ moved bits to flat areas and
+		// lost detail in particles. Options checked in the FFmpeg n7.1
+		// source of nvenc_hevc.c and vf_scale_cuda.c on 3 December 2026.
+		q := "28"
+		if profile == "high" {
+			q = "26"
+		}
+		if video.Depth() < 10 {
+			// Main10 needs 10-bit frames, like QSV: convert on the GPU.
+			a = append(a, "-filter:v:0", "scale_cuda=format=p010le")
+		}
+		a = append(a, "-c:v:0", "hevc_nvenc", "-profile:v:0", "main10", "-preset:v:0", "p7", "-tune:v:0", "hq", "-rc:v:0", "vbr", "-cq:v:0", q, "-b:v:0", "0",
+			"-multipass:v:0", "fullres", "-rc-lookahead:v:0", "32", "-bf:v:0", "3", "-b_ref_mode:v:0", "middle")
+	case QSV:
 		q := "21"
 		if profile == "high" {
 			q = "17"
@@ -477,7 +517,7 @@ func Arguments(p Probe, kind, profile, input, output string, gpu bool) []string 
 			a = append(a, "-filter:v:0", "vpp_qsv=format=p010")
 		}
 		a = append(a, "-c:v:0", "hevc_qsv", "-profile:v:0", "main10", "-preset:v:0", "veryslow", "-global_quality:v:0", q)
-	} else {
+	default:
 		q := "19"
 		if profile == "high" {
 			q = "17"
