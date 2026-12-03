@@ -80,6 +80,8 @@ type Service struct {
 	now      func() time.Time
 	// leaseCheck is leaseCheckEvery, shorter in tests.
 	leaseCheck time.Duration
+	// requestDeadline is how long a small request may take to arrive.
+	requestDeadline time.Duration
 	// Recovery uses local mount checks only while an intent is pending.
 	nextRecoveryCheck   time.Time
 	lastRecoveryAttempt time.Time
@@ -104,6 +106,7 @@ func newService(dir, root string, configure func(*Service)) (*Service, error) {
 	s.logf = log.Printf
 	s.now = time.Now
 	s.leaseCheck = leaseCheckEvery
+	s.requestDeadline = 30 * time.Second
 	if configure != nil {
 		configure(s)
 	}

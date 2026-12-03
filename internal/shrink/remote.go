@@ -401,16 +401,22 @@ func (s *Service) currentLease(ctx context.Context, id string) (*lease, error) {
 	if l == nil || l.job.ID != id {
 		return nil, errNoLease
 	}
+	// An open source answers at once. Only a lease whose source is still
+	// being opened waits, for at most 2 minutes.
 	wait := time.NewTimer(remoteLeaseTimeout)
 	defer wait.Stop()
 	select {
 	case <-l.ready:
-	case <-l.ctx.Done():
-		return nil, errNoLease
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-wait.C:
-		return nil, errors.New("the source is not open yet")
+	default:
+		select {
+		case <-l.ready:
+		case <-l.ctx.Done():
+			return nil, errNoLease
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-wait.C:
+			return nil, errors.New("the source is not open yet")
+		}
 	}
 	if l.ctx.Err() != nil {
 		return nil, errNoLease
@@ -522,7 +528,7 @@ func (s *Service) RemoteHandler() http.Handler {
 			Code string `json:"code"`
 			Name string `json:"name"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil {
+		if s.readSmall(w, r, 1024, &in) != nil {
 			http.Error(w, "give code and name", 400)
 			return
 		}
@@ -580,6 +586,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		rc := http.NewResponseController(w)
 		extend := func() { rc.SetWriteDeadline(time.Now().Add(remoteLeaseTimeout)) }
 		extend()
+		defer rc.SetWriteDeadline(time.Time{})
 		w.Header().Set("Content-Type", "video/x-matroska")
 		http.ServeContent(w, r, "", modified, &beatingReader{ReadSeeker: section, l: l, extend: extend})
 	}))
@@ -594,6 +601,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		rc := http.NewResponseController(w)
 		extend := func() { rc.SetReadDeadline(time.Now().Add(remoteLeaseTimeout)) }
 		extend()
+		defer rc.SetReadDeadline(time.Time{})
 		if _, err := l.receive(r.Body, extend); err != nil {
 			code := 500
 			switch {
@@ -613,7 +621,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		var in struct {
 			Progress float64 `json:"progress"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&in) != nil || in.Progress < 0 || in.Progress > 1 {
+		if s.readSmall(w, r, 256, &in) != nil || in.Progress < 0 || in.Progress > 1 {
 			http.Error(w, "give progress from 0 to 1", 400)
 			return
 		}
@@ -633,7 +641,7 @@ func (s *Service) RemoteHandler() http.Handler {
 			Error      string `json:"error"`
 			NotSmaller bool   `json:"notSmaller"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil {
+		if s.readSmall(w, r, 2048, &in) != nil {
 			http.Error(w, "give error or notSmaller", 400)
 			return
 		}
@@ -669,12 +677,20 @@ func (s *Service) RemoteHandler() http.Handler {
 		}
 		w.WriteHeader(204)
 	}))
-	// Every request gets 30 seconds to arrive, so a slow client can't hold
-	// connections open. Transfers move their own deadlines on.
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
-		mux.ServeHTTP(w, r)
-	})
+	return mux
+}
+
+// readSmall reads a small JSON body within the request deadline, then lifts
+// the deadline again. A read deadline left on the connection fires later in
+// the server's background read, which cancels the connection's context and
+// fails every later request on it with "context canceled" (Go 1.27
+// net/http, seen on the home PC on 3 December 2026). Headers stay limited by
+// the server's ReadHeaderTimeout.
+func (s *Service) readSmall(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(s.requestDeadline))
+	defer rc.SetReadDeadline(time.Time{})
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v)
 }
 
 // RemoteCertificate loads the worker's TLS certificate, or makes a
