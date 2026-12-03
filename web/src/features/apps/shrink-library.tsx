@@ -14,6 +14,7 @@ import {
 import { api, type LibraryFile, type LibraryFolder, type ShrinkProfile, type ShrinkRefusal } from '@/lib/api'
 import { workloadsQuery } from '@/lib/queries'
 import {
+    finishedJobs,
     folderStats,
     gb,
     jobName,
@@ -189,6 +190,7 @@ export default function ShrinkLibrarySection() {
             close()
         })
     }
+    const finished = queue.data ? finishedJobs(queue.data.jobs).length : 0
     return (
         <section aria-labelledby="shrink-heading" className="flex flex-col gap-4">
             <h2 id="shrink-heading" className="text-xl font-semibold">
@@ -326,14 +328,24 @@ export default function ShrinkLibrarySection() {
                         </div>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
-                        <Button
-                            variant="outline"
-                            className="self-start"
-                            disabled={change.isPending}
-                            onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
-                        >
-                            {queue.data.paused ? 'Resume shrink queue' : 'Pause shrink queue'}
-                        </Button>
+                        <div className="flex flex-wrap gap-3">
+                            <Button
+                                variant="outline"
+                                disabled={change.isPending}
+                                onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
+                            >
+                                {queue.data.paused ? 'Resume shrink queue' : 'Pause shrink queue'}
+                            </Button>
+                            {finished > 0 && (
+                                <Button
+                                    variant="outline"
+                                    disabled={change.isPending}
+                                    onClick={() => change.mutate(api.clearShrink)}
+                                >
+                                    Clear finished ({finished})
+                                </Button>
+                            )}
+                        </div>
                         {/* An older worker has no autoAnime and would refuse the setting. */}
                         {queue.data.autoAnime !== undefined && (
                             <div className="flex flex-col gap-1">

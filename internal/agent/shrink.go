@@ -14,7 +14,7 @@ import (
 // worker repeats filesystem checks because only it can inspect the share.
 func RegisterShrink(mux *http.ServeMux) {
 	for _, route := range []struct{ method, path string }{
-		{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"},
+		{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"},
 	} {
 		mux.HandleFunc(route.method+" /v1/inbox/{vmid}"+route.path, func(w http.ResponseWriter, r *http.Request) {
 			vmid, _ := strconv.Atoi(r.PathValue("vmid"))
@@ -89,6 +89,9 @@ func (c *Client) ScanLibrary(ctx context.Context, id int) error {
 }
 func (c *Client) ShrinkSettings(ctx context.Context, id int, in shrink.Settings) error {
 	return c.do(ctx, "PUT", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/settings", in, nil)
+}
+func (c *Client) ClearShrink(ctx context.Context, id int) error {
+	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/clear", nil, nil)
 }
 func (c *Client) CancelShrink(ctx context.Context, id int, job string) error {
 	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/cancel/"+job, nil, nil)

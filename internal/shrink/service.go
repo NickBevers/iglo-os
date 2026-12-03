@@ -714,6 +714,36 @@ func (s *Service) Cancel(id string) error {
 	s.emit("shrink")
 	return nil
 }
+
+// Clear removes finished jobs from the list: done and rescanned, failed,
+// cancelled, not smaller or changed. These are the jobs that already make room
+// for new ones. Queued and running jobs, a pending swap and a done job that
+// still waits for its media rescan stay. Done files stay done in the library.
+func (s *Service) Clear() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := []Job{}
+	sources := maps.Clone(s.state.Sources)
+	for _, j := range s.state.Jobs {
+		if evictable(j, s.state.Swaps) {
+			delete(sources, j.ID)
+			continue
+		}
+		kept = append(kept, j)
+	}
+	cleared := len(s.state.Jobs) - len(kept)
+	if cleared == 0 {
+		return 0, nil
+	}
+	oldJobs, oldSources := s.state.Jobs, s.state.Sources
+	s.state.Jobs, s.state.Sources = kept, sources
+	if err := s.save(); err != nil {
+		s.state.Jobs, s.state.Sources = oldJobs, oldSources
+		return 0, err
+	}
+	s.emit("shrink")
+	return cleared, nil
+}
 func (s *Service) Rescanned(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

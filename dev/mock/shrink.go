@@ -155,7 +155,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		return f.Truncate(40000000)
 	}
 	h := s.Handler()
-	for _, route := range []struct{ method, target string }{{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"}} {
+	for _, route := range []struct{ method, target string }{{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"}} {
 		mux.HandleFunc(route.method+" /v1/inbox/{vmid}"+route.target, func(w http.ResponseWriter, r *http.Request) {
 			clone := r.Clone(r.Context())
 			u := *r.URL

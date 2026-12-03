@@ -2,11 +2,13 @@ package shrink
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -593,5 +595,46 @@ func TestQueuedJobRefusesUHD(t *testing.T) {
 	info, _ := os.Stat(filepath.Join(s.Root, p))
 	if info.Size() != 400000000 {
 		t.Fatal("original changed")
+	}
+}
+
+func TestClearKeepsActiveAndUnrescannedJobs(t *testing.T) {
+	s, p := fixture(t)
+	id := func(c string) string { return strings.Repeat(c, 32) }
+	s.mu.Lock()
+	s.state.Jobs = []Job{
+		{ID: id("a"), Path: p, State: "done", Rescanned: true},
+		{ID: id("b"), Path: p, State: "done"},
+		{ID: id("c"), Path: p, State: "failed"},
+		{ID: id("d"), Path: p, State: "cancelled"},
+		{ID: id("e"), Path: p, State: "not-smaller"},
+		{ID: id("f"), Path: p, State: "queued"},
+		{ID: id("g"), Path: p, State: "failed"},
+	}
+	s.state.Sources = map[string]fileIdentity{id("a"): {}, id("c"): {}, id("f"): {}}
+	s.state.Swaps = map[string]swapIntent{id("g"): {}}
+	s.mu.Unlock()
+	n, err := s.Clear()
+	if err != nil || n != 4 {
+		t.Fatalf("cleared %d, %v", n, err)
+	}
+	var ids []string
+	for _, j := range s.Status().Jobs {
+		ids = append(ids, j.ID)
+	}
+	if !slices.Equal(ids, []string{id("b"), id("f"), id("g")}) {
+		t.Fatalf("kept %v", ids)
+	}
+	if _, ok := s.state.Sources[id("a")]; ok || len(s.state.Sources) != 1 {
+		t.Fatalf("sources %v", s.state.Sources)
+	}
+	// The list is saved, so a restart keeps it cleared.
+	data, err := os.ReadFile(filepath.Join(s.Dir, "queue.json"))
+	var saved state
+	if err != nil || json.Unmarshal(data, &saved) != nil || len(saved.Jobs) != 3 {
+		t.Fatalf("saved: %v, %d jobs", err, len(saved.Jobs))
+	}
+	if n, err := s.Clear(); n != 0 || err != nil {
+		t.Fatalf("second clear: %d, %v", n, err)
 	}
 }

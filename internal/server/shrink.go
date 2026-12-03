@@ -74,6 +74,8 @@ func (s *server) shrinkWork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result(a.ShrinkCommand(r.Context(), "settings", in), 204)
+	case "/api/inbox/shrink/clear":
+		result(a.ShrinkCommand(r.Context(), "clear", shrink.Settings{}), 204)
 	default:
 		result(a.ShrinkCommand(r.Context(), "cancel/"+r.PathValue("id"), shrink.Settings{}), 204)
 	}
