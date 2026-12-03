@@ -477,3 +477,54 @@ func TestFailedUploadKeepsANewerFile(t *testing.T) {
 type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
+
+// A download that takes longer than the small-request deadline must not
+// spoil the connection for the progress reports that follow on it. On the
+// home PC on 3 December 2026 they got "context canceled" after an 8 GB
+// download, and the job went back to waiting again and again.
+func TestSlowDownloadKeepsTheConnectionUsable(t *testing.T) {
+	f := newRemoteFixture(t)
+	f.s.requestDeadline = 200 * time.Millisecond
+	job := submit(t, f.s, f.p)
+	f.s.Settings(false)
+	f.lease(t)
+	f.waitState(t, "running")
+	// One connection for everything, like the encoder's keep-alive pool.
+	transport := f.srv.Client().Transport.(*http.Transport).Clone()
+	transport.MaxConnsPerHost = 1
+	f.client = &http.Client{Transport: transport}
+	req, _ := http.NewRequest("GET", f.srv.URL+"/remote/jobs/"+job.ID+"/source", nil)
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("Range", "bytes=0-1048575")
+	resp, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 64<<10)
+	for {
+		time.Sleep(50 * time.Millisecond) // a slow reader: 1 MB in about 0.8 s
+		if _, err := resp.Body.Read(buf); err != nil {
+			break
+		}
+	}
+	resp.Body.Close()
+	for i := range 3 {
+		if code := f.call(t, "POST", "/remote/jobs/"+job.ID+"/progress", map[string]float64{"progress": 0.1}, nil); code != 204 {
+			t.Fatalf("progress %d after a slow download: %d", i, code)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+}
+
+// A client that trickles a small body still gets cut off.
+func TestSlowSmallBodyIsCutOff(t *testing.T) {
+	f := newRemoteFixture(t)
+	f.s.requestDeadline = 200 * time.Millisecond
+	body := readerFunc(func(p []byte) (int, error) {
+		time.Sleep(400 * time.Millisecond)
+		return copy(p, `{"code":`), nil
+	})
+	if code := f.call(t, "POST", "/remote/pair", io.LimitReader(body, 64), nil); code != 400 {
+		t.Fatalf("trickled pairing: %d", code)
+	}
+}
