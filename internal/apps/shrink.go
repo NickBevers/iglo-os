@@ -19,6 +19,7 @@ type shrinkAgent interface {
 	SubmitShrink(context.Context, int, shrink.Input) ([]shrink.Job, error)
 	ShrinkSettings(context.Context, int, shrink.Settings) error
 	CancelShrink(context.Context, int, string) error
+	ClearShrink(context.Context, int) error
 	ShrinkRescanned(context.Context, int, string) error
 	ShrinkCheck(context.Context, agent.MediaLibraryRequest) ([]arr.ShrinkCheckResult, error)
 	RescanLibrary(context.Context, agent.MediaLibraryRequest) ([]arr.RescanResult, error)
@@ -144,7 +145,7 @@ func (s *Service) ShrinkCommand(ctx context.Context, command string, settings sh
 		if !shrink.ValidSettings(settings) {
 			return shrink.ErrInvalid
 		}
-	} else if command != "scan" {
+	} else if command != "scan" && command != "clear" {
 		id, ok := strings.CutPrefix(command, "cancel/")
 		b, e := hex.DecodeString(id)
 		if !ok || e != nil || len(b) != 16 {
@@ -160,6 +161,8 @@ func (s *Service) ShrinkCommand(ctx context.Context, command string, settings sh
 		err = a.ScanLibrary(ctx, id)
 	case "settings":
 		err = a.ShrinkSettings(ctx, id, settings)
+	case "clear":
+		err = a.ClearShrink(ctx, id)
 	default:
 		err = a.CancelShrink(ctx, id, strings.TrimPrefix(command, "cancel/"))
 	}

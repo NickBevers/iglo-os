@@ -46,6 +46,13 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		w.WriteHeader(204)
 	})
+	mux.HandleFunc("POST /shrink/clear", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := s.Clear(); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		w.WriteHeader(204)
+	})
 	for _, action := range []string{"cancel", "rescanned"} {
 		mux.HandleFunc("POST /shrink/"+action+"/{id}", func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")

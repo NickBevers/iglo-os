@@ -223,6 +223,12 @@ once. Jobs, probe cache and settings persist only when they change. History has
 at most 100 jobs. Unacknowledged done jobs and pending recoveries cannot be
 evicted, so a full history can hold new submissions until media rescans finish.
 
+**Clear finished** under Shrink jobs removes the jobs that could be evicted:
+done and rescanned, failed, cancelled, not smaller and changed. Queued and
+running jobs, pending recoveries and done jobs that wait for their media rescan
+stay. Files keep their status in the library, so a shrunk file still shows as
+done.
+
 ## Pinned rescan and score check
 
 Sonarr **v4.0.20.3014** and Radarr **v6.4.4.10685**, checked **2026-11-08** against

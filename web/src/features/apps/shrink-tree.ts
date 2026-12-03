@@ -64,6 +64,14 @@ export function gb(bytes: number) {
 // The worker lists jobs in the order they were added. Show the running job
 // first, then the queue in the order it will run, then finished jobs with the
 // newest first.
+// finishedJobs are the jobs Clear removes, like the worker's evictable jobs.
+// A done job stays until its media rescan is through.
+export function finishedJobs(jobs: ShrinkJob[]): ShrinkJob[] {
+    return jobs.filter((job) =>
+        job.state === 'done' ? job.rescanned : ['failed', 'cancelled', 'not-smaller', 'changed'].includes(job.state),
+    )
+}
+
 export function orderJobs(jobs: ShrinkJob[]): ShrinkJob[] {
     const rank = (job: ShrinkJob) => (job.state === 'running' ? 0 : job.state === 'queued' ? 1 : 2)
     const finished = (job: ShrinkJob) => (job.finishedAt ? Date.parse(job.finishedAt) : 0)

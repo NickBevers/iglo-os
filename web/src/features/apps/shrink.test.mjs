@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../../lib/api.ts'
 import { connectLive } from '../../lib/live.ts'
 import {
+    finishedJobs,
     folderStats,
     gb,
     jobName,
@@ -133,6 +134,7 @@ const services = {
     DialogFooter: 'div',
     DialogHeader: 'div',
     DialogTitle: 'h3',
+    finishedJobs,
     folderStats,
     gb,
     jobName,
@@ -220,12 +222,14 @@ test('scan, queue and cancellation requests preserve methods and encode IDs', as
     await api.scanLibrary()
     await api.shrinkSettings(false)
     await api.cancelShrink('a/b')
+    await api.clearShrink()
     assert.deepEqual(
         calls.map((c) => [c.options.method, c.url]),
         [
             ['POST', '/api/inbox/library/scan'],
             ['PUT', '/api/inbox/shrink/settings'],
             ['POST', '/api/inbox/shrink/cancel/a%2Fb'],
+            ['POST', '/api/inbox/shrink/clear'],
         ],
     )
     assert.deepEqual(JSON.parse(calls[1].options.body), { paused: false })
@@ -523,4 +527,21 @@ test('a job row keeps its name, status and cancel on one line', () => {
         queuePaused = true
         jobs = []
     }
+})
+
+test('finishedJobs matches what the worker clears', () => {
+    const jobs = [
+        { id: 'a', state: 'done', rescanned: true },
+        { id: 'b', state: 'done', rescanned: false },
+        { id: 'c', state: 'failed' },
+        { id: 'd', state: 'cancelled' },
+        { id: 'e', state: 'not-smaller' },
+        { id: 'f', state: 'changed' },
+        { id: 'g', state: 'queued' },
+        { id: 'h', state: 'running' },
+    ]
+    assert.deepEqual(
+        finishedJobs(jobs).map((job) => job.id),
+        ['a', 'c', 'd', 'e', 'f'],
+    )
 })

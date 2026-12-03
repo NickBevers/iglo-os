@@ -924,6 +924,7 @@ export const api = {
         request<ShrinkSubmission>('POST', '/inbox/shrink', input),
     shrinkSettings: (paused: boolean) => request<void>('PUT', '/inbox/shrink/settings', { paused }),
     autoShrink: (autoAnime: '' | ShrinkProfile) => request<void>('PUT', '/inbox/shrink/settings', { autoAnime }),
+    clearShrink: () => request<void>('POST', '/inbox/shrink/clear'),
     cancelShrink: (id: string) => request<void>('POST', `/inbox/shrink/cancel/${encodeURIComponent(id)}`),
     inboxJobs: () => request<InboxQueue>('GET', '/inbox'),
     submitInbox: (input: { path: string; profile: InboxProfile }) => request<InboxJob>('POST', '/inbox', input),
