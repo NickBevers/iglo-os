@@ -1,0 +1,15 @@
+[Unit]
+Description=Iglo Video tools port for the paired remote encoder
+
+[Socket]
+ListenStream=8790
+# The paired encoder, like the home PC, connects from the LAN. This access
+# list applies only to this socket. The worker and FFmpeg keep their own,
+# localhost only, so they can't reach the LAN. systemd 257,
+# systemd.resource-control(5), checked 3 December 2026.
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10
+Service=iglo-inbox.service
+
+[Install]
+WantedBy=sockets.target

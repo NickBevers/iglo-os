@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -396,3 +397,83 @@ func TestRemoteFailEndsTheJob(t *testing.T) {
 		}
 	}
 }
+
+func uploadResult(prefix string) io.Reader {
+	return io.MultiReader(strings.NewReader(prefix), io.LimitReader(zeros{}, 40000000-int64(len(prefix))))
+}
+
+// Once a result is in, a second upload can't replace the verified file.
+func TestRemoteSecondUploadIsRefused(t *testing.T) {
+	f := newRemoteFixture(t)
+	job := submit(t, f.s, f.p)
+	var second atomic.Int32
+	f.s.checkpoint = func(name string) {
+		if name == "result-closed" {
+			second.Store(int32(f.call(t, "PUT", "/remote/jobs/"+job.ID+"/result", uploadResult("second upload"), nil)))
+		}
+	}
+	f.s.Settings(false)
+	f.lease(t)
+	f.waitState(t, "running")
+	if code := f.call(t, "PUT", "/remote/jobs/"+job.ID+"/result", uploadResult("first upload"), nil); code != 204 {
+		t.Fatalf("upload: %d", code)
+	}
+	f.waitState(t, "done")
+	if second.Load() != 409 {
+		t.Fatalf("second upload: %d", second.Load())
+	}
+	data, _ := os.ReadFile(filepath.Join(f.s.Root, f.p))
+	if !strings.HasPrefix(string(data), "first upload") {
+		t.Fatalf("installed %q", data[:13])
+	}
+}
+
+// Pausing or unpairing stops new leases, but a result that is in finishes.
+func TestRemoteResultFinishesAfterPauseAndUnpair(t *testing.T) {
+	f := newRemoteFixture(t)
+	job := submit(t, f.s, f.p)
+	f.s.checkpoint = func(name string) {
+		if name == "encoded" {
+			f.s.Settings(true)
+			f.s.Unpair()
+		}
+	}
+	f.s.Settings(false)
+	f.lease(t)
+	f.waitState(t, "running")
+	if code := f.call(t, "PUT", "/remote/jobs/"+job.ID+"/result", uploadResult("remote result"), nil); code != 204 {
+		t.Fatalf("upload: %d", code)
+	}
+	f.waitState(t, "done")
+}
+
+// A failed upload removes only its own file, not one a later try made under
+// the same name.
+func TestFailedUploadKeepsANewerFile(t *testing.T) {
+	stage := t.TempDir()
+	dir, err := os.Open(stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	l := &lease{ctx: ctx, cancel: cancel, uploaded: make(chan error, 1), now: time.Now, size: 1 << 20, stage: dir, base: "iglo-x.mkv", out: filepath.Join(stage, "iglo-x.mkv")}
+	body := readerFunc(func(p []byte) (int, error) {
+		// Meanwhile the lease ended and a new try made its own file.
+		os.Remove(filepath.Join(stage, "iglo-x.mkv"))
+		os.WriteFile(filepath.Join(stage, "iglo-x.mkv"), []byte("newer try"), 0o600)
+		return 0, io.ErrUnexpectedEOF
+	})
+	if _, err := l.receive(body, nil); err == nil {
+		t.Fatal("broken upload accepted")
+	}
+	data, err := os.ReadFile(filepath.Join(stage, "iglo-x.mkv"))
+	if err != nil || string(data) != "newer try" {
+		t.Fatalf("newer file: %q %v", data, err)
+	}
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }

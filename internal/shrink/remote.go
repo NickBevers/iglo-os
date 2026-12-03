@@ -33,6 +33,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -55,6 +57,7 @@ var (
 	errLeaseReleased  = errors.New("the encoder gave the job back")
 	errLeaseCancelled = errors.New("the job was cancelled")
 	errNoLease        = errors.New("this lease has ended")
+	errResultIn       = errors.New("the result is already in")
 )
 
 type pairedEncoder struct {
@@ -109,6 +112,10 @@ type lease struct {
 	size     int64
 	modified time.Time
 	out      string
+	// stage and base name the staging file through the directory process()
+	// pinned, so an upload can't follow a symlink or a renamed folder.
+	stage    *os.File
+	base     string
 	progress func(float64)
 	beat     time.Time
 	value    float64
@@ -117,6 +124,25 @@ type lease struct {
 	// verifies and swaps on its own, so the lease can't be lost or released.
 	received bool
 	now      func() time.Time
+}
+
+// setStage is called by process() before the encode.
+func (l *lease) setStage(stage *os.File, base string) {
+	l.mu.Lock()
+	l.stage, l.base = stage, base
+	l.mu.Unlock()
+}
+
+// end stops the lease, unless its result is already in: from then on the
+// worker verifies and swaps on its own.
+func (l *lease) end(cause error) bool {
+	l.mu.Lock()
+	received := l.received
+	l.mu.Unlock()
+	if !received {
+		l.cancel(cause)
+	}
+	return !received
 }
 
 func (l *lease) touch() {
@@ -223,7 +249,7 @@ func (s *Service) Pair(code, name string) (string, error) {
 	s.pairing = nil
 	s.lastSeen = time.Time{}
 	if s.lease != nil {
-		s.lease.cancel(errLeaseReleased)
+		s.lease.end(errLeaseReleased)
 	}
 	s.emit("shrink")
 	s.RequestScan()
@@ -245,7 +271,7 @@ func (s *Service) Unpair() error {
 		return err
 	}
 	if s.lease != nil {
-		s.lease.cancel(errLeaseReleased)
+		s.lease.end(errLeaseReleased)
 	}
 	s.emit("shrink")
 	s.RequestScan()
@@ -393,11 +419,14 @@ func (s *Service) currentLease(ctx context.Context, id string) (*lease, error) {
 	return l, nil
 }
 
-// beatingReader keeps a lease alive while bytes move.
+// beatingReader keeps a lease alive while bytes move. extend moves the
+// connection's deadline on, so a transfer that stalls for 2 minutes ends
+// instead of hanging on to its goroutine and file.
 type beatingReader struct {
 	io.ReadSeeker
-	l     *lease
-	count int64
+	l      *lease
+	extend func()
+	count  int64
 }
 
 func (b *beatingReader) Read(p []byte) (int, error) {
@@ -406,33 +435,43 @@ func (b *beatingReader) Read(p []byte) (int, error) {
 	}
 	n, err := b.ReadSeeker.Read(p)
 	b.count += int64(n)
-	if b.count >= 64<<20 {
+	if b.count >= 16<<20 {
 		b.count = 0
 		b.l.touch()
+		if b.extend != nil {
+			b.extend()
+		}
 	}
 	return n, err
 }
 
-// upload writes the encoder's result to the staging file process() expects.
-func (l *lease) receive(body io.Reader) (int64, error) {
+// receive writes the encoder's result to the staging file process() expects.
+// There is one upload per lease: once a result is in, it is verified and no
+// later upload can change it.
+func (l *lease) receive(body io.Reader, extend func()) (int64, error) {
 	l.mu.Lock()
-	if l.upload {
+	switch {
+	case l.received:
+		l.mu.Unlock()
+		return 0, errResultIn
+	case l.upload:
 		l.mu.Unlock()
 		return 0, errors.New("an upload is already running")
 	}
 	l.upload = true
-	out, limit := l.out, l.size
+	stage, base, out, limit := l.stage, l.base, l.out, l.size
 	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
 		l.upload = false
 		l.mu.Unlock()
 	}()
-	f, err := os.OpenFile(out, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o664)
+	fd, err := unix.Openat(int(stage.Fd()), base, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o664)
 	if err != nil {
 		return 0, err
 	}
-	reader := &beatingReader{ReadSeeker: readSeeker{io.LimitReader(body, limit+1)}, l: l}
+	f := os.NewFile(uintptr(fd), out)
+	reader := &beatingReader{ReadSeeker: readSeeker{io.LimitReader(body, limit+1)}, l: l, extend: extend}
 	n, err := io.Copy(f, reader)
 	if err == nil && n > limit {
 		err = ErrNotSmaller
@@ -440,21 +479,27 @@ func (l *lease) receive(body io.Reader) (int64, error) {
 	if err == nil {
 		err = f.Sync()
 	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
 	if err != nil {
-		os.Remove(out)
+		// Remove only this upload's file. If the lease ended meanwhile, a
+		// later try at the job may own a new file with the same name.
+		var mine, named unix.Stat_t
+		if unix.Fstat(fd, &mine) == nil && unix.Fstatat(int(stage.Fd()), base, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && mine.Ino == named.Ino && mine.Dev == named.Dev {
+			unix.Unlinkat(int(stage.Fd()), base, 0)
+		}
+		f.Close()
+		return n, err
+	}
+	if err := f.Close(); err != nil {
 		return n, err
 	}
 	l.mu.Lock()
+	if l.received || l.ctx.Err() != nil {
+		l.mu.Unlock()
+		return n, errNoLease
+	}
 	l.received = true
 	l.mu.Unlock()
-	select {
-	case l.uploaded <- nil:
-	default:
-		return n, errors.New("the result was already uploaded")
-	}
+	l.uploaded <- nil
 	return n, nil
 }
 
@@ -532,8 +577,11 @@ func (s *Service) RemoteHandler() http.Handler {
 		section := io.NewSectionReader(l.input, 0, l.size)
 		modified := l.modified
 		l.mu.Unlock()
+		rc := http.NewResponseController(w)
+		extend := func() { rc.SetWriteDeadline(time.Now().Add(remoteLeaseTimeout)) }
+		extend()
 		w.Header().Set("Content-Type", "video/x-matroska")
-		http.ServeContent(w, r, "", modified, &beatingReader{ReadSeeker: section, l: l})
+		http.ServeContent(w, r, "", modified, &beatingReader{ReadSeeker: section, l: l, extend: extend})
 	}))
 	mux.HandleFunc("PUT /remote/jobs/{id}/result", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
 		l.mu.Lock()
@@ -543,10 +591,18 @@ func (s *Service) RemoteHandler() http.Handler {
 			http.Error(w, "the result is not smaller than the source", 413)
 			return
 		}
-		if _, err := l.receive(r.Body); err != nil {
+		rc := http.NewResponseController(w)
+		extend := func() { rc.SetReadDeadline(time.Now().Add(remoteLeaseTimeout)) }
+		extend()
+		if _, err := l.receive(r.Body, extend); err != nil {
 			code := 500
-			if errors.Is(err, ErrNotSmaller) {
+			switch {
+			case errors.Is(err, ErrNotSmaller):
 				code = 413
+			case errors.Is(err, errResultIn):
+				code = 409
+			case errors.Is(err, errNoLease):
+				code = 410
 			}
 			http.Error(w, err.Error(), code)
 			return
@@ -603,24 +659,22 @@ func (s *Service) RemoteHandler() http.Handler {
 		}
 		l.received = true
 		l.mu.Unlock()
-		select {
-		case l.uploaded <- err:
-		default:
-		}
+		l.uploaded <- err
 		w.WriteHeader(204)
 	}))
 	mux.HandleFunc("POST /remote/jobs/{id}/release", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
-		l.mu.Lock()
-		received := l.received
-		l.mu.Unlock()
-		if received {
+		if !l.end(errLeaseReleased) {
 			http.Error(w, "the result is already in", 409)
 			return
 		}
-		l.cancel(errLeaseReleased)
 		w.WriteHeader(204)
 	}))
-	return mux
+	// Every request gets 30 seconds to arrive, so a slow client can't hold
+	// connections open. Transfers move their own deadlines on.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // RemoteCertificate loads the worker's TLS certificate, or makes a
@@ -632,7 +686,7 @@ func (s *Service) RemoteCertificate() (tls.Certificate, string, error) {
 	if os.IsNotExist(err) {
 		data, err = newRemoteCertificate()
 		if err == nil {
-			err = os.WriteFile(file, data, 0o600)
+			err = writeFileSynced(file, data)
 		}
 	}
 	if err != nil {
@@ -674,4 +728,25 @@ func newRemoteCertificate() ([]byte, error) {
 	}
 	out := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	return append(out, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})...), nil
+}
+
+// writeFileSynced writes a file whole or not at all, so a crash can't leave a
+// torn certificate that stops the worker from starting.
+func writeFileSynced(path string, data []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
 }

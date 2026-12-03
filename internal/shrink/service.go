@@ -736,6 +736,8 @@ func (s *Service) Cancel(id string) error {
 	if s.active == id && s.cancel != nil {
 		s.cancel()
 	}
+	// Cancel stops a remote job even when its result is in: the swap checks
+	// the context under s.mu, which this holds.
 	if s.lease != nil && s.lease.job.ID == id {
 		s.lease.cancel(errLeaseCancelled)
 	}
@@ -1008,6 +1010,9 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 	if l != nil {
 		encode = l.encode
 	}
+	if l != nil {
+		l.setStage(tempDir, base)
+	}
 	err = encode(ctx, input, out, probe, kind, j.Profile, progress)
 	s.checkpointAt("encoded")
 	if ctx.Err() != nil {
@@ -1066,7 +1071,9 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 	s.checkpointAt("result-verified")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ctx.Err() != nil || s.state.Paused || (l == nil && !worker.Admitted(s.AdmissionDir)) {
+	// A remote result that is in finishes even when the queue was paused
+	// meanwhile: pausing stops new leases, and the encode is already done.
+	if ctx.Err() != nil || (l == nil && (s.state.Paused || !worker.Admitted(s.AdmissionDir))) {
 		return fail(context.Canceled)
 	}
 	if !s.MountOK() {

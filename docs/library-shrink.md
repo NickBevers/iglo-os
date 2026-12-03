@@ -384,9 +384,9 @@ good:
 
 Video wider than 1920 or taller than 1080 pixels goes to a paired remote
 encoder, like the home PC with an RTX 4070. Without one it is skipped, with the
-reason "4K, not shrunk yet": it is not offered for selection, the automatic
-anime pass leaves it alone, and a job queued before a file turned 4K fails
-without touching the original. On 4K HLG samples, Shrink's QSV settings looked
+reason "4K, not shrunk yet". It is not offered for selection, and the automatic
+anime pass leaves it alone. A job queued before a file turned 4K fails without
+touching the original. On 4K HLG samples, Shrink's QSV settings looked
 worse on the TV than tuned NVENC, and an original is gone once it is replaced
 (2026-12-02).
 
@@ -400,8 +400,13 @@ waiting job to the local GPU instead.
 The worker listens on the LAN on port 8790 with TLS 1.3. Its certificate is
 self-signed and kept in `remote-tls.pem` in the worker folder (0600). The
 encoder pins its SHA-256 fingerprint when it pairs, so no certificate authority
-is involved. The worker's unit allows private address ranges for this, and
-still no internet.
+is involved.
+
+systemd opens the port with `iglo-inbox-remote.socket` and hands it to the
+worker. The socket's access list allows private address ranges. The worker's
+own list stays localhost only, and it covers FFmpeg too, so neither can reach
+the LAN or the internet. A socket unit's list applies only to its own sockets
+(systemd 257, `systemd.resource-control(5)`, checked 2026-12-03).
 
 Pairing:
 
@@ -423,13 +428,21 @@ Every other route needs the token as `Authorization: Bearer`:
   staging folder. A result as large as the source is refused (413).
 - `POST /remote/jobs/{id}/progress` reports progress and keeps the lease alive.
 - `POST /remote/jobs/{id}/release` gives the job back.
+- `POST /remote/jobs/{id}/fail` ends a job the encoder can't finish, with its
+  error, or as not smaller, so it isn't offered again.
 
-A lease without word from the encoder for 2 minutes goes back to waiting:
-progress calls and moving bytes both count. Once the result is in, the lease
-can't be lost or released any more. The worker then verifies, swaps and
-rescans as for a local job, and the encoder only made a candidate file. The
-encoder never gets a command line: it builds its FFmpeg arguments from the kind
-and profile with the same code.
+A lease without word from the encoder for 2 minutes goes back to waiting.
+Progress calls and moving bytes both count. A transfer that moves nothing for 2
+minutes ends. Every other request must arrive within 30 seconds.
+
+There is one upload per lease. Once the result is in, a second upload is
+refused, and the lease can't be lost or released any more. The worker verifies,
+swaps and rescans as for a local job. Pausing the queue or unpairing stops new
+leases, but a result that is in still finishes. Cancel stops the job at any
+point before the swap. The encoder only makes a candidate file.
+
+The encoder never gets a command line. It builds its FFmpeg arguments from the
+kind and profile with the same code (`shrink.ArgumentsFor`).
 
 ## Validation and hardware limits
 
