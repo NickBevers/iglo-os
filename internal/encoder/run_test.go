@@ -85,7 +85,9 @@ func newWorker(t *testing.T) *worker {
 
 func (w *worker) waitState(t *testing.T, state string) shrink.Job {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	// Each job downloads a 400 MB test source over TLS. On CI under the race
+	// detector that took more than 10 seconds on 3 December 2026.
+	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		if j := w.s.Status().Jobs[0]; j.State == state {
 			return j
