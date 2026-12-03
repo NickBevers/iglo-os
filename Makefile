@@ -4,7 +4,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GO_PKGS := ./cmd/... ./internal/... ./dev/... ./web
 BUNDLE := dist/iglo-$(VERSION)-linux-amd64
 
-.PHONY: web build bundle test dev dev-code dev-api dev-web shellcheck deploy demo
+.PHONY: web build bundle encoder test dev dev-code dev-api dev-web shellcheck deploy demo
 
 web:
 	cd web && npm ci && npm run build
@@ -16,6 +16,12 @@ build: web
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/jellyfin/iglo-jellyfin ./cmd/iglo-jellyfin
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/music/iglo-music ./cmd/iglo-music
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/inbox/iglo-inbox ./cmd/iglo-inbox
+
+# encoder builds iglo-encoder for the home PC, with its user unit. It is not
+# part of the bundle: copy it to the PC, see docs/remote-encoder.md.
+encoder:
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/iglo-encoder-$(VERSION)-linux-amd64/iglo-encoder ./cmd/iglo-encoder
+	install -m 0644 deploy/encoder/iglo-encoder.service dist/iglo-encoder-$(VERSION)-linux-amd64/
 
 bundle: build
 	echo "$(VERSION)" >$(BUNDLE)/VERSION

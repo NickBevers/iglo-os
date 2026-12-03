@@ -3,6 +3,7 @@ package shrink
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -325,6 +326,46 @@ func TestParseFrames(t *testing.T) {
 	for _, bad := range []string{`{"frames": []}`, `not JSON`} {
 		if _, _, err := parseFrames([]byte(bad)); err == nil {
 			t.Fatalf("accepted %s", bad)
+		}
+	}
+}
+
+func TestNVENCArguments(t *testing.T) {
+	p := uhd(sourceProbe())
+	p.Streams[0].Codec, p.Streams[0].Pixel = "hevc", "yuv420p10le"
+	nvenc := strings.Join(ArgumentsFor(p, "series", "high", "in.mkv", "out.mkv", NVENC), " ")
+	for _, want := range []string{"-hwaccel cuda -hwaccel_output_format cuda", "-c:v:0 hevc_nvenc", "-profile:v:0 main10", "-preset:v:0 p7", "-rc:v:0 vbr -cq:v:0 26 -b:v:0 0", "-multipass:v:0 fullres"} {
+		if !strings.Contains(nvenc, want) {
+			t.Errorf("missing %q in %s", want, nvenc)
+		}
+	}
+	for _, unwanted := range []string{"aq", "scale_cuda", "qsv", "libx265"} {
+		if strings.Contains(nvenc, unwanted) {
+			t.Errorf("has %q in %s", unwanted, nvenc)
+		}
+	}
+	if a := strings.Join(ArgumentsFor(p, "series", "standard", "in.mkv", "out.mkv", NVENC), " "); !strings.Contains(a, "-cq:v:0 28") {
+		t.Errorf("standard profile: %s", a)
+	}
+	// An 8-bit source becomes P010 on the GPU first.
+	eight := uhd(sourceProbe())
+	if a := strings.Join(ArgumentsFor(eight, "series", "high", "in.mkv", "out.mkv", NVENC), " "); !strings.Contains(a, "-filter:v:0 scale_cuda=format=p010le") {
+		t.Errorf("8-bit source: %s", a)
+	}
+	// Streams, metadata and audio match the local encoders, so the worker
+	// verifies the result the same way.
+	maps := func(args []string) []string {
+		out := []string{}
+		for i, a := range args {
+			if (a == "-map" || strings.HasPrefix(a, "-disposition") || strings.HasPrefix(a, "-metadata") || a == "-map_metadata" || a == "-map_chapters") && i+1 < len(args) {
+				out = append(out, a+" "+args[i+1])
+			}
+		}
+		return out
+	}
+	for _, kind := range []string{"anime", "series"} {
+		if !slices.Equal(maps(ArgumentsFor(p, kind, "high", "in", "out", NVENC)), maps(ArgumentsFor(p, kind, "high", "in", "out", QSV))) {
+			t.Errorf("%s: NVENC maps streams differently from QSV", kind)
 		}
 	}
 }
