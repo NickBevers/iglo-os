@@ -97,11 +97,10 @@ const finishedLabels: Partial<Record<ShrinkJob['state'], string>> = {
 export function jobStatus(job: ShrinkJob): string {
     switch (job.state) {
         case 'running':
-            return job.encoder === 'remote'
-                ? `On the PC, ${Math.floor(job.progress * 100)}%`
-                : `${Math.floor(job.progress * 100)}%`
+            return `${Math.floor(job.progress * 100)}%`
         case 'queued':
-            return job.encoder === 'remote' ? 'Waiting for PC' : 'Queued'
+            // A remote job is listed under its encoder, which says where it waits.
+            return job.encoder === 'remote' ? 'Waiting' : 'Queued'
         case 'done':
             return `Done, saved ${gb(job.savedBytes)}`
         default:
@@ -117,4 +116,16 @@ export function jobName(path: string): string {
 // It asks every minute while idle, and reports every 30 seconds while working.
 export function encoderOnline(encoder: ShrinkEncoder, now = Date.now()): boolean {
     return Boolean(encoder.lastSeen) && now - Date.parse(encoder.lastSeen!) < 2 * 60 * 1000
+}
+
+// deviceJobs splits the queue by where the jobs run: the Elite Mini's GPU,
+// the paired encoder, and finished jobs of both. Each list is in run order.
+export function deviceJobs(jobs: ShrinkJob[]) {
+    const ordered = orderJobs(jobs)
+    const active = (job: ShrinkJob) => job.state === 'queued' || job.state === 'running'
+    return {
+        local: ordered.filter((job) => active(job) && job.encoder !== 'remote'),
+        remote: ordered.filter((job) => active(job) && job.encoder === 'remote'),
+        finished: ordered.filter((job) => !active(job)),
+    }
 }

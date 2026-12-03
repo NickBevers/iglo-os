@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../../lib/api.ts'
 import { connectLive } from '../../lib/live.ts'
 import {
+    deviceJobs,
     finishedJobs,
     folderStats,
     gb,
@@ -94,6 +95,19 @@ const Button = ({ variant, ...props }) => {
 }
 const Dialog = ({ open, children }) => (open ? React.createElement('div', { role: 'dialog' }, children) : null)
 const exports = {}
+// The job list lives in its own file; compile it the same way.
+const jobsCompiled = ts.transpileModule(
+    readFileSync(new URL('./shrink-jobs.tsx', import.meta.url), 'utf8').replace(/^import[\s\S]*?from '[^']+'\n/gm, ''),
+    { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText
+const jobsExports = {}
+new Function('exports', 'React', 'Button', 'jobName', 'jobStatus', jobsCompiled)(
+    jobsExports,
+    React,
+    (props) => Button(props),
+    jobName,
+    jobStatus,
+)
 const services = {
     React,
     useState,
@@ -135,8 +149,10 @@ const services = {
     DialogFooter: 'div',
     DialogHeader: 'div',
     DialogTitle: 'h3',
+    deviceJobs,
     finishedJobs,
-    ShrinkEncoderCard: () => null,
+    ShrinkJobList: jobsExports.ShrinkJobList,
+    ShrinkEncoderCard: ({ children }) => React.createElement('div', null, children),
     folderStats,
     gb,
     jobName,
@@ -549,8 +565,8 @@ test('finishedJobs matches what the worker clears', () => {
 })
 
 test('remote jobs say they wait for the PC', () => {
-    assert.equal(jobStatus({ state: 'queued', encoder: 'remote', progress: 0 }), 'Waiting for PC')
-    assert.equal(jobStatus({ state: 'running', encoder: 'remote', progress: 0.42 }), 'On the PC, 42%')
+    assert.equal(jobStatus({ state: 'queued', encoder: 'remote', progress: 0 }), 'Waiting')
+    assert.equal(jobStatus({ state: 'running', encoder: 'remote', progress: 0.42 }), '42%')
     assert.equal(jobStatus({ state: 'queued', encoder: 'local', progress: 0 }), 'Queued')
     const now = Date.parse('2026-12-03T12:00:00Z')
     assert.equal(encoderOnline({ name: 'PC', pairedAt: '', lastSeen: '2026-12-03T11:59:00Z' }, now), true)
@@ -578,4 +594,27 @@ test('encoder requests use the right methods and URLs', async (t) => {
         ['DELETE', '/api/inbox/shrink/encoder'],
         ['POST', '/api/inbox/shrink/local/a%2Fb'],
     ])
+})
+
+test('jobs are split by the device they run on', () => {
+    const jobs = [
+        { id: 'pc', state: 'running', encoder: 'remote', progress: 0.3 },
+        { id: 'mini', state: 'queued', progress: 0 },
+        { id: 'sent-back', state: 'queued', encoder: 'local', progress: 0 },
+        { id: 'waits', state: 'queued', encoder: 'remote', progress: 0 },
+        { id: 'old', state: 'done', encoder: 'remote', progress: 1, finishedAt: '2026-12-03T10:00:00Z' },
+    ]
+    const devices = deviceJobs(jobs)
+    assert.deepEqual(
+        devices.local.map((job) => job.id),
+        ['mini', 'sent-back'],
+    )
+    assert.deepEqual(
+        devices.remote.map((job) => job.id),
+        ['pc', 'waits'],
+    )
+    assert.deepEqual(
+        devices.finished.map((job) => job.id),
+        ['old'],
+    )
 })

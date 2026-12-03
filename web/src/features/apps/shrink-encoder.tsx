@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,9 +7,10 @@ import { api, type EncoderPairing, type ShrinkEncoder } from '@/lib/api'
 import { formatRelative } from '@/lib/format'
 import { encoderOnline } from './shrink-tree'
 
-// ShrinkEncoderCard pairs and shows the remote encoder, like the home PC, that
-// shrinks 4K files. See docs/remote-encoder.md.
-export function ShrinkEncoderCard({ encoder }: { encoder?: ShrinkEncoder }) {
+// ShrinkEncoderCard is the device card of the remote encoder, like the home
+// PC, that shrinks 4K files: its status, its jobs as children, and pairing.
+// See docs/remote-encoder.md.
+export function ShrinkEncoderCard({ encoder, children }: { encoder?: ShrinkEncoder; children?: ReactNode }) {
     const client = useQueryClient()
     const [pairing, setPairing] = useState<EncoderPairing>()
     const [confirmRemove, setConfirmRemove] = useState(false)
@@ -31,24 +32,26 @@ export function ShrinkEncoderCard({ encoder }: { encoder?: ShrinkEncoder }) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>4K encoder</CardTitle>
+                <CardTitle>{encoder ? encoder.name : '4K encoder'}</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                    4K files shrink on a paired PC with an NVIDIA GPU, while nobody uses it. Their jobs wait for it.
+                    {encoder
+                        ? 'Paired PC. 4K files shrink here; their jobs wait for it.'
+                        : '4K files shrink on a paired PC with an NVIDIA GPU. Their jobs wait for it.'}
                 </p>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
                 {encoder ? (
                     <>
-                        <p role="status">
-                            <span className="font-medium">{encoder.name}</span>:{' '}
+                        <p role="status" className="font-medium">
                             {encoder.job
-                                ? `working, ${Math.floor((encoder.progress ?? 0) * 100)}%`
+                                ? 'Working'
                                 : online
-                                  ? 'online, waiting for 4K jobs'
+                                  ? 'Online'
                                   : encoder.lastSeen
-                                    ? `last seen ${formatRelative(encoder.lastSeen)}`
-                                    : 'not seen yet. Start iglo-encoder on the PC.'}
+                                    ? `Last seen ${formatRelative(encoder.lastSeen)}`
+                                    : 'Not seen yet. Start iglo-encoder on the PC.'}
                         </p>
+                        {children ?? <p className="text-muted-foreground">No 4K jobs waiting.</p>}
                         <div className="flex flex-wrap gap-3">
                             {confirmRemove ? (
                                 <>

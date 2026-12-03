@@ -11,22 +11,28 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog'
-import { api, type LibraryFile, type LibraryFolder, type ShrinkProfile, type ShrinkRefusal } from '@/lib/api'
+import {
+    api,
+    type LibraryFile,
+    type LibraryFolder,
+    type ShrinkJob,
+    type ShrinkProfile,
+    type ShrinkRefusal,
+} from '@/lib/api'
 import { workloadsQuery } from '@/lib/queries'
 import {
+    deviceJobs,
     finishedJobs,
     folderStats,
     gb,
-    jobName,
-    jobStatus,
     kindNames,
     maxShrinkFiles,
-    orderJobs,
     selectionState,
     shrinkInterval,
     submissionPaths,
     toggleFiles,
 } from './shrink-tree'
+import { ShrinkJobList } from './shrink-jobs'
 import { ShrinkEncoderCard } from './shrink-encoder'
 
 type TreeProps = {
@@ -192,6 +198,12 @@ export default function ShrinkLibrarySection() {
             close()
         })
     }
+    const devices = deviceJobs(queue.data?.jobs ?? [])
+    const jobActions = {
+        busy: change.isPending,
+        cancel: (job: ShrinkJob) => change.mutate(() => api.cancelShrink(job.id)),
+        runLocal: (job: ShrinkJob) => change.mutate(() => api.runShrinkLocal(job.id)),
+    }
     const finished = queue.data ? finishedJobs(queue.data.jobs).length : 0
     return (
         <section aria-labelledby="shrink-heading" className="flex flex-col gap-4">
@@ -299,55 +311,16 @@ export default function ShrinkLibrarySection() {
                 <Card>
                     <CardHeader>
                         <CardTitle>Shrink jobs</CardTitle>
-                        <div role="status" className="flex flex-col gap-1 text-sm">
-                            <p className="font-medium">
-                                {queue.data.paused
-                                    ? 'Paused'
-                                    : !queue.data.admitted
-                                      ? 'Waiting for background work'
-                                      : queue.data.jobs.some((job) => job.state === 'running')
-                                        ? 'Working'
-                                        : 'Ready'}
-                            </p>
-                            {waiting && (
-                                <>
-                                    <p className="text-muted-foreground">
-                                        {workloads.data?.workerReason ||
-                                            'Gaming, the work window and host memory can hold shrinking.'}
-                                    </p>
-                                    {workloads.data?.settings.workers && workloads.data.settings.window && (
-                                        <p className="text-muted-foreground">
-                                            Shrinking runs between {workloads.data.settings.start} and{' '}
-                                            {workloads.data.settings.end}
-                                            {workloads.data.settings.timezone
-                                                ? ` (${workloads.data.settings.timezone})`
-                                                : ''}
-                                            .
-                                        </p>
-                                    )}
-                                </>
-                            )}
-                        </div>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
-                        <div className="flex flex-wrap gap-3">
-                            <Button
-                                variant="outline"
-                                disabled={change.isPending}
-                                onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
-                            >
-                                {queue.data.paused ? 'Resume shrink queue' : 'Pause shrink queue'}
-                            </Button>
-                            {finished > 0 && (
-                                <Button
-                                    variant="outline"
-                                    disabled={change.isPending}
-                                    onClick={() => change.mutate(api.clearShrink)}
-                                >
-                                    Clear finished ({finished})
-                                </Button>
-                            )}
-                        </div>
+                        <Button
+                            variant="outline"
+                            className="self-start"
+                            disabled={change.isPending}
+                            onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
+                        >
+                            {queue.data.paused ? 'Resume shrink queue' : 'Pause shrink queue'}
+                        </Button>
                         {/* An older worker has no autoAnime and would refuse the setting. */}
                         {queue.data.autoAnime !== undefined && (
                             <div className="flex flex-col gap-1">
@@ -375,64 +348,77 @@ export default function ShrinkLibrarySection() {
                                 </p>
                             </div>
                         )}
-                        {queue.data.jobs.length === 0 && (
-                            <p className="text-sm text-muted-foreground">No shrink jobs yet.</p>
-                        )}
-                        {queue.data.jobs.length > 0 && (
-                            <ul className="flex flex-col text-sm">
-                                {orderJobs(queue.data.jobs).map((job) => (
-                                    <li key={job.id} className="flex flex-col gap-1.5 border-t py-2">
-                                        <div className="flex items-center gap-3">
-                                            <span className="min-w-0 flex-1 truncate" title={job.path}>
-                                                {jobName(job.path)}
-                                            </span>
-                                            <span
-                                                className={`shrink-0 tabular-nums ${job.state === 'running' || job.state === 'done' ? 'font-medium' : 'text-muted-foreground'}`}
-                                            >
-                                                {jobStatus(job)}
-                                            </span>
-                                            {job.state === 'queued' && job.encoder === 'remote' && (
-                                                <Button
-                                                    variant="outline"
-                                                    size="xs"
-                                                    className="shrink-0"
-                                                    aria-label={`Run ${job.path} on the Elite Mini`}
-                                                    disabled={change.isPending}
-                                                    onClick={() => change.mutate(() => api.runShrinkLocal(job.id))}
-                                                >
-                                                    Run on Elite Mini
-                                                </Button>
-                                            )}
-                                            {['queued', 'running'].includes(job.state) && (
-                                                <Button
-                                                    variant="outline"
-                                                    size="xs"
-                                                    className="shrink-0"
-                                                    aria-label={`Cancel shrink for ${job.path}`}
-                                                    disabled={change.isPending}
-                                                    onClick={() => change.mutate(() => api.cancelShrink(job.id))}
-                                                >
-                                                    Cancel
-                                                </Button>
-                                            )}
-                                        </div>
-                                        {job.state === 'running' && (
-                                            <progress
-                                                aria-label={`Shrink progress for ${job.path}`}
-                                                value={job.progress}
-                                                max={1}
-                                                className="h-2 w-full accent-primary"
-                                            />
-                                        )}
-                                        {job.error && <p className="break-words text-muted-foreground">{job.error}</p>}
-                                    </li>
-                                ))}
-                            </ul>
+                    </CardContent>
+                </Card>
+            )}
+            {queue.data && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Elite Mini</CardTitle>
+                        <div role="status" className="flex flex-col gap-1 text-sm">
+                            <p className="font-medium">
+                                {queue.data.paused
+                                    ? 'Paused'
+                                    : !queue.data.admitted
+                                      ? 'Waiting for background work'
+                                      : devices.local.some((job) => job.state === 'running')
+                                        ? 'Working'
+                                        : 'Ready'}
+                            </p>
+                            {waiting && (
+                                <>
+                                    <p className="text-muted-foreground">
+                                        {workloads.data?.workerReason ||
+                                            'Gaming, the work window and host memory can hold shrinking.'}
+                                    </p>
+                                    {workloads.data?.settings.workers && workloads.data.settings.window && (
+                                        <p className="text-muted-foreground">
+                                            Shrinking runs between {workloads.data.settings.start} and{' '}
+                                            {workloads.data.settings.end}
+                                            {workloads.data.settings.timezone
+                                                ? ` (${workloads.data.settings.timezone})`
+                                                : ''}
+                                            .
+                                        </p>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        {devices.local.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">No jobs waiting.</p>
+                        ) : (
+                            <ShrinkJobList jobs={devices.local} {...jobActions} />
                         )}
                     </CardContent>
                 </Card>
             )}
-            {queue.data && <ShrinkEncoderCard encoder={queue.data.encoder} />}
+            {queue.data && (
+                <ShrinkEncoderCard encoder={queue.data.encoder}>
+                    {devices.remote.length > 0 ? <ShrinkJobList jobs={devices.remote} {...jobActions} /> : undefined}
+                </ShrinkEncoderCard>
+            )}
+            {queue.data && devices.finished.length > 0 && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Finished ({devices.finished.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-3">
+                        {finished > 0 && (
+                            <Button
+                                variant="outline"
+                                className="self-start"
+                                disabled={change.isPending}
+                                onClick={() => change.mutate(api.clearShrink)}
+                            >
+                                Clear finished ({finished})
+                            </Button>
+                        )}
+                        <ShrinkJobList jobs={devices.finished} {...jobActions} />
+                    </CardContent>
+                </Card>
+            )}
             <Dialog
                 open={confirmation !== null}
                 onOpenChange={(open) => {
