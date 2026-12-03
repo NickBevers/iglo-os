@@ -570,6 +570,45 @@ func (s *Service) RemoteHandler() http.Handler {
 		}
 		w.WriteHeader(204)
 	}))
+	// fail ends a job the encoder can't finish, so it is not offered again
+	// and again. A result that is not 10% smaller counts as not smaller.
+	mux.HandleFunc("POST /remote/jobs/{id}/fail", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
+		var in struct {
+			Error      string `json:"error"`
+			NotSmaller bool   `json:"notSmaller"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil {
+			http.Error(w, "give error or notSmaller", 400)
+			return
+		}
+		err := ErrNotSmaller
+		if !in.NotSmaller {
+			message := strings.TrimSpace(strings.Map(func(r rune) rune {
+				if unicode.IsControl(r) {
+					return ' '
+				}
+				return r
+			}, in.Error))
+			if message == "" || len(message) > 500 {
+				http.Error(w, "give an error of at most 500 characters", 400)
+				return
+			}
+			err = fmt.Errorf("remote encoder: %s", message)
+		}
+		l.mu.Lock()
+		if l.received || l.upload {
+			l.mu.Unlock()
+			http.Error(w, "the result is already in", 409)
+			return
+		}
+		l.received = true
+		l.mu.Unlock()
+		select {
+		case l.uploaded <- err:
+		default:
+		}
+		w.WriteHeader(204)
+	}))
 	mux.HandleFunc("POST /remote/jobs/{id}/release", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
 		l.mu.Lock()
 		received := l.received

@@ -365,3 +365,34 @@ func TestRemoteCertificateIsKept(t *testing.T) {
 	}
 	_ = tls.Certificate{}
 }
+
+func TestRemoteFailEndsTheJob(t *testing.T) {
+	for _, tc := range []struct {
+		body  map[string]any
+		state string
+	}{
+		{map[string]any{"error": "ffmpeg failed: exit status 1"}, "failed"},
+		{map[string]any{"notSmaller": true}, "not-smaller"},
+	} {
+		f := newRemoteFixture(t)
+		job := submit(t, f.s, f.p)
+		f.s.Settings(false)
+		f.lease(t)
+		f.waitState(t, "running")
+		if code := f.call(t, "POST", "/remote/jobs/"+job.ID+"/fail", tc.body, nil); code != 204 {
+			t.Fatalf("fail: %d", code)
+		}
+		got := f.waitState(t, tc.state)
+		if tc.state == "failed" && got.Error != "remote encoder: ffmpeg failed: exit status 1" {
+			t.Fatalf("error = %q", got.Error)
+		}
+		// It is not offered again.
+		if code := f.call(t, "POST", "/remote/lease", nil, nil); code != 204 {
+			t.Fatalf("lease after fail: %d", code)
+		}
+		data, _ := os.ReadFile(filepath.Join(f.s.Root, f.p))
+		if !strings.HasPrefix(string(data), "original library source") {
+			t.Fatal("original changed")
+		}
+	}
+}
