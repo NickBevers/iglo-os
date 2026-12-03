@@ -39,7 +39,9 @@ EOF
         chmod 0644 /var/lib/iglo-inbox/admission/admit-until
         install -m 0755 /opt/inbox/iglo-inbox /usr/local/bin/iglo-inbox
         install -m 0644 /opt/inbox/iglo-inbox.service /etc/systemd/system/iglo-inbox.service
+        install -m 0644 /opt/inbox/iglo-inbox-remote.socket /etc/systemd/system/iglo-inbox-remote.socket
         systemctl daemon-reload
+        systemctl enable --now iglo-inbox-remote.socket
         systemctl enable --now iglo-inbox
         for _ in $(seq 1 30); do
             if curl --fail --silent --max-time 2 http://127.0.0.1:8789/jobs >/dev/null; then exit 0; fi

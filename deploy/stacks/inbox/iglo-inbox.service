@@ -1,10 +1,13 @@
 [Unit]
 Description=Iglo native video Inbox worker
-After=network-online.target
-Wants=network-online.target
+After=network-online.target iglo-inbox-remote.socket
+Wants=network-online.target iglo-inbox-remote.socket
 RequiresMountsFor=/data/inbox /data/videos
 [Service]
 ExecStart=/usr/local/bin/iglo-inbox
+# Port 8790 for the remote encoder comes from this socket, with its own
+# access list for the LAN.
+Sockets=iglo-inbox-remote.socket
 User=iglo-inbox
 Group=1000
 Restart=on-failure

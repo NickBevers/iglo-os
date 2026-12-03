@@ -234,10 +234,10 @@ func (s Stream) HDR() bool {
 	return s.Transfer == "smpte2084" || s.Transfer == "arib-std-b67" || s.DolbyVision()
 }
 
-// UHD is true for video wider than 1920 or taller than 1080 pixels. Shrink
-// skips it for now: on 4K HLG samples, Shrink's QSV settings looked worse on
-// the TV than NVENC on the home PC, and an original is gone once replaced.
-// Checked on 2 December 2026. A later change sends these to the home PC.
+// UHD is true for video wider than 1920 or taller than 1080 pixels. It goes
+// to the paired remote encoder, and is skipped without one: on 4K HLG
+// samples, Shrink's QSV settings looked worse on the TV than NVENC on the
+// home PC, and an original is gone once replaced (2 December 2026).
 func (s Stream) UHD() bool {
 	return s.Width > 1920 || s.Height > 1080
 }

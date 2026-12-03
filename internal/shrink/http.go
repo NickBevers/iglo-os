@@ -2,6 +2,7 @@ package shrink
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -49,6 +50,43 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /shrink/clear", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.Clear(); err != nil {
 			http.Error(w, err.Error(), 500)
+			return
+		}
+		w.WriteHeader(204)
+	})
+	// The manager pairs and manages the remote encoder through these. The
+	// encoder itself talks to RemoteHandler on the LAN.
+	mux.HandleFunc("GET /remote", func(w http.ResponseWriter, r *http.Request) {
+		view, err := s.Encoder()
+		if errors.Is(err, ErrNoEncoder) {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		write(w, 200, view)
+	})
+	mux.HandleFunc("POST /remote/pairing", func(w http.ResponseWriter, r *http.Request) {
+		pairing, err := s.StartPairing()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		write(w, 200, pairing)
+	})
+	mux.HandleFunc("DELETE /remote", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Unpair()
+		switch {
+		case errors.Is(err, ErrNoEncoder):
+			http.Error(w, err.Error(), 404)
+		case err != nil:
+			http.Error(w, err.Error(), 500)
+		default:
+			w.WriteHeader(204)
+		}
+	})
+	mux.HandleFunc("POST /shrink/local/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !validID(id) || s.RunLocal(id) != nil {
+			http.Error(w, "give a job that waits for the remote encoder", 400)
 			return
 		}
 		w.WriteHeader(204)
