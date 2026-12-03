@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"iglo/internal/agent"
 	"iglo/internal/events"
@@ -20,6 +22,9 @@ type shrinkAgent interface {
 	ShrinkSettings(context.Context, int, shrink.Settings) error
 	CancelShrink(context.Context, int, string) error
 	ClearShrink(context.Context, int) error
+	StartShrinkPairing(context.Context, int) (shrink.Pairing, error)
+	UnpairShrinkEncoder(context.Context, int) error
+	RunShrinkLocal(context.Context, int, string) error
 	ShrinkRescanned(context.Context, int, string) error
 	ShrinkCheck(context.Context, agent.MediaLibraryRequest) ([]arr.ShrinkCheckResult, error)
 	RescanLibrary(context.Context, agent.MediaLibraryRequest) ([]arr.RescanResult, error)
@@ -310,4 +315,71 @@ func (s *Service) rescanShrink(ctx context.Context, a shrinkAgent, id int, view 
 		s.Changed(events.Shrink)
 	}
 	return shrinkPending(view), roundErr
+}
+
+// EncoderPairing is what the Shrink page shows to pair a remote encoder, like
+// the home PC. The code is for one use and 10 minutes; the token it buys
+// stays between the encoder and the worker.
+type EncoderPairing struct {
+	Command   string    `json:"command"`
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// PairShrinkEncoder starts a pairing and builds the command to run on the
+// encoder, with the worker's address and certificate fingerprint.
+func (s *Service) PairShrinkEncoder(ctx context.Context) (EncoderPairing, error) {
+	_, guest, err := s.runningApp(ctx, "inbox", "inbox")
+	if err != nil {
+		return EncoderPairing{}, err
+	}
+	a, id, err := s.shrinkWorker(ctx)
+	if err != nil {
+		return EncoderPairing{}, err
+	}
+	ip := s.guestIP(ctx, guest)
+	if ip == "" {
+		return EncoderPairing{}, errors.New("Video tools has no network address yet")
+	}
+	p, err := a.StartShrinkPairing(ctx, id)
+	if err != nil {
+		return EncoderPairing{}, err
+	}
+	url := fmt.Sprintf("https://%s:%d", ip, p.Port)
+	return EncoderPairing{
+		Command:   fmt.Sprintf("iglo-encoder pair -url %s -fingerprint %s -code %s", url, p.Fingerprint, p.Code),
+		URL:       url,
+		ExpiresAt: p.ExpiresAt,
+	}, nil
+}
+
+func (s *Service) UnpairShrinkEncoder(ctx context.Context) error {
+	a, id, err := s.shrinkWorker(ctx)
+	if err != nil {
+		return err
+	}
+	if err := a.UnpairShrinkEncoder(ctx, id); err != nil {
+		return err
+	}
+	s.wakeShrink()
+	s.Changed(events.Shrink)
+	return nil
+}
+
+// RunShrinkLocal sends a job that waits for the remote encoder to the local
+// GPU.
+func (s *Service) RunShrinkLocal(ctx context.Context, job string) error {
+	if b, err := hex.DecodeString(job); err != nil || len(b) != 16 {
+		return shrink.ErrInvalid
+	}
+	a, id, err := s.shrinkWorker(ctx)
+	if err != nil {
+		return err
+	}
+	if err := a.RunShrinkLocal(ctx, id, job); err != nil {
+		return err
+	}
+	s.wakeShrink()
+	s.Changed(events.Shrink)
+	return nil
 }

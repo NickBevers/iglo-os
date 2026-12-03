@@ -410,12 +410,19 @@ the LAN or the internet. A socket unit's list applies only to its own sockets
 
 Pairing:
 
-1. The manager asks the worker for a code (`POST /remote/pairing`, on the
-   loopback API). The code has 10 characters and is valid for 10 minutes. Five
-   wrong tries end it.
+1. **Add encoder** in the **4K encoder** card on the Shrink page asks the
+   worker for a code (`POST /remote/pairing` on the loopback API, relayed as
+   `POST /api/inbox/shrink/encoder/pairing`). The page shows the command to
+   run on the encoder, with the worker's address and certificate fingerprint.
+   The code has 10 characters and is valid for 10 minutes. Five wrong tries end
+   it. The token it buys never reaches the browser.
 2. The encoder sends the code and its name to `POST /remote/pair` and gets a
    token. The worker keeps only a SHA-256 hash of the token. A new pairing
-   replaces the old encoder. `DELETE /remote` forgets it.
+   replaces the old encoder. **Remove encoder** (`DELETE /remote`) forgets it.
+
+The card shows the encoder as working, online (it asked for work in the last 2
+minutes), or when it was last seen. A waiting 4K job shows **Waiting for PC**
+with a **Run on Elite Mini** button.
 
 Every other route needs the token as `Authorization: Bearer`:
 

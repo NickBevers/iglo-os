@@ -38,6 +38,18 @@ func (f *shrinkRouteFake) SubmitShrink(_ context.Context, in shrink.Input) (apps
 	f.input = in
 	return apps.ShrinkSubmission{Jobs: []shrink.Job{{Path: "anime/Safe/file.mkv"}}, Refused: []arr.ShrinkCheckResult{{Path: "movies/Unsafe", Title: "Unsafe", State: "refused", Reason: "size format"}}}, f.err
 }
+func (f *shrinkRouteFake) PairShrinkEncoder(context.Context) (apps.EncoderPairing, error) {
+	f.calls++
+	return apps.EncoderPairing{Command: "iglo-encoder pair", URL: "https://192.0.2.1:8790"}, f.err
+}
+func (f *shrinkRouteFake) UnpairShrinkEncoder(context.Context) error {
+	f.calls++
+	return f.err
+}
+func (f *shrinkRouteFake) RunShrinkLocal(context.Context, string) error {
+	f.calls++
+	return f.err
+}
 func (f *shrinkRouteFake) ShrinkCommand(_ context.Context, command string, _ shrink.Settings) error {
 	f.calls++
 	if command == "cancel/bad" {
@@ -69,7 +81,7 @@ func TestShrinkRoutesAuthAndValidation(t *testing.T) {
 	for _, route := range []struct {
 		method, path, body string
 		code               int
-	}{{"GET", "/api/inbox/library", "", 200}, {"POST", "/api/inbox/library/scan", "", 202}, {"GET", "/api/inbox/shrink", "", 200}, {"POST", "/api/inbox/shrink", valid, 202}, {"PUT", "/api/inbox/shrink/settings", `{"paused":true}`, 204}, {"POST", "/api/inbox/shrink/cancel/" + strings.Repeat("a", 32), "", 204}} {
+	}{{"GET", "/api/inbox/library", "", 200}, {"POST", "/api/inbox/library/scan", "", 202}, {"GET", "/api/inbox/shrink", "", 200}, {"POST", "/api/inbox/shrink", valid, 202}, {"PUT", "/api/inbox/shrink/settings", `{"paused":true}`, 204}, {"POST", "/api/inbox/shrink/cancel/" + strings.Repeat("a", 32), "", 204}, {"POST", "/api/inbox/shrink/local/" + strings.Repeat("a", 32), "", 204}, {"POST", "/api/inbox/shrink/encoder/pairing", "", 200}, {"DELETE", "/api/inbox/shrink/encoder", "", 204}} {
 		w := mediaSettingsRequest(handler, route.method, route.path, route.body, nil, true)
 		if w.Code != 401 {
 			t.Fatal(route, w.Code)
@@ -99,7 +111,7 @@ func TestShrinkRoutesAuthAndValidation(t *testing.T) {
 	for _, route := range []struct {
 		method, path, body string
 		code               int
-	}{{"GET", "/api/inbox/library", "", 200}, {"POST", "/api/inbox/library/scan", "", 202}, {"GET", "/api/inbox/shrink", "", 200}, {"POST", "/api/inbox/shrink", valid, 202}, {"PUT", "/api/inbox/shrink/settings", `{"paused":true}`, 204}, {"POST", "/api/inbox/shrink/cancel/" + strings.Repeat("a", 32), "", 204}} {
+	}{{"GET", "/api/inbox/library", "", 200}, {"POST", "/api/inbox/library/scan", "", 202}, {"GET", "/api/inbox/shrink", "", 200}, {"POST", "/api/inbox/shrink", valid, 202}, {"PUT", "/api/inbox/shrink/settings", `{"paused":true}`, 204}, {"POST", "/api/inbox/shrink/cancel/" + strings.Repeat("a", 32), "", 204}, {"POST", "/api/inbox/shrink/local/" + strings.Repeat("a", 32), "", 204}, {"POST", "/api/inbox/shrink/encoder/pairing", "", 200}, {"DELETE", "/api/inbox/shrink/encoder", "", 204}} {
 		w := mediaSettingsRequest(handler, route.method, route.path, route.body, cookie, true)
 		if w.Code != route.code {
 			t.Fatal(route, w.Code, w.Body)

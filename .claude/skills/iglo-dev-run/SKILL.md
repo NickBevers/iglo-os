@@ -23,7 +23,9 @@ go build -o "$S/iglo" ./cmd/iglo
 
 Switches in `$S/.dev/`: `no-jellyfin` hides the Jellyfin container of the
 mock, `gaming-not-ready` makes Gaming not ready, `gaming-second-session`
-lets a second device join a running game.
+lets a second device join a running game. **Add encoder** on the Shrink page
+pairs a fake 4K encoder after 3 seconds; `encoder-busy` makes it act as if the
+PC is in use, and `no-fake-encoder` pairs nothing.
 
 ## 2. Start both, in the background
 
