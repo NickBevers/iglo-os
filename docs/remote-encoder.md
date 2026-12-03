@@ -74,7 +74,20 @@ Before it asks for a job:
   to logind's idle hint.
 - The GPU is at most 30% busy, so a game or a render keeps it waiting.
 
-During a job it checks every 10 seconds. When you come back, it stops FFmpeg,
+On KDE Plasma 6 with Wayland, the desktop can't report the idle time
+(`GetSessionIdleTime is not supported on this platform`, checked 3 December
+2026), and logind's idle hint stays off. There, idle means a locked screen,
+so turn on automatic locking, or use the in-use mode.
+
+**In-use mode** (`iglo-encoder mode in-use`) drops the idle rule: it also
+encodes while you use the machine, and steps aside only when the GPU is more
+than 30% busy with something else, like a game. NVENC is a separate chip, and
+the GPU stayed near 3% during encodes on an RTX 4070, so office work barely
+notices it. `iglo-encoder mode idle` switches back. Restart the service after
+changing it.
+
+During a job it checks every 10 seconds, the user in idle mode and the GPU in
+both modes. When you come back, it stops FFmpeg,
 gives the job back and keeps the download, so the next try resumes it. It
 reports progress every 30 seconds. Video tools gives a job to the waiting list
 again after 2 minutes without word, like after a reboot or a pulled cable.
