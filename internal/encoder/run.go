@@ -134,7 +134,7 @@ func (r *Runner) Job(parent context.Context, job shrink.RemoteJob) {
 		r.Logf("job %s: uploaded", job.ID)
 		os.RemoveAll(dir)
 	case errors.Is(err, ErrLeaseGone):
-		r.Logf("job %s: the worker ended the lease", job.ID)
+		r.Logf("job %s: the worker ended the lease: %v", job.ID, err)
 		os.RemoveAll(dir)
 	case errors.Is(err, errNotSmall):
 		r.Logf("job %s: %v", job.ID, err)
