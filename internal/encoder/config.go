@@ -1,6 +1,7 @@
 package encoder
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -14,6 +15,24 @@ type Config struct {
 	Fingerprint string `json:"fingerprint"`
 	Token       string `json:"token"`
 	Name        string `json:"name"`
+	// Mode is ModeIdle (the default) or ModeInUse.
+	Mode string `json:"mode,omitempty"`
+}
+
+const (
+	// ModeIdle encodes only while nobody uses the machine.
+	ModeIdle = "idle"
+	// ModeInUse also encodes while someone uses it, and steps aside only for
+	// other GPU work.
+	ModeInUse = "in-use"
+)
+
+// Idle returns the idle check for the mode.
+func (c Config) Idle() Idle {
+	if c.Mode == ModeInUse {
+		return func(context.Context) (bool, string) { return true, "encoding while in use is on" }
+	}
+	return SessionIdle
 }
 
 // Paths are where the encoder keeps its files.

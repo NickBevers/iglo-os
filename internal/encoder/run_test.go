@@ -230,3 +230,32 @@ func TestConfigIsPrivate(t *testing.T) {
 		t.Fatalf("missing config: %v", err)
 	}
 }
+
+// In use mode, a game starting mid-job still gives the job back.
+func TestRunnerStepsAsideForOtherGPUWork(t *testing.T) {
+	w := newWorker(t)
+	var game atomic.Bool
+	r := testRunner(t, w, func(ctx context.Context, _ shrink.RemoteJob, _ shrink.Probe, _, _ string, _ func(float64)) error {
+		game.Store(true)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	r.Idle = Config{Mode: ModeInUse}.Idle()
+	r.GPUBusy = func(context.Context) (bool, string) { return game.Load(), "a game" }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	w.waitState(t, "running")
+	w.waitState(t, "queued")
+}
+
+func TestModes(t *testing.T) {
+	if idle, _ := (Config{Mode: ModeInUse}).Idle()(context.Background()); !idle {
+		t.Fatal("in-use mode waits for idle")
+	}
+	path := filepath.Join(t.TempDir(), "config.json")
+	SaveConfig(path, Config{URL: "https://x:8790", Fingerprint: strings.Repeat("a", 64), Token: "t", Mode: ModeInUse})
+	if c, err := LoadConfig(path); err != nil || c.Mode != ModeInUse {
+		t.Fatalf("mode not kept: %v %+v", err, c)
+	}
+}

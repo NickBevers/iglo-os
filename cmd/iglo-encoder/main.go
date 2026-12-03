@@ -21,6 +21,7 @@ const usage = `usage:
   iglo-encoder setup                         download the pinned FFmpeg
   iglo-encoder pair -url URL -fingerprint HEX -code CODE [-name NAME]
   iglo-encoder status                        show pairing, idle and GPU state
+  iglo-encoder mode idle|in-use              encode only while idle (default), or also while in use
   iglo-encoder run                           work while idle (the service)
 `
 
@@ -45,6 +46,8 @@ func main() {
 		err = pair(ctx, paths, os.Args[2:])
 	case "status":
 		err = status(ctx, paths)
+	case "mode":
+		err = setMode(paths, os.Args[2:])
 	case "run":
 		err = run(ctx, paths)
 	default:
@@ -91,8 +94,13 @@ func status(ctx context.Context, paths encoder.Paths) error {
 	} else {
 		fmt.Println("ffmpeg:", version)
 	}
-	idle, why := encoder.SessionIdle(ctx)
-	fmt.Printf("idle: %v (%s)\n", idle, why)
+	mode := config.Mode
+	if mode == "" {
+		mode = encoder.ModeIdle
+	}
+	fmt.Println("mode:", mode)
+	idle, why := config.Idle()(ctx)
+	fmt.Printf("may encode: %v (%s)\n", idle, why)
 	busy, why := encoder.GPUBusy(ctx)
 	fmt.Printf("gpu busy: %v (%s)\n", busy, why)
 	return nil
@@ -110,6 +118,24 @@ func run(ctx context.Context, paths encoder.Paths) error {
 	}
 	logger := log.New(os.Stderr, "", 0)
 	logger.Printf("iglo-encoder: %s, %s, working for %s", config.Name, version, config.URL)
-	encoder.NewRunner(encoder.NewClient(config.URL, config.Fingerprint, config.Token), ffmpeg, paths.Work, logger.Printf).Run(ctx)
+	runner := encoder.NewRunner(encoder.NewClient(config.URL, config.Fingerprint, config.Token), ffmpeg, paths.Work, logger.Printf)
+	runner.Idle = config.Idle()
+	runner.Run(ctx)
+	return nil
+}
+
+func setMode(paths encoder.Paths, args []string) error {
+	if len(args) != 1 || (args[0] != encoder.ModeIdle && args[0] != encoder.ModeInUse) {
+		return errors.New("give idle or in-use")
+	}
+	config, err := encoder.LoadConfig(paths.Config)
+	if err != nil {
+		return err
+	}
+	config.Mode = args[0]
+	if err := encoder.SaveConfig(paths.Config, config); err != nil {
+		return err
+	}
+	fmt.Println("Mode is", args[0]+". Restart the service: systemctl --user restart iglo-encoder")
 	return nil
 }

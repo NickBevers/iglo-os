@@ -194,6 +194,14 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 					cancel(errUserBack)
 					return
 				}
+				// Something else took the GPU, like a game. The encode
+				// itself barely loads it: NVENC is a separate chip, and the
+				// GPU stayed near 3% during encodes on an RTX 4070.
+				if busy, why := r.GPUBusy(ctx); busy {
+					r.Logf("job %s: stopping: %s", job.ID, why)
+					cancel(errUserBack)
+					return
+				}
 			case <-report.C:
 				mu.Lock()
 				value := progress
