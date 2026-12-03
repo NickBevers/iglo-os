@@ -68,6 +68,9 @@ type File struct {
 	Reason    string    `json:"reason,omitempty"`
 	// AutoTried is set when the automatic pass already queued this exact file.
 	AutoTried bool `json:"autoTried,omitempty"`
+	// Encoder is "remote" for a ready 4K file: its job waits for the paired
+	// encoder on the LAN.
+	Encoder string `json:"encoder,omitempty"`
 }
 type Folder struct {
 	Path    string   `json:"path"`
@@ -94,12 +97,17 @@ type Job struct {
 	Error       string    `json:"error,omitempty"`
 	FinishedAt  time.Time `json:"finishedAt,omitzero"`
 	Rescanned   bool      `json:"rescanned"`
+	// Encoder is "" for the local GPU, "remote" for a job that waits for the
+	// paired encoder, and "local" for a 4K job sent back to the local GPU.
+	Encoder string `json:"encoder,omitempty"`
 }
 type View struct {
 	Paused    bool   `json:"paused"`
 	AutoAnime string `json:"autoAnime"`
 	Admitted  bool   `json:"admitted"`
 	Jobs      []Job  `json:"jobs"`
+	// Encoder is the paired remote encoder, if any.
+	Encoder *EncoderView `json:"encoder,omitempty"`
 }
 
 func ValidatePath(p string) error {

@@ -382,12 +382,54 @@ good:
 
 ## 4K
 
-Video wider than 1920 or taller than 1080 pixels is skipped for now, with
-the reason "4K, not shrunk yet". It is not offered for selection, the
-automatic anime pass leaves it alone, and a job queued before a file turned
-4K fails without touching the original. On 4K HLG samples, these QSV
-settings looked worse on the TV than NVENC with tuned settings, and an
-original is gone once it is replaced. 4K will get its own encoder settings.
+Video wider than 1920 or taller than 1080 pixels goes to a paired remote
+encoder, like the home PC with an RTX 4070. Without one it is skipped, with the
+reason "4K, not shrunk yet": it is not offered for selection, the automatic
+anime pass leaves it alone, and a job queued before a file turned 4K fails
+without touching the original. On 4K HLG samples, Shrink's QSV settings looked
+worse on the TV than tuned NVENC, and an original is gone once it is replaced
+(2026-12-02).
+
+With an encoder paired, a ready 4K file has `encoder: "remote"`, and its job
+waits for the encoder. The local queue skips it, so a waiting 4K job never holds
+up other files. **Run on Elite Mini** (`POST /shrink/local/{id}`) sends one
+waiting job to the local GPU instead.
+
+## Remote encoder
+
+The worker listens on the LAN on port 8790 with TLS 1.3. Its certificate is
+self-signed and kept in `remote-tls.pem` in the worker folder (0600). The
+encoder pins its SHA-256 fingerprint when it pairs, so no certificate authority
+is involved. The worker's unit allows private address ranges for this, and
+still no internet.
+
+Pairing:
+
+1. The manager asks the worker for a code (`POST /remote/pairing`, on the
+   loopback API). The code has 10 characters and is valid for 10 minutes. Five
+   wrong tries end it.
+2. The encoder sends the code and its name to `POST /remote/pair` and gets a
+   token. The worker keeps only a SHA-256 hash of the token. A new pairing
+   replaces the old encoder. `DELETE /remote` forgets it.
+
+Every other route needs the token as `Authorization: Bearer`:
+
+- `POST /remote/lease` gives the first waiting 4K job: its ID, file name, kind,
+  profile and size. No answer (204) means nothing to do, or the queue is
+  paused. There is one lease at a time.
+- `GET /remote/jobs/{id}/source` serves the source the worker opened, with
+  ranges, so a download can resume.
+- `PUT /remote/jobs/{id}/result` writes the result into the `.iglo-shrink`
+  staging folder. A result as large as the source is refused (413).
+- `POST /remote/jobs/{id}/progress` reports progress and keeps the lease alive.
+- `POST /remote/jobs/{id}/release` gives the job back.
+
+A lease without word from the encoder for 2 minutes goes back to waiting:
+progress calls and moving bytes both count. Once the result is in, the lease
+can't be lost or released any more. The worker then verifies, swaps and
+rescans as for a local job, and the encoder only made a candidate file. The
+encoder never gets a command line: it builds its FFmpeg arguments from the kind
+and profile with the same code.
 
 ## Validation and hardware limits
 

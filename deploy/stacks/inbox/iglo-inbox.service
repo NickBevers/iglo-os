@@ -17,7 +17,9 @@ ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/iglo-inbox/worker /data/videos/home-videos -/data/videos/anime -/data/videos/series -/data/videos/movies -/data/videos/anime-movies
 IPAddressDeny=any
-IPAddressAllow=localhost
+# The paired remote encoder, like the home PC, connects from the LAN on port
+# 8790. Private ranges only: the worker still can't reach the internet.
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10
 UMask=0002
 [Install]
 WantedBy=multi-user.target

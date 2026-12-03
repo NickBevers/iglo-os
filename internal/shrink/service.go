@@ -45,6 +45,8 @@ type state struct {
 	// AutoTried holds the files the automatic pass queued, by path. An entry
 	// only counts while the file keeps that identity.
 	AutoTried map[string]fileIdentity `json:"autoTried,omitempty"`
+	// Encoder is the paired remote encoder, with a hash of its token.
+	Encoder *pairedEncoder `json:"encoder,omitempty"`
 }
 type Service struct {
 	Dir, Root, AdmissionDir string
@@ -68,6 +70,16 @@ type Service struct {
 	cancel         context.CancelFunc
 	active         string
 	scanMu         sync.Mutex
+	// runCtx is the context of Run. A remote job finishes under it.
+	runCtx context.Context
+	// The paired encoder: a pending pairing code, when it last asked for
+	// work, and its one lease.
+	pairing  *pendingPairing
+	lastSeen time.Time
+	lease    *lease
+	now      func() time.Time
+	// leaseCheck is leaseCheckEvery, shorter in tests.
+	leaseCheck time.Duration
 	// Recovery uses local mount checks only while an intent is pending.
 	nextRecoveryCheck   time.Time
 	lastRecoveryAttempt time.Time
@@ -90,6 +102,8 @@ func newService(dir, root string, configure func(*Service)) (*Service, error) {
 	}
 	s := &Service{Dir: dir, Root: root, AdmissionDir: filepath.Join(dir, "admission"), subs: map[chan string]struct{}{}, wake: make(chan struct{}, 1), scanWake: make(chan struct{}, 1), files: map[string]File{}, state: state{Paused: true, Jobs: []Job{}, Cache: map[string]cached{}}, library: Library{Kinds: []Folder{}}}
 	s.logf = log.Printf
+	s.now = time.Now
+	s.leaseCheck = leaseCheckEvery
 	if configure != nil {
 		configure(s)
 	}
@@ -133,7 +147,7 @@ func newService(dir, root string, configure func(*Service)) (*Service, error) {
 		return nil, errors.New("invalid automatic shrink profile")
 	}
 	for _, j := range s.state.Jobs {
-		if ValidatePath(j.Path) != nil || (j.Profile != "standard" && j.Profile != "high") || !validID(j.ID) {
+		if ValidatePath(j.Path) != nil || (j.Profile != "standard" && j.Profile != "high") || !validID(j.ID) || (j.Encoder != "" && j.Encoder != "remote" && j.Encoder != "local") {
 			return nil, ErrInvalid
 		}
 	}
@@ -186,7 +200,12 @@ func (s *Service) saveDurable() error {
 func (s *Service) Status() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return View{Paused: s.state.Paused, AutoAnime: s.state.AutoAnime, Admitted: worker.Admitted(s.AdmissionDir), Jobs: slices.Clone(s.state.Jobs)}
+	view := View{Paused: s.state.Paused, AutoAnime: s.state.AutoAnime, Admitted: worker.Admitted(s.AdmissionDir), Jobs: slices.Clone(s.state.Jobs)}
+	if s.state.Encoder != nil {
+		encoder := s.encoderViewLocked()
+		view.Encoder = &encoder
+	}
+	return view
 }
 func (s *Service) Library() Library {
 	s.mu.Lock()
@@ -327,6 +346,9 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 	s.mu.Unlock()
 	files := map[string]File{}
 	cache := map[string]cached{}
+	s.mu.Lock()
+	paired := s.state.Encoder != nil
+	s.mu.Unlock()
 	if prefix != "" {
 		s.mu.Lock()
 		for p, f := range s.files {
@@ -489,7 +511,7 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 			case c.Probe.HDR10Plus:
 				entry.Status = "skipped"
 				entry.Reason = "HDR10+"
-			case v.UHD():
+			case v.UHD() && !paired:
 				entry.Status = "skipped"
 				entry.Reason = "4K, not shrunk yet"
 			case info.Size() < 300000000:
@@ -500,6 +522,9 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 				entry.Reason = "changed in the last 30 minutes"
 			case (v.Codec == "hevc" || v.Codec == "av1") && float64(info.Size()) <= 1.25*float64(entry.Estimates.Standard):
 				entry.Status = "small"
+			}
+			if entry.Status == "ready" && v.UHD() {
+				entry.Encoder = "remote"
 			}
 			files[rel] = entry
 			return nil
@@ -612,7 +637,7 @@ func (s *Service) Submit(in Input) ([]Job, error) {
 			return nil, err
 		}
 		f := s.files[p]
-		j := Job{ID: hex.EncodeToString(id[:]), Path: p, Profile: in.Profile, State: "queued", SourceBytes: f.Bytes, Modified: f.Modified}
+		j := Job{ID: hex.EncodeToString(id[:]), Path: p, Profile: in.Profile, State: "queued", SourceBytes: f.Bytes, Modified: f.Modified, Encoder: f.Encoder}
 		sources[j.ID] = fileIdentity{Bytes: f.Bytes, Inode: s.state.Cache[p].Inode, Modified: f.Modified}
 		jobs = append(jobs, j)
 		added = append(added, j)
@@ -711,6 +736,9 @@ func (s *Service) Cancel(id string) error {
 	if s.active == id && s.cancel != nil {
 		s.cancel()
 	}
+	if s.lease != nil && s.lease.job.ID == id {
+		s.lease.cancel(errLeaseCancelled)
+	}
 	s.emit("shrink")
 	return nil
 }
@@ -763,6 +791,9 @@ func (s *Service) Rescanned(id string) error {
 	return nil
 }
 func (s *Service) Run(ctx context.Context) {
+	s.mu.Lock()
+	s.runCtx = ctx
+	s.mu.Unlock()
 	s.RequestScan()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -798,7 +829,7 @@ func SourceChanged(before, after fs.FileInfo) bool {
 }
 func (s *Service) step(ctx context.Context) bool {
 	s.mu.Lock()
-	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "queued" })
+	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "queued" && j.Encoder != "remote" })
 	if i < 0 || s.state.Paused || !worker.Admitted(s.AdmissionDir) {
 		s.mu.Unlock()
 		return false
@@ -836,14 +867,22 @@ func (s *Service) step(ctx context.Context) bool {
 			}
 		}
 	}()
-	result, err := s.process(process, job)
+	result, err := s.process(process, job, nil)
 	cancel()
 	<-watchDone
+	s.finish(ctx, job, result, err)
+	return true
+}
+
+// finish records the outcome of a job, local or remote.
+func (s *Service) finish(ctx context.Context, job Job, result int64, err error) {
 	s.mu.Lock()
-	i = slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.ID == job.ID })
+	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.ID == job.ID })
 	job = s.state.Jobs[i]
-	s.cancel = nil
-	s.active = ""
+	if s.active == job.ID {
+		s.cancel = nil
+		s.active = ""
+	}
 	if job.State != "cancelled" && job.State != "done" && !errors.Is(err, errSwapPending) {
 		switch {
 		case errors.Is(err, context.Canceled):
@@ -881,14 +920,16 @@ func (s *Service) step(ctx context.Context) bool {
 	if job.State != "queued" && ctx.Err() == nil {
 		s.scan(ctx, titlePath(job.Path))
 	}
-	return true
 }
 
 var errChanged = errors.New("source changed since the job was queued")
 
-func (s *Service) process(ctx context.Context, j Job) (int64, error) {
+// process encodes one job and replaces the original. A remote job gets its
+// result from the paired encoder through l instead of the local GPU, so it
+// skips the encode gate and background work admission.
+func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 	fail := func(err error) (int64, error) { return 0, err }
-	if s.Gate != nil {
+	if s.Gate != nil && l == nil {
 		select {
 		case s.Gate <- struct{}{}:
 			defer func() { <-s.Gate }()
@@ -925,7 +966,7 @@ func (s *Service) process(ctx context.Context, j Job) (int64, error) {
 		return fail(err)
 	}
 	video, err := probe.Video()
-	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || video.UHD() || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
+	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || (video.UHD() && j.Encoder == "") || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
 		return fail(errors.New("source is no longer ready"))
 	}
 	kind := strings.Split(j.Path, "/")[0]
@@ -963,7 +1004,11 @@ func (s *Service) process(ctx context.Context, j Job) (int64, error) {
 	last := time.Now()
 	progress := func(v float64) { s.recordProgress(j.ID, v, time.Now(), &last) }
 
-	err = s.Encode(ctx, input, out, probe, kind, j.Profile, progress)
+	encode := s.Encode
+	if l != nil {
+		encode = l.encode
+	}
+	err = encode(ctx, input, out, probe, kind, j.Profile, progress)
 	s.checkpointAt("encoded")
 	if ctx.Err() != nil {
 		return fail(ctx.Err())
@@ -1021,7 +1066,7 @@ func (s *Service) process(ctx context.Context, j Job) (int64, error) {
 	s.checkpointAt("result-verified")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ctx.Err() != nil || s.state.Paused || !worker.Admitted(s.AdmissionDir) {
+	if ctx.Err() != nil || s.state.Paused || (l == nil && !worker.Admitted(s.AdmissionDir)) {
 		return fail(context.Canceled)
 	}
 	if !s.MountOK() {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -45,11 +47,32 @@ func main() {
 	go library.Run(ctx)
 	go service.Run(ctx)
 	server := &http.Server{Addr: "127.0.0.1:8789", Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: time.Minute}
+	// The paired remote encoder reaches the worker on the LAN, over TLS with
+	// a self-signed certificate it pinned when it paired. Uploads of 4K
+	// results take minutes, so there is no read timeout; the lease ends a
+	// stalled transfer instead.
+	cert, _, err := library.RemoteCertificate()
+	if err != nil {
+		log.Fatal(err)
+	}
+	remote := &http.Server{
+		Addr:              fmt.Sprintf(":%d", shrink.RemotePort),
+		Handler:           library.RemoteHandler(),
+		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	go func() {
+		if err := remote.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+			log.Printf("remote encoder listener: %v", err)
+		}
+	}()
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		server.Shutdown(shutdown)
+		remote.Shutdown(shutdown)
 	}()
 	if err = server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
