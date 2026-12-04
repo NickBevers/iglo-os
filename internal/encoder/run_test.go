@@ -181,6 +181,33 @@ func TestRunnerGivesTheJobBackWhenTheUserComesBack(t *testing.T) {
 	}
 }
 
+func TestRunnerDropsDownloadsOfOtherJobs(t *testing.T) {
+	w := newWorker(t)
+	id := w.s.Status().Jobs[0].ID
+	var stale, own error
+	r := testRunner(t, w, func(_ context.Context, _ shrink.RemoteJob, _ shrink.Probe, _, out string, _ func(float64)) error {
+		_, stale = os.Stat(filepath.Join(filepath.Dir(filepath.Dir(out)), "0ebdbac8d7baba3927dc9a2650a71828"))
+		_, own = os.Stat(filepath.Join(filepath.Dir(out), "kept"))
+		return writeResult(out, 50000000)
+	})
+	// A cancelled job left part of its source. This job's own folder stays.
+	for _, name := range []string{"0ebdbac8d7baba3927dc9a2650a71828/source.mkv", id + "/kept"} {
+		os.MkdirAll(filepath.Join(r.Work, filepath.Dir(name)), 0o700)
+		os.WriteFile(filepath.Join(r.Work, name), []byte("part"), 0o600)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	w.waitState(t, "done")
+	cancel()
+	if !errors.Is(stale, os.ErrNotExist) {
+		t.Fatalf("the other job's download is still there: %v", stale)
+	}
+	if own != nil {
+		t.Fatalf("this job's folder was removed: %v", own)
+	}
+}
+
 func TestRunnerReportsFailures(t *testing.T) {
 	for _, tc := range []struct {
 		encode func(string) error
