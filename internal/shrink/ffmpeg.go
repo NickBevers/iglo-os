@@ -518,11 +518,10 @@ func UpscaleArguments(p Probe, kind, input, output, shader string) []string {
 // AnimeKind is true for the library folders that hold anime.
 func AnimeKind(kind string) bool { return kind == "anime" || kind == "anime-movies" }
 
-// upscaleFilter scales the video to 4K with libplacebo on Vulkan. Without a
-// Vulkan device of its own, the filter creates one, takes the decoded
-// frames and returns 10-bit frames for hevc_nvenc. Color options default to
-// the source's. Options checked in vf_libplacebo.c of jellyfin-ffmpeg
-// v7.1.4-3 on 8 December 2026.
+// upscaleFilter scales the video to 4K with libplacebo on Vulkan. It takes
+// the decoded frames and returns 10-bit frames for hevc_nvenc. Color options
+// default to the source's. Options checked in vf_libplacebo.c of
+// jellyfin-ffmpeg v7.1.4-3 on 8 December 2026.
 func upscaleFilter(video Stream, shader string) string {
 	w, h := UpscaleSize(video.Width, video.Height)
 	f := fmt.Sprintf("libplacebo=w=%d:h=%d:upscaler=ewa_lanczossharp:format=p010le", w, h)
@@ -539,7 +538,13 @@ func argumentsFor(p Probe, kind, profile, input, output string, encoder VideoEnc
 	switch {
 	case encoder == QSV:
 		a = append(a, "-init_hw_device", "vaapi=va:/dev/dri/renderD128", "-init_hw_device", "qsv=qs@va", "-filter_hw_device", "qs", "-hwaccel", "qsv", "-hwaccel_output_format", "qsv")
-	case encoder == NVENC && profile != Upscale:
+	case encoder == NVENC && profile == Upscale:
+		// The libplacebo of jellyfin-ffmpeg v7.1.4-3 is not linked against
+		// the Vulkan loader, so it can't make a device of its own: "No
+		// vkGetInstanceProcAddr function provided". FFmpeg makes the device
+		// and hands it to the filter. Tried on an RTX 4070, 8 December 2026.
+		a = append(a, "-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk")
+	case encoder == NVENC:
 		// An upscale decodes on the CPU, because libplacebo takes system
 		// frames and has no CUDA import.
 		a = append(a, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
