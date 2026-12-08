@@ -8,9 +8,21 @@ import { formatRelative } from '@/lib/format'
 import { encoderOnline } from './shrink-tree'
 
 // ShrinkEncoderCard is the device card of the remote encoder, like the home
-// PC, that shrinks 4K files: its status, its jobs as children, and pairing.
-// See docs/remote-encoder.md.
-export function ShrinkEncoderCard({ encoder, children }: { encoder?: ShrinkEncoder; children?: ReactNode }) {
+// PC, that shrinks 4K files and upscales: its status, the jobs of this page as
+// children, and pairing. See docs/remote-encoder.md.
+export function ShrinkEncoderCard({
+    encoder,
+    upscale = false,
+    elsewhere,
+    children,
+}: {
+    encoder?: ShrinkEncoder
+    // upscale switches the text to the Upscale page.
+    upscale?: boolean
+    // elsewhere names the other page's work when the PC is busy with it.
+    elsewhere?: string
+    children?: ReactNode
+}) {
     const client = useQueryClient()
     const [pairing, setPairing] = useState<EncoderPairing>()
     const [confirmRemove, setConfirmRemove] = useState(false)
@@ -34,9 +46,13 @@ export function ShrinkEncoderCard({ encoder, children }: { encoder?: ShrinkEncod
             <CardHeader>
                 <CardTitle>{encoder ? encoder.name : '4K encoder'}</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                    {encoder
-                        ? 'Paired PC. 4K files shrink here; their jobs wait for it.'
-                        : '4K files shrink on a paired PC with an NVIDIA GPU. Their jobs wait for it.'}
+                    {upscale
+                        ? encoder
+                            ? 'Paired PC. Upscales run here while it is on; they wait for it.'
+                            : 'Upscaling needs a paired PC with an NVIDIA GPU. Its jobs wait for it.'
+                        : encoder
+                          ? 'Paired PC. 4K files shrink here; their jobs wait for it.'
+                          : '4K files shrink on a paired PC with an NVIDIA GPU. Their jobs wait for it.'}
                 </p>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
@@ -44,14 +60,20 @@ export function ShrinkEncoderCard({ encoder, children }: { encoder?: ShrinkEncod
                     <>
                         <p role="status" className="font-medium">
                             {encoder.job
-                                ? 'Working'
+                                ? elsewhere
+                                    ? `Working on ${elsewhere}`
+                                    : 'Working'
                                 : online
                                   ? 'Online'
                                   : encoder.lastSeen
                                     ? `Last seen ${formatRelative(encoder.lastSeen)}`
                                     : 'Not seen yet. Start iglo-encoder on the PC.'}
                         </p>
-                        {children ?? <p className="text-muted-foreground">No 4K jobs waiting.</p>}
+                        {children ?? (
+                            <p className="text-muted-foreground">
+                                {upscale ? 'No upscales waiting.' : 'No 4K jobs waiting.'}
+                            </p>
+                        )}
                         <div className="flex flex-wrap gap-3">
                             {confirmRemove ? (
                                 <>

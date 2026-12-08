@@ -18,6 +18,7 @@ import {
     kindNames,
     maxShrinkFiles,
     orderJobs,
+    pageJobs,
     selectable,
     selectionState,
     shrinkInterval,
@@ -101,6 +102,8 @@ let jobs = []
 let libraryData = { kinds: [kind], scannedAt: '2026-11-08T12:00:00Z' }
 let libraryOptions
 let queuePaused = true
+let queueEncoder
+let encoderProps
 let queueAdmitted = true
 let workloadsData
 let workloadOptions
@@ -149,7 +152,7 @@ const services = {
             workloadOptions = options
             return { data: workloadsData }
         }
-        return { data: { paused: queuePaused, admitted: queueAdmitted, jobs } }
+        return { data: { paused: queuePaused, admitted: queueAdmitted, jobs, encoder: queueEncoder } }
     },
     useMutation: (options) => ({
         isPending: false,
@@ -178,7 +181,10 @@ const services = {
     deviceJobs,
     finishedJobs,
     ShrinkJobList: jobsExports.ShrinkJobList,
-    ShrinkEncoderCard: ({ children }) => React.createElement('div', null, children),
+    ShrinkEncoderCard: ({ children, ...props }) => {
+        encoderProps = props
+        return React.createElement('div', null, children)
+    },
     estimate,
     folderStats,
     gb,
@@ -187,6 +193,7 @@ const services = {
     kindNames,
     maxShrinkFiles,
     orderJobs,
+    pageJobs,
     selectable,
     selectionState,
     shrinkInterval,
@@ -194,10 +201,10 @@ const services = {
     toggleFiles,
 }
 new Function('exports', ...Object.keys(services), compiled)(exports, ...Object.values(services))
-const render = () => {
+const render = (props = {}) => {
     hookIndex = 0
     buttons = []
-    return renderToStaticMarkup(React.createElement(exports.default))
+    return renderToStaticMarkup(React.createElement(exports.default, props))
 }
 const button = (label) => buttons.find((b) => b.children === label)
 
@@ -645,4 +652,68 @@ test('jobs are split by the device they run on', () => {
         devices.finished.map((job) => job.id),
         ['old'],
     )
+})
+
+test('Shrink and Upscale each show only their own jobs', () => {
+    const all = [
+        { id: 'shrink', state: 'queued', profile: 'high', encoder: 'remote', progress: 0 },
+        { id: 'upscale', state: 'running', profile: 'upscale', encoder: 'remote', progress: 0.5 },
+    ]
+    assert.deepEqual(
+        pageJobs(all, 'shrink').map((job) => job.id),
+        ['shrink'],
+    )
+    assert.deepEqual(
+        pageJobs(all, 'upscale').map((job) => job.id),
+        ['upscale'],
+    )
+})
+
+test('the Upscale page has no profile choice and no Elite Mini', () => {
+    state = []
+    jobs = [
+        {
+            id: 'u',
+            path: 'anime-movies/Film (1988)/film.mkv',
+            state: 'queued',
+            profile: 'upscale',
+            encoder: 'remote',
+            progress: 0,
+        },
+    ]
+    queuePaused = false
+    const upscale = render({ mode: 'upscale' })
+    assert.doesNotMatch(upscale, /id="shrink-profile"/)
+    assert.doesNotMatch(upscale, /Elite Mini|Shrink new anime automatically/)
+    assert.match(upscale, /Anime4K/)
+    assert.ok(button('Upscale…'))
+    state = []
+    const shrink = render()
+    assert.match(shrink, /id="shrink-profile"/)
+    assert.doesNotMatch(shrink, /value="upscale"/)
+    assert.match(shrink, /Elite Mini/)
+    assert.ok(button('Shrink…'))
+})
+
+test('the PC card on each page says when the PC works for the other page', () => {
+    state = []
+    jobs = [
+        {
+            id: 'up',
+            path: 'anime-movies/Film (1988)/film.mkv',
+            state: 'running',
+            profile: 'upscale',
+            encoder: 'remote',
+            progress: 0.4,
+        },
+    ]
+    queueEncoder = { name: 'PC', pairedAt: '2026-12-08T10:00:00Z', job: 'up' }
+    render()
+    assert.equal(encoderProps.elsewhere, 'an upscale')
+    assert.equal(encoderProps.upscale, false)
+    state = []
+    render({ mode: 'upscale' })
+    assert.equal(encoderProps.elsewhere, undefined)
+    assert.equal(encoderProps.upscale, true)
+    queueEncoder = undefined
 })

@@ -30,7 +30,9 @@ import {
     gb,
     kindNames,
     maxShrinkFiles,
+    pageJobs,
     selectionState,
+    type LibraryMode,
     shrinkInterval,
     submissionPaths,
     toggleFiles,
@@ -124,7 +126,10 @@ function FolderRow({ folder, ...props }: { folder: LibraryFolder } & TreeProps) 
     )
 }
 
-export default function ShrinkLibrarySection() {
+// ShrinkLibrarySection is the library, queue and devices of one page. Shrink
+// offers Standard and High, on the Elite Mini and the PC. Upscale offers only
+// the 4K upscale, on the PC.
+export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: LibraryMode }) {
     const client = useQueryClient()
     const [scanBaseline, setScanBaseline] = useState<string | null>(null)
     const library = useQuery({
@@ -151,7 +156,7 @@ export default function ShrinkLibrarySection() {
     }, [client, terminalChanges])
     const scanning =
         library.data?.scanning || (scanBaseline !== null && (library.data?.scannedAt ?? '') === scanBaseline)
-    const [profile, setProfile] = useState<ShrinkProfile>('standard')
+    const [profile, setProfile] = useState<ShrinkProfile>(mode === 'upscale' ? 'upscale' : 'standard')
     const [selected, setSelected] = useState(new Set<string>())
     const [confirmation, setConfirmation] = useState<{
         paths: string[]
@@ -201,7 +206,7 @@ export default function ShrinkLibrarySection() {
                     await api.shrinkSettings(false)
                 } catch (error) {
                     toast.error(
-                        `Jobs were added, but the queue could not resume: ${error instanceof Error ? error.message : 'Try Resume shrink queue.'}`,
+                        `Jobs were added, but the queue could not resume: ${error instanceof Error ? error.message : 'Try Resume queue.'}`,
                     )
                 }
             }
@@ -210,21 +215,42 @@ export default function ShrinkLibrarySection() {
             close()
         })
     }
-    const devices = deviceJobs(queue.data?.jobs ?? [])
+    const pageQueue = pageJobs(queue.data?.jobs ?? [], mode)
+    const devices = deviceJobs(pageQueue)
+    const encoderJob = queue.data?.encoder?.job
+    // The PC works for one page at a time; the other page says so.
+    const elsewhere =
+        encoderJob && !pageQueue.some((job) => job.id === encoderJob)
+            ? mode === 'upscale'
+                ? 'a 4K shrink'
+                : 'an upscale'
+            : undefined
     const jobActions = {
         busy: change.isPending,
         cancel: (job: ShrinkJob) => change.mutate(() => api.cancelShrink(job.id)),
         runLocal: (job: ShrinkJob) => change.mutate(() => api.runShrinkLocal(job.id)),
     }
+    // Clearing removes the finished jobs of both pages, so the label says so.
     const finished = queue.data ? finishedJobs(queue.data.jobs).length : 0
+    const clearLabel =
+        finished > finishedJobs(pageQueue).length
+            ? `Clear finished, also on ${mode === 'upscale' ? 'Shrink' : 'Upscale'} (${finished})`
+            : `Clear finished (${finished})`
     return (
         <section aria-labelledby="shrink-heading" className="flex flex-col gap-4">
             <h2 id="shrink-heading" className="text-xl font-semibold">
                 Library
             </h2>
             <p className="text-sm text-muted-foreground">
-                The GPU re-encodes to HEVC. Anime keeps only Japanese audio when available. Subtitles and fonts stay.
+                {mode === 'upscale'
+                    ? 'The PC scales the video to 4K, with Anime4K for anime, and encodes it to HEVC. Audio stays lossless, anime keeps only Japanese audio when available, and subtitles stay.'
+                    : 'The GPU re-encodes to HEVC. Anime keeps only Japanese audio when available. Subtitles and fonts stay.'}
             </p>
+            {mode === 'upscale' && queue.data && !queue.data.encoder && (
+                <p role="status" className="text-sm">
+                    Pair the PC below first. Files only show as upscalable once it is paired.
+                </p>
+            )}
             {(library.isPending || queue.isPending) && <p>Loading the library…</p>}
             {(library.error || queue.error) && (
                 <p role="alert">
@@ -235,21 +261,24 @@ export default function ShrinkLibrarySection() {
             <Card>
                 <CardContent className="flex flex-col gap-4 pt-6">
                     <div className="flex flex-wrap items-center gap-3">
-                        <label htmlFor="shrink-profile">Profile</label>
-                        <select
-                            id="shrink-profile"
-                            value={profile}
-                            onChange={(e) => {
-                                setProfile(e.target.value as ShrinkProfile)
-                                // Shrinkable and upscalable files differ.
-                                setSelected(new Set())
-                            }}
-                            className="rounded-md border bg-background p-2 text-sm"
-                        >
-                            <option value="standard">Standard (about 0.27 GB per 24-minute episode)</option>
-                            <option value="high">High (about 0.37 GB per 24-minute episode)</option>
-                            {queue.data?.encoder && <option value="upscale">Upscale to 4K on the PC</option>}
-                        </select>
+                        {mode === 'shrink' && (
+                            <>
+                                <label htmlFor="shrink-profile">Profile</label>
+                                <select
+                                    id="shrink-profile"
+                                    value={profile}
+                                    onChange={(e) => {
+                                        setProfile(e.target.value as ShrinkProfile)
+                                        // Shrinkable and upscalable files differ.
+                                        setSelected(new Set())
+                                    }}
+                                    className="rounded-md border bg-background p-2 text-sm"
+                                >
+                                    <option value="standard">Standard (about 0.27 GB per 24-minute episode)</option>
+                                    <option value="high">High (about 0.37 GB per 24-minute episode)</option>
+                                </select>
+                            </>
+                        )}
                         <Button
                             variant="outline"
                             disabled={change.isPending || scanning}
@@ -328,7 +357,19 @@ export default function ShrinkLibrarySection() {
                     </ul>
                 </div>
             )}
-            {queue.data && (
+            {mode === 'upscale' && queue.data?.paused && (
+                <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
+                    <p>The queue is paused, so upscales wait too.</p>
+                    <Button
+                        variant="outline"
+                        disabled={change.isPending}
+                        onClick={() => change.mutate(() => api.shrinkSettings(false))}
+                    >
+                        Resume queue
+                    </Button>
+                </div>
+            )}
+            {mode === 'shrink' && queue.data && (
                 <Card>
                     <CardHeader>
                         <CardTitle>Shrink jobs</CardTitle>
@@ -340,7 +381,7 @@ export default function ShrinkLibrarySection() {
                             disabled={change.isPending}
                             onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
                         >
-                            {queue.data.paused ? 'Resume shrink queue' : 'Pause shrink queue'}
+                            {queue.data.paused ? 'Resume queue' : 'Pause queue'}
                         </Button>
                         {/* An older worker has no autoAnime and would refuse the setting. */}
                         {queue.data.autoAnime !== undefined && (
@@ -372,7 +413,7 @@ export default function ShrinkLibrarySection() {
                     </CardContent>
                 </Card>
             )}
-            {queue.data && (
+            {mode === 'shrink' && queue.data && (
                 <Card>
                     <CardHeader>
                         <CardTitle>Elite Mini</CardTitle>
@@ -416,7 +457,7 @@ export default function ShrinkLibrarySection() {
                 </Card>
             )}
             {queue.data && (
-                <ShrinkEncoderCard encoder={queue.data.encoder}>
+                <ShrinkEncoderCard encoder={queue.data.encoder} upscale={mode === 'upscale'} elsewhere={elsewhere}>
                     {devices.remote.length > 0 ? <ShrinkJobList jobs={devices.remote} {...jobActions} /> : undefined}
                 </ShrinkEncoderCard>
             )}
@@ -433,7 +474,7 @@ export default function ShrinkLibrarySection() {
                                 disabled={change.isPending}
                                 onClick={() => change.mutate(api.clearShrink)}
                             >
-                                Clear finished ({finished})
+                                {clearLabel}
                             </Button>
                         )}
                         <ShrinkJobList jobs={devices.finished} {...jobActions} />
