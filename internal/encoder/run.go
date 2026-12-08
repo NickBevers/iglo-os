@@ -106,6 +106,7 @@ func (r *Runner) Run(ctx context.Context) {
 			continue
 		}
 		r.last = ""
+		r.dropOthers(job.ID)
 		r.Job(ctx, job)
 	}
 }
@@ -118,6 +119,22 @@ func (r *Runner) cleanWork() {
 	}
 	for _, e := range entries {
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > keepDownload {
+			os.RemoveAll(filepath.Join(r.Work, e.Name()))
+		}
+	}
+}
+
+// dropOthers removes the downloads of every job but this one. A job that is
+// given back keeps its place in the queue, so it is usually the next lease and
+// its download resumes. Another job means the old one was cancelled, moved to
+// the Elite Mini or finished elsewhere, and its download is of no use.
+func (r *Runner) dropOthers(id string) {
+	entries, err := os.ReadDir(r.Work)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.Name() != id {
 			os.RemoveAll(filepath.Join(r.Work, e.Name()))
 		}
 	}

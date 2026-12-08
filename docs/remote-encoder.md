@@ -88,7 +88,9 @@ changing it.
 
 During a job it checks every 10 seconds, the user in idle mode and the GPU in
 both modes. When you come back, it stops FFmpeg,
-gives the job back and keeps the download, so the next try resumes it. It
+gives the job back and keeps the download, so the next try resumes it. When
+the PC gets a different job instead, it deletes the downloads of all other
+jobs: those were cancelled, moved to the Elite Mini or done. It
 reports progress every 30 seconds. Video tools gives a job to the waiting list
 again after 2 minutes without word, like after a reboot or a pulled cable.
 
