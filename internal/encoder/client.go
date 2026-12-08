@@ -143,7 +143,7 @@ func (c *Client) Lease(ctx context.Context) (shrink.RemoteJob, bool, error) {
 
 func validJob(job shrink.RemoteJob) bool {
 	id, err := hex.DecodeString(job.ID)
-	return err == nil && len(id) == 16 && (job.Profile == "standard" || job.Profile == "high") &&
+	return err == nil && len(id) == 16 && shrink.ValidProfile(job.Profile) &&
 		job.SourceBytes > 0 && func() bool {
 		for _, kind := range shrink.LibraryFolders {
 			if job.Kind == kind {

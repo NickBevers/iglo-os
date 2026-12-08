@@ -103,3 +103,14 @@ Standard, full-resolution two-pass, 32 frames lookahead, 3 B-frames as middle
 references, and no spatial or temporal AQ. An 8-bit source is converted to
 P010 on the GPU. Audio, subtitles, chapters and metadata follow the same rules
 as on Video tools.
+
+An upscale to 4K uses the same NVENC settings at cq 26, after FFmpeg's
+`libplacebo` filter. That filter runs on Vulkan, so the PC needs the NVIDIA
+Vulkan driver, which comes with the proprietary driver. Anime gets the Anime4K
+shaders, written next to the job's download. See "Upscale to 4K" in
+[library-shrink.md](library-shrink.md).
+
+An upscale keeps the GPU busy itself. During one, the encoder looks at the GPU
+load of other programs (`nvidia-smi pmon`) instead of the total, and steps
+aside when those use more than 30%. If the driver can't report per-program
+load, the upscale goes on.

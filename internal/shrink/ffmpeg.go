@@ -242,6 +242,25 @@ func (s Stream) UHD() bool {
 	return s.Width > 1920 || s.Height > 1080
 }
 
+// Upscalable is true for SDR video of at most 1920x1080, which the paired
+// encoder can upscale to 4K. HDR sources are left alone: libplacebo would
+// have to keep their metadata through the upscale, which is untested.
+func (s Stream) Upscalable() bool {
+	return s.Width > 0 && s.Height > 0 && !s.UHD() && !s.HDR()
+}
+
+// UpscaleSize is the 4K frame size for a source: the largest size that keeps
+// its aspect ratio within 3840x2160, rounded to even numbers for HEVC.
+// 1920x1036 becomes 3840x2072.
+func UpscaleSize(width, height int) (int, int) {
+	if width <= 0 || height <= 0 {
+		return 0, 0
+	}
+	f := min(3840/float64(width), 2160/float64(height))
+	even := func(v float64) int { return int(math.Round(v/2)) * 2 }
+	return min(even(float64(width)*f), 3840), min(even(float64(height)*f), 2160)
+}
+
 // DolbyVision files are skipped: re-encoding drops the Dolby Vision layer,
 // and the Pi 4 can't play Dolby Vision without an HDR fallback.
 func (s Stream) DolbyVision() bool {
@@ -333,6 +352,20 @@ func (s Stream) Depth() int {
 	}
 	return 8
 }
+
+// audioFor is the audio a result of profile keeps. An upscale keeps every
+// track, the dubs too, and copies each one unchanged.
+func audioFor(p Probe, kind, profile string) []Stream {
+	if profile == Upscale {
+		return keptAudio(p, "")
+	}
+	return keptAudio(p, kind)
+}
+
+// toOpus is true for audio that a result of profile turns into Opus: lossless
+// tracks of a shrink. An upscale keeps lossless audio as it is.
+func toOpus(s Stream, profile string) bool { return profile != Upscale && lossless(s) }
+
 func keptAudio(p Probe, kind string) []Stream {
 	all, jpn := []Stream{}, []Stream{}
 	for _, s := range p.Streams {
@@ -418,12 +451,16 @@ func Estimate(p Probe, kind, profile string) int64 {
 		return 0
 	}
 	rate := 1550000.0
-	if profile == "high" {
+	if profile == "high" || profile == Upscale {
 		rate = 2100000
 	}
-	rate *= float64(v.Width) * float64(v.Height) / (1920 * 1080)
-	for _, a := range keptAudio(p, kind) {
-		if lossless(a) {
+	width, height := v.Width, v.Height
+	if profile == Upscale {
+		width, height = UpscaleSize(width, height)
+	}
+	rate *= float64(width) * float64(height) / (1920 * 1080)
+	for _, a := range audioFor(p, kind, profile) {
+		if toOpus(a, profile) {
 			rate += float64(opusRate(a.Channels))
 		} else {
 			b, _ := strconv.ParseFloat(a.BitRate, 64)
@@ -468,11 +505,41 @@ const (
 
 // ArgumentsFor builds the FFmpeg arguments for one encoder.
 func ArgumentsFor(p Probe, kind, profile, input, output string, encoder VideoEncoder) []string {
+	return argumentsFor(p, kind, profile, input, output, encoder, "")
+}
+
+// UpscaleArguments builds the arguments of an Upscale job for the paired
+// NVIDIA encoder. shader is the Anime4K file for anime; other kinds use
+// libplacebo's own upscaler.
+func UpscaleArguments(p Probe, kind, input, output, shader string) []string {
+	return argumentsFor(p, kind, Upscale, input, output, NVENC, shader)
+}
+
+// AnimeKind is true for the library folders that hold anime.
+func AnimeKind(kind string) bool { return kind == "anime" || kind == "anime-movies" }
+
+// upscaleFilter scales the video to 4K with libplacebo on Vulkan. Without a
+// Vulkan device of its own, the filter creates one, takes the decoded
+// frames and returns 10-bit frames for hevc_nvenc. Color options default to
+// the source's. Options checked in vf_libplacebo.c of jellyfin-ffmpeg
+// v7.1.4-3 on 8 December 2026.
+func upscaleFilter(video Stream, shader string) string {
+	w, h := UpscaleSize(video.Width, video.Height)
+	f := fmt.Sprintf("libplacebo=w=%d:h=%d:upscaler=ewa_lanczossharp:format=p010le", w, h)
+	if shader != "" {
+		f += ":custom_shader_path='" + shader + "'"
+	}
+	return f
+}
+
+func argumentsFor(p Probe, kind, profile, input, output string, encoder VideoEncoder, shader string) []string {
 	a := []string{"-nostdin", "-v", "error", "-n", "-progress", "pipe:1"}
-	switch encoder {
-	case QSV:
+	switch {
+	case encoder == QSV:
 		a = append(a, "-init_hw_device", "vaapi=va:/dev/dri/renderD128", "-init_hw_device", "qsv=qs@va", "-filter_hw_device", "qs", "-hwaccel", "qsv", "-hwaccel_output_format", "qsv")
-	case NVENC:
+	case encoder == NVENC && profile != Upscale:
+		// An upscale decodes on the CPU, because libplacebo takes system
+		// frames and has no CUDA import.
 		a = append(a, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
 	}
 	video, _ := p.Video()
@@ -481,7 +548,7 @@ func ArgumentsFor(p Probe, kind, profile, input, output string, encoder VideoEnc
 	for _, cover := range covers {
 		a = append(a, "-map", fmt.Sprintf("0:%d", cover.Index))
 	}
-	audio := keptAudio(p, kind)
+	audio := audioFor(p, kind, profile)
 	for _, s := range audio {
 		a = append(a, "-map", fmt.Sprintf("0:%d", s.Index))
 	}
@@ -495,10 +562,12 @@ func ArgumentsFor(p Probe, kind, profile, input, output string, encoder VideoEnc
 		// lost detail in particles. Options checked in the FFmpeg n7.1
 		// source of nvenc_hevc.c and vf_scale_cuda.c on 3 December 2026.
 		q := "28"
-		if profile == "high" {
+		if profile == "high" || profile == Upscale {
 			q = "26"
 		}
-		if video.Depth() < 10 {
+		if profile == Upscale {
+			a = append(a, "-filter:v:0", upscaleFilter(video, shader))
+		} else if video.Depth() < 10 {
 			// Main10 needs 10-bit frames, like QSV: convert on the GPU.
 			a = append(a, "-filter:v:0", "scale_cuda=format=p010le")
 		}
@@ -559,12 +628,12 @@ func ArgumentsFor(p Probe, kind, profile, input, output string, encoder VideoEnc
 			disposition = strings.Join(names, "+")
 		}
 		a = append(a, "-disposition:"+spec, disposition)
-		if (s.Type == "video" && s.Disposition["attached_pic"] == 0) || (s.Type == "audio" && lossless(s)) {
+		if (s.Type == "video" && s.Disposition["attached_pic"] == 0) || (s.Type == "audio" && toOpus(s, profile)) {
 			for _, tag := range statisticsTags(s.Tags) {
 				a = append(a, "-metadata:s:"+spec, tag+"=")
 			}
 		}
-		if s.Type == "audio" && lossless(s) {
+		if s.Type == "audio" && toOpus(s, profile) {
 			a = append(a, "-c:"+spec, "libopus", "-b:"+spec, strconv.FormatInt(opusRate(s.Channels)/1000, 10)+"k")
 			if s.Channels > 2 {
 				a = append(a, "-mapping_family:"+spec, "1")
@@ -591,7 +660,13 @@ func statisticsTags(tags map[string]string) []string {
 	slices.Sort(out)
 	return out
 }
-func Verify(src, out Probe, kind string) error {
+
+// Verify checks a shrink result against its source.
+func Verify(src, out Probe, kind string) error { return VerifyFor(src, out, kind, "") }
+
+// VerifyFor checks a result of profile against its source. An Upscale result
+// has the 4K size of UpscaleSize instead of the source's.
+func VerifyFor(src, out Probe, kind, profile string) error {
 	if reason := src.UnsupportedReason(); reason != "" {
 		return errors.New(reason)
 	}
@@ -629,7 +704,11 @@ func Verify(src, out Probe, kind string) error {
 	}
 	video, _ := out.Video()
 	sourceVideo, _ := src.Video()
-	if video.Codec != "hevc" || video.Depth() != 10 || video.Width != sourceVideo.Width || video.Height != sourceVideo.Height {
+	width, height := sourceVideo.Width, sourceVideo.Height
+	if profile == Upscale {
+		width, height = UpscaleSize(width, height)
+	}
+	if video.Codec != "hevc" || video.Depth() != 10 || video.Width != width || video.Height != height {
 		return errors.New("HEVC Main10 verification failed")
 	}
 	if sourceVideo.DolbyVision() {
@@ -646,7 +725,7 @@ func Verify(src, out Probe, kind string) error {
 			return fmt.Errorf("%s stream verification failed", typ)
 		}
 	}
-	expected := keptAudio(src, kind)
+	expected := audioFor(src, kind, profile)
 	actual := []Stream{}
 	for _, s := range out.Streams {
 		if s.Type == "audio" {
@@ -658,7 +737,7 @@ func Verify(src, out Probe, kind string) error {
 	}
 	for i, s := range expected {
 		codec := s.Codec
-		if lossless(s) {
+		if toOpus(s, profile) {
 			codec = "opus"
 		}
 		if actual[i].Codec != codec || actual[i].Channels != s.Channels || actual[i].Tags["language"] != s.Tags["language"] {
@@ -673,6 +752,21 @@ var ErrNotSmaller = errors.New("result is not below 90 percent of source size")
 func CheckSize(source, result int64) error {
 	if result <= 0 || float64(result) >= float64(source)*0.9 {
 		return ErrNotSmaller
+	}
+	return nil
+}
+
+// ErrTooBig stops an upscale that would take much more room than its source.
+var ErrTooBig = errors.New("result is more than twice the source size")
+
+// CheckSizeFor checks a result's size for its profile. An upscale may be
+// bigger than its source, up to twice its size.
+func CheckSizeFor(profile string, source, result int64) error {
+	if profile != Upscale {
+		return CheckSize(source, result)
+	}
+	if result <= 0 || result > 2*source {
+		return ErrTooBig
 	}
 	return nil
 }

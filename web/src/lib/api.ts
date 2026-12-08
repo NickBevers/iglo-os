@@ -880,7 +880,9 @@ async function request<T>(method: string, path: string, body?: unknown, contentT
     return (await response.json().catch(() => ({}))) as T
 }
 
-export type ShrinkProfile = 'standard' | 'high'
+// 'upscale' makes a 4K version on the paired encoder instead of shrinking.
+export type ShrinkProfile = 'standard' | 'high' | 'upscale'
+export type AutoShrinkProfile = '' | 'standard' | 'high'
 export type LibraryFile = {
     path: string
     bytes: number
@@ -891,12 +893,14 @@ export type LibraryFile = {
     bitDepth: number
     hdr: boolean
     audio: { index: number; codec: string; language: string; channels: number }[]
-    estimates: Record<ShrinkProfile, number>
+    estimates: { standard: number; high: number; upscale?: number }
     status: 'ready' | 'small' | 'skipped' | 'done'
     reason?: string
     autoTried?: boolean
     // 'remote' for a ready 4K file: its job waits for the paired encoder.
     encoder?: 'remote'
+    // An SDR file of at most 1080p that the paired encoder can upscale to 4K.
+    upscalable?: boolean
 }
 export type LibraryFolder = { path: string; name: string; folders: LibraryFolder[] | null; files: LibraryFile[] | null }
 export type ShrinkLibrary = { kinds: LibraryFolder[] | null; scanning: boolean; scannedAt?: string; error?: string }
@@ -921,7 +925,7 @@ export type ShrinkJob = {
 export type ShrinkEncoder = { name: string; pairedAt: string; lastSeen?: string; job?: string; progress?: number }
 export type ShrinkQueue = {
     paused: boolean
-    autoAnime?: '' | ShrinkProfile
+    autoAnime?: AutoShrinkProfile
     admitted: boolean
     jobs: ShrinkJob[]
     encoder?: ShrinkEncoder
@@ -939,7 +943,7 @@ export const api = {
     submitShrink: (input: { paths: string[]; profile: ShrinkProfile; confirm: 'replace-originals' }) =>
         request<ShrinkSubmission>('POST', '/inbox/shrink', input),
     shrinkSettings: (paused: boolean) => request<void>('PUT', '/inbox/shrink/settings', { paused }),
-    autoShrink: (autoAnime: '' | ShrinkProfile) => request<void>('PUT', '/inbox/shrink/settings', { autoAnime }),
+    autoShrink: (autoAnime: AutoShrinkProfile) => request<void>('PUT', '/inbox/shrink/settings', { autoAnime }),
     clearShrink: () => request<void>('POST', '/inbox/shrink/clear'),
     pairShrinkEncoder: () => request<EncoderPairing>('POST', '/inbox/shrink/encoder/pairing'),
     unpairShrinkEncoder: () => request<void>('DELETE', '/inbox/shrink/encoder'),

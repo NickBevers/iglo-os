@@ -285,12 +285,12 @@ rescan request and the Jellyfin refresh succeed.
 
 Types are in **`iglo/internal/shrink`**:
 
-- `Input { paths: string[], profile: "standard" | "high", confirm: "replace-originals", auto?: bool }`.
+- `Input { paths: string[], profile: "standard" | "high" | "upscale", confirm: "replace-originals", auto?: bool }`.
 - `Settings { paused?: *bool, autoAnime?: *("" | "standard" | "high") }`. At least one field is required; a missing field keeps its value.
 - `Library { kinds: Folder[], scanning, scannedAt, error? }`.
 - `Folder { path, name, folders: Folder[], files: File[] }`.
-- `File { path, bytes, modified, duration, codec, height, bitDepth, hdr, audio: Audio[], estimates: Estimates, status, reason?, autoTried? }`.
-- `Audio { index, codec, language, channels }`; `Estimates { standard, high }` in bytes.
+- `File { path, bytes, modified, duration, codec, height, bitDepth, hdr, audio: Audio[], estimates: Estimates, status, reason?, autoTried?, encoder?, upscalable? }`.
+- `Audio { index, codec, language, channels }`; `Estimates { standard, high, upscale? }` in bytes.
 - `View { paused, autoAnime, admitted, jobs: Job[] }`.
 - `Job { id, path, profile, state, progress, sourceBytes, resultBytes, savedBytes, sourceModified, error?, finishedAt?, rescanned }`.
 
@@ -394,6 +394,43 @@ With an encoder paired, a ready 4K file has `encoder: "remote"`, and its job
 waits for the encoder. The local queue skips it, so a waiting 4K job never holds
 up other files. **Run on Elite Mini** (`POST /shrink/local/{id}`) sends one
 waiting job to the local GPU instead.
+
+## Upscale to 4K
+
+With a remote encoder paired, the profile list on the Shrink page has
+**Upscale to 4K on the PC**. It makes a 4K version of a file in one pass and
+replaces the original, like a shrink. Only the paired encoder upscales: the
+job waits for it, the local queue skips it, and **Run on Elite Mini** refuses
+it.
+
+A file can be upscaled when it is an SDR `.mkv` of at most 1920x1080, at
+least 300 MB, unchanged for 30 minutes, and not a Shrink or upscale result
+(`upscalable` in the library). An upscale always starts from the original:
+shrinking first and upscaling after would lose detail twice.
+
+The encoder decodes on the CPU, scales with FFmpeg's `libplacebo` filter on
+Vulkan, and encodes with the NVENC settings of High (cq 26, Main10). The size
+is the largest that keeps the aspect ratio within 3840x2160, so 1920x1036
+becomes 3840x2072.
+
+- **Anime** (`anime`, `anime-movies`) gets Anime4K v4.0.1 "Mode A (HQ)", the
+  chain Anime4K recommends for most 1080p anime. Its shaders are MIT licensed
+  and ship inside `iglo-encoder`. Mode A's extra x2 step only runs for a
+  source of 720p or less.
+- **Live action** (`series`, `movies`) gets libplacebo's `ewa_lanczossharp`,
+  because Anime4K is trained on line art.
+
+Audio is different from a shrink: every track is copied unchanged. Lossless
+tracks like FLAC or DTS-HD MA stay lossless, and dubs stay. Subtitles,
+attachments, chapters and metadata are kept like in a shrink.
+
+The worker checks the result like a shrink, with two differences: the video
+must have the 4K size above, and the file may be bigger than the original, up
+to twice its size. An upscale result is marked done, so it is never shrunk or
+upscaled again.
+
+HDR sources are not offered: libplacebo would have to carry their metadata
+through the scale, which is untested.
 
 ## Remote encoder
 
