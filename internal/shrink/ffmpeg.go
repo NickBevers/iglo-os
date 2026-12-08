@@ -353,19 +353,13 @@ func (s Stream) Depth() int {
 	return 8
 }
 
-// audioFor is the audio a result of profile keeps. An upscale keeps every
-// track, the dubs too, and copies each one unchanged.
-func audioFor(p Probe, kind, profile string) []Stream {
-	if profile == Upscale {
-		return keptAudio(p, "")
-	}
-	return keptAudio(p, kind)
-}
-
 // toOpus is true for audio that a result of profile turns into Opus: lossless
 // tracks of a shrink. An upscale keeps lossless audio as it is.
 func toOpus(s Stream, profile string) bool { return profile != Upscale && lossless(s) }
 
+// keptAudio is the audio a result keeps, for every profile. Anime keeps only
+// its Japanese tracks when it has any, so the dubs go. An upscale copies the
+// kept tracks unchanged, lossless ones too.
 func keptAudio(p Probe, kind string) []Stream {
 	all, jpn := []Stream{}, []Stream{}
 	for _, s := range p.Streams {
@@ -459,7 +453,7 @@ func Estimate(p Probe, kind, profile string) int64 {
 		width, height = UpscaleSize(width, height)
 	}
 	rate *= float64(width) * float64(height) / (1920 * 1080)
-	for _, a := range audioFor(p, kind, profile) {
+	for _, a := range keptAudio(p, kind) {
 		if toOpus(a, profile) {
 			rate += float64(opusRate(a.Channels))
 		} else {
@@ -555,7 +549,7 @@ func argumentsFor(p Probe, kind, profile, input, output string, encoder VideoEnc
 	for _, cover := range covers {
 		a = append(a, "-map", fmt.Sprintf("0:%d", cover.Index))
 	}
-	audio := audioFor(p, kind, profile)
+	audio := keptAudio(p, kind)
 	for _, s := range audio {
 		a = append(a, "-map", fmt.Sprintf("0:%d", s.Index))
 	}
@@ -732,7 +726,7 @@ func VerifyFor(src, out Probe, kind, profile string) error {
 			return fmt.Errorf("%s stream verification failed", typ)
 		}
 	}
-	expected := audioFor(src, kind, profile)
+	expected := keptAudio(src, kind)
 	actual := []Stream{}
 	for _, s := range out.Streams {
 		if s.Type == "audio" {

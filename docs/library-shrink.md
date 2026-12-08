@@ -423,9 +423,11 @@ becomes 3840x2072.
 - **Live action** (`series`, `movies`) gets libplacebo's `ewa_lanczossharp`,
   because Anime4K is trained on line art.
 
-Audio is different from a shrink: every track is copied unchanged. Lossless
-tracks like FLAC or DTS-HD MA stay lossless, and dubs stay. Subtitles,
-attachments, chapters and metadata are kept like in a shrink.
+Audio keeps the same tracks as a shrink: anime keeps only its Japanese
+tracks when it has any, so the dubs go, and live action keeps every track.
+Unlike a shrink, the kept tracks are copied unchanged, so FLAC or DTS-HD MA
+stays lossless. Subtitles, attachments, chapters and metadata are kept like in
+a shrink.
 
 The worker checks the result like a shrink, with two differences: the video
 must have the 4K size above, and the file may be bigger than the original, up
