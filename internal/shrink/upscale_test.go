@@ -10,10 +10,19 @@ import (
 	"testing"
 )
 
-// upscaled is the 4K result of sourceProbe: HEVC Main10, every audio track
+// shortSource is sourceProbe as a 100-second clip: a 400 MB file of that
+// length has room for a 4K result.
+func shortSource() Probe {
+	p := sourceProbe()
+	p.Streams = slices.Clone(p.Streams)
+	p.Format.Duration, p.Streams[0].Duration = "100", "100"
+	return p
+}
+
+// upscaled is the 4K result of shortSource: HEVC Main10, every audio track
 // unchanged.
 func upscaled() Probe {
-	p := sourceProbe()
+	p := shortSource()
 	p.Streams = slices.Clone(p.Streams)
 	p.Streams[0].Codec, p.Streams[0].Pixel = "hevc", "yuv420p10le"
 	p.Streams[0].Width, p.Streams[0].Height = 3840, 2160
@@ -57,7 +66,7 @@ func TestUpscaleArgumentsKeepAudioAndUseLibplacebo(t *testing.T) {
 	p.Streams[0].Height = 1036
 	args := strings.Join(UpscaleArguments(p, "anime-movies", "in.mkv", "out.mkv", "/work/job/anime4k-mode-a.glsl"), " ")
 	for _, want := range []string{
-		"-filter:v:0 libplacebo=w=3840:h=2072:upscaler=ewa_lanczossharp:format=p010le:custom_shader_path='/work/job/anime4k-mode-a.glsl'",
+		"-filter:v:0 libplacebo=w=3840:h=2072:upscaler=ewa_lanczossharp:format=p010le:custom_shader_path=/work/job/anime4k-mode-a.glsl",
 		"-c:v:0 hevc_nvenc", "-cq:v:0 26",
 		// Both audio tracks, the dub too, copied as they are.
 		"-map 0:1 -map 0:2", "-c:a copy",
@@ -84,7 +93,7 @@ func TestUpscaleArgumentsKeepAudioAndUseLibplacebo(t *testing.T) {
 }
 
 func TestVerifyUpscale(t *testing.T) {
-	src := sourceProbe()
+	src := shortSource()
 	if err := VerifyFor(src, upscaled(), "anime", Upscale); err != nil {
 		t.Fatal(err)
 	}
@@ -121,15 +130,18 @@ func TestCheckSizeFor(t *testing.T) {
 }
 
 // upscaleFixture is a 1080p anime file in a library with a paired encoder.
-func upscaleFixture(t *testing.T) *remoteFixture {
+// probe is the source's probe; a file that starts with "upscaled" is the 4K
+// result.
+func upscaleFixture(t *testing.T, probe Probe) *remoteFixture {
 	t.Helper()
 	f := newRemoteFixture(t)
 	f.s.Inspect = func(_ context.Context, file *os.File) (Probe, error) {
-		info, _ := file.Stat()
-		if info.Size() < 400000000 {
+		head := make([]byte, 8)
+		file.ReadAt(head, 0)
+		if string(head) == "upscaled" {
 			return upscaled(), nil
 		}
-		return sourceProbe(), nil
+		return probe, nil
 	}
 	f.s.mu.Lock()
 	f.s.state.Cache = map[string]cached{}
@@ -141,7 +153,7 @@ func upscaleFixture(t *testing.T) *remoteFixture {
 }
 
 func TestUpscaleJobEndToEnd(t *testing.T) {
-	f := upscaleFixture(t)
+	f := upscaleFixture(t, shortSource())
 	file := f.s.files[f.p]
 	if !file.Upscalable || file.Encoder != "" || file.Estimates.Upscale <= file.Estimates.High {
 		t.Fatalf("1080p file: %+v", file)
@@ -163,13 +175,13 @@ func TestUpscaleJobEndToEnd(t *testing.T) {
 	if leased.ID != job.ID || leased.Profile != Upscale {
 		t.Fatalf("lease: %+v", leased)
 	}
-	// The 4K result is bigger than a shrink, within twice the source.
-	result := io.MultiReader(strings.NewReader("upscaled library result"), io.LimitReader(zeros{}, 390000000-23))
+	// The 4K result is bigger than its source, within twice its size.
+	result := io.MultiReader(strings.NewReader("upscaled library result"), io.LimitReader(zeros{}, 500000000-23))
 	if code := f.call(t, "PUT", "/remote/jobs/"+job.ID+"/result", result, nil); code != 204 {
 		t.Fatalf("upload: %d", code)
 	}
 	done := f.waitState(t, "done")
-	if done.ResultBytes != 390000000 {
+	if done.ResultBytes != 500000000 {
 		t.Fatalf("done job: %+v", done)
 	}
 	data, _ := os.ReadFile(filepath.Join(f.s.Root, f.p))
@@ -192,5 +204,27 @@ func TestUpscaleNeedsAPairedEncoder(t *testing.T) {
 	}
 	if jobs, err := s.Submit(Input{Paths: []string{p}, Profile: Upscale, Confirm: "replace-originals"}); err != nil || len(jobs) != 0 {
 		t.Fatalf("submit without encoder: %+v %v", jobs, err)
+	}
+}
+
+func TestUpscaleRefusesMoreThanTwiceTheSource(t *testing.T) {
+	f := upscaleFixture(t, shortSource())
+	jobs, err := f.s.Submit(Input{Paths: []string{f.p}, Profile: Upscale, Confirm: "replace-originals"})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("submit: %+v %v", jobs, err)
+	}
+	f.s.Settings(false)
+	f.lease(t)
+	result := io.MultiReader(strings.NewReader("upscaled library result"), io.LimitReader(zeros{}, 800000001-23))
+	if code := f.call(t, "PUT", "/remote/jobs/"+jobs[0].ID+"/result", result, nil); code != 413 {
+		t.Fatalf("upload over twice the source: %d", code)
+	}
+}
+
+func TestUpscaleSkipsFilesTooSmallForA4KResult(t *testing.T) {
+	// 400 MB for 24 minutes: a 4K result would be about 1.5 GB.
+	f := upscaleFixture(t, sourceProbe())
+	if file := f.s.files[f.p]; file.Upscalable {
+		t.Fatalf("a small long file was offered: %+v", file)
 	}
 }

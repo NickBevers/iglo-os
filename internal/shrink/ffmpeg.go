@@ -527,7 +527,9 @@ func upscaleFilter(video Stream, shader string) string {
 	w, h := UpscaleSize(video.Width, video.Height)
 	f := fmt.Sprintf("libplacebo=w=%d:h=%d:upscaler=ewa_lanczossharp:format=p010le", w, h)
 	if shader != "" {
-		f += ":custom_shader_path='" + shader + "'"
+		// iglo-encoder writes the shader to a path without characters that
+		// filter graph parsing treats as special.
+		f += ":custom_shader_path=" + shader
 	}
 	return f
 }

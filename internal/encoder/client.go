@@ -27,6 +27,10 @@ import (
 // to another machine, or the lease timed out.
 var ErrLeaseGone = errors.New("the worker ended this lease")
 
+// ErrTooLarge means the worker refused the result for its size. Trying again
+// would make the same result, so the job fails instead.
+var ErrTooLarge = errors.New("the worker refused the result's size")
+
 // Client talks to one Video tools worker. It trusts only the certificate
 // with the fingerprint it pinned when it paired.
 type Client struct {
@@ -95,6 +99,9 @@ func status(resp *http.Response) error {
 	message, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	if resp.StatusCode == http.StatusGone {
 		return fmt.Errorf("%w: %s", ErrLeaseGone, strings.TrimSpace(string(message)))
+	}
+	if resp.StatusCode == http.StatusRequestEntityTooLarge {
+		return fmt.Errorf("%w: %s", ErrTooLarge, strings.TrimSpace(string(message)))
 	}
 	return fmt.Errorf("worker: %s: %s", resp.Status, strings.TrimSpace(string(message)))
 }

@@ -170,9 +170,14 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// The source and a result of at most its size, plus room to spare.
-	if free, err := r.Free(r.Work); err == nil && free < uint64(job.SourceBytes)*2+2<<30 {
-		if info, err := os.Stat(source); err != nil || free+uint64(info.Size()) < uint64(job.SourceBytes)*2+2<<30 {
+	// The source and a result of at most its size, plus room to spare. An
+	// upscale result may be twice the source.
+	need := uint64(job.SourceBytes)*2 + 2<<30
+	if job.Profile == shrink.Upscale {
+		need = uint64(job.SourceBytes)*3 + 2<<30
+	}
+	if free, err := r.Free(r.Work); err == nil && free < need {
+		if info, err := os.Stat(source); err != nil || free+uint64(info.Size()) < need {
 			return fmt.Errorf("%w: %.1f GB free", errNoSpace, float64(free)/1e9)
 		}
 	}
@@ -265,7 +270,7 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 		return errNotSmall
 	}
 	if err := r.Client.Upload(ctx, job.ID, out); err != nil {
-		if errors.Is(err, ErrLeaseGone) {
+		if errors.Is(err, ErrLeaseGone) || errors.Is(err, ErrTooLarge) {
 			return err
 		}
 		return cause(transferError{err})

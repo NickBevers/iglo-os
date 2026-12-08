@@ -40,9 +40,10 @@ func writeModeA(dir string) (string, error) {
 		b.WriteString("\n")
 	}
 	path := filepath.Join(dir, "anime4k-mode-a.glsl")
-	// The path goes into an FFmpeg filter option between single quotes.
-	if strings.ContainsAny(path, `'\`) {
-		return "", errors.New("the work folder's path has a quote or backslash, which FFmpeg's filter options can't take")
+	// The path goes into an FFmpeg filter option. Keep it to characters that
+	// no level of filter graph parsing treats as special.
+	if strings.ContainsAny(path, `'\:,;[]=`) {
+		return "", errors.New("the work folder's path has a character FFmpeg's filter options can't take, like a colon or quote")
 	}
 	return path, os.WriteFile(path, []byte(b.String()), 0o600)
 }

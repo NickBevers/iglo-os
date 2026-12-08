@@ -1,6 +1,7 @@
-// iglo-encoder shrinks 4K jobs of an Iglo-OS Video tools worker on a machine
-// with an NVIDIA GPU, like the home PC. It works only while the machine is
-// idle. See docs/remote-encoder.md.
+// iglo-encoder shrinks 4K jobs and upscales jobs to 4K for an Iglo-OS Video
+// tools worker on a machine with an NVIDIA GPU, like the home PC. It works
+// while the machine is idle, or also in use with mode in-use. See
+// docs/remote-encoder.md.
 package main
 
 import (

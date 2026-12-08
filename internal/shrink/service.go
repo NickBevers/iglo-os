@@ -150,7 +150,7 @@ func newService(dir, root string, configure func(*Service)) (*Service, error) {
 		return nil, errors.New("invalid automatic shrink profile")
 	}
 	for _, j := range s.state.Jobs {
-		if ValidatePath(j.Path) != nil || !ValidProfile(j.Profile) || !validID(j.ID) || (j.Encoder != "" && j.Encoder != "remote" && j.Encoder != "local") {
+		if ValidatePath(j.Path) != nil || !ValidProfile(j.Profile) || (j.Profile == Upscale && j.Encoder != "remote") || !validID(j.ID) || (j.Encoder != "" && j.Encoder != "remote" && j.Encoder != "local") {
 			return nil, ErrInvalid
 		}
 	}
@@ -504,6 +504,11 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 				info.Size() >= 300000000 && time.Since(info.ModTime()) >= 30*time.Minute
 			if entry.Upscalable {
 				entry.Estimates.Upscale = Estimate(c.Probe, kind, Upscale)
+				// A result may be up to twice the source. Estimates can be
+				// half the real size, so only files whose estimate fits in
+				// the source's size are offered. Small web releases are
+				// left out, which are poor sources for an upscale anyway.
+				entry.Upscalable = entry.Estimates.Upscale <= info.Size()
 			}
 			switch {
 			case ext != ".mkv":

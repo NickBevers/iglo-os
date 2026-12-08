@@ -405,8 +405,11 @@ it.
 
 A file can be upscaled when it is an SDR `.mkv` of at most 1920x1080, at
 least 300 MB, unchanged for 30 minutes, and not a Shrink or upscale result
-(`upscalable` in the library). An upscale always starts from the original:
-shrinking first and upscaling after would lose detail twice.
+(`upscalable` in the library). Its 4K estimate must also fit within its own
+size: a result may be up to twice the source, and estimates have been half
+the real size. That leaves out small web releases, which are poor sources for
+an upscale anyway, and keeps Blu-ray remuxes. An upscale always starts from
+the original: shrinking first and upscaling after would lose detail twice.
 
 The encoder decodes on the CPU, scales with FFmpeg's `libplacebo` filter on
 Vulkan, and encodes with the NVENC settings of High (cq 26, Main10). The size
@@ -426,8 +429,10 @@ attachments, chapters and metadata are kept like in a shrink.
 
 The worker checks the result like a shrink, with two differences: the video
 must have the 4K size above, and the file may be bigger than the original, up
-to twice its size. An upscale result is marked done, so it is never shrunk or
-upscaled again.
+to twice its size. The worker refuses a bigger upload with 413, and the
+encoder then fails the job instead of trying again. An upscale result is
+marked done, so it is never shrunk or upscaled again. The PC needs free space
+for the source and a result of twice its size.
 
 HDR sources are not offered: libplacebo would have to carry their metadata
 through the scale, which is untested.
