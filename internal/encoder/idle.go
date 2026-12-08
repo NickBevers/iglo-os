@@ -147,3 +147,41 @@ func GPUBusy(ctx context.Context) (bool, string) {
 	}
 	return false, fmt.Sprintf("the GPU is %d%% busy", load)
 }
+
+// OtherGPUWork reports whether processes other than FFmpeg load the GPU,
+// like a game. An upscale loads the GPU itself, so GPUBusy would stop its
+// own job. It reads the per-process load of `nvidia-smi pmon`. When the
+// driver can't report that, it says so and lets the job go on.
+func OtherGPUWork(ctx context.Context) (bool, string) {
+	out, err := exec.CommandContext(ctx, "nvidia-smi", "pmon", "--count", "1", "--select", "u").Output()
+	if err != nil {
+		return false, "could not ask nvidia-smi pmon: " + err.Error()
+	}
+	return otherGPULoad(string(out))
+}
+
+// otherGPULoad sums the SM load of every process but FFmpeg in pmon output:
+// "# gpu pid type sm mem enc dec ... command", with "-" for no load.
+func otherGPULoad(out string) (bool, string) {
+	load, known := 0, false
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		known = true
+		if fields[len(fields)-1] == "ffmpeg" {
+			continue
+		}
+		if sm, err := strconv.Atoi(fields[3]); err == nil {
+			load += sm
+		}
+	}
+	if !known {
+		return false, "nvidia-smi pmon listed no processes"
+	}
+	if load > gpuBusyAbove {
+		return true, fmt.Sprintf("other programs keep the GPU %d%% busy", load)
+	}
+	return false, fmt.Sprintf("other programs keep the GPU %d%% busy", load)
+}

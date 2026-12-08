@@ -28,7 +28,7 @@ export function ShrinkJobList({
                         >
                             {jobStatus(job)}
                         </span>
-                        {job.state === 'queued' && job.encoder === 'remote' && (
+                        {job.state === 'queued' && job.encoder === 'remote' && job.profile !== 'upscale' && (
                             <Button
                                 variant="outline"
                                 size="xs"
@@ -45,7 +45,7 @@ export function ShrinkJobList({
                                 variant="outline"
                                 size="xs"
                                 className="shrink-0"
-                                aria-label={`Cancel shrink for ${job.path}`}
+                                aria-label={`Cancel ${job.profile === 'upscale' ? 'upscale' : 'shrink'} for ${job.path}`}
                                 disabled={busy}
                                 onClick={() => cancel(job)}
                             >

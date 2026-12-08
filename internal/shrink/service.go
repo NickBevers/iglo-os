@@ -150,7 +150,7 @@ func newService(dir, root string, configure func(*Service)) (*Service, error) {
 		return nil, errors.New("invalid automatic shrink profile")
 	}
 	for _, j := range s.state.Jobs {
-		if ValidatePath(j.Path) != nil || (j.Profile != "standard" && j.Profile != "high") || !validID(j.ID) || (j.Encoder != "" && j.Encoder != "remote" && j.Encoder != "local") {
+		if ValidatePath(j.Path) != nil || !ValidProfile(j.Profile) || (j.Profile == Upscale && j.Encoder != "remote") || !validID(j.ID) || (j.Encoder != "" && j.Encoder != "remote" && j.Encoder != "local") {
 			return nil, ErrInvalid
 		}
 	}
@@ -499,6 +499,17 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 				}
 			}
 			entry.Estimates = Estimates{Standard: Estimate(c.Probe, kind, "standard"), High: Estimate(c.Probe, kind, "high")}
+			// Upscaling starts from the original, never from an earlier result.
+			entry.Upscalable = paired && !c.Done && ext == ".mkv" && c.Probe.UnsupportedReason() == "" && !c.Probe.HDR10Plus && v.Upscalable() &&
+				info.Size() >= 300000000 && time.Since(info.ModTime()) >= 30*time.Minute
+			if entry.Upscalable {
+				entry.Estimates.Upscale = Estimate(c.Probe, kind, Upscale)
+				// A result may be up to twice the source. Estimates can be
+				// half the real size, so only files whose estimate fits in
+				// the source's size are offered. Small web releases are
+				// left out, which are poor sources for an upscale anyway.
+				entry.Upscalable = entry.Estimates.Upscale <= info.Size()
+			}
 			switch {
 			case ext != ".mkv":
 				entry.Status = "skipped"
@@ -601,7 +612,7 @@ func (s *Service) Submit(in Input) ([]Job, error) {
 	selected := map[string]bool{}
 	for _, p := range in.Paths {
 		for name, f := range s.files {
-			if f.Status == "ready" && name == p {
+			if name == p && ((in.Profile == Upscale && f.Upscalable) || (in.Profile != Upscale && f.Status == "ready")) {
 				selected[name] = true
 			}
 		}
@@ -641,6 +652,10 @@ func (s *Service) Submit(in Input) ([]Job, error) {
 		}
 		f := s.files[p]
 		j := Job{ID: hex.EncodeToString(id[:]), Path: p, Profile: in.Profile, State: "queued", SourceBytes: f.Bytes, Modified: f.Modified, Encoder: f.Encoder}
+		if in.Profile == Upscale {
+			// Only the paired encoder upscales.
+			j.Encoder = "remote"
+		}
 		sources[j.ID] = fileIdentity{Bytes: f.Bytes, Inode: s.state.Cache[p].Inode, Modified: f.Modified}
 		jobs = append(jobs, j)
 		added = append(added, j)
@@ -971,7 +986,7 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 		return fail(err)
 	}
 	video, err := probe.Video()
-	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || (video.UHD() && j.Encoder == "") || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
+	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || (video.UHD() && j.Encoder == "") || (j.Profile == Upscale && (l == nil || !video.Upscalable())) || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
 		return fail(errors.New("source is no longer ready"))
 	}
 	kind := strings.Split(j.Path, "/")[0]
@@ -1046,10 +1061,10 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 	if err != nil {
 		return fail(err)
 	}
-	if err = Verify(probe, after, kind); err != nil {
+	if err = VerifyFor(probe, after, kind, j.Profile); err != nil {
 		return fail(err)
 	}
-	if err = CheckSize(before.Size(), outInfo.Size()); err != nil {
+	if err = CheckSizeFor(j.Profile, before.Size(), outInfo.Size()); err != nil {
 		return outInfo.Size(), err
 	}
 	// Release every media-file handle before the first CIFS rename. Directory

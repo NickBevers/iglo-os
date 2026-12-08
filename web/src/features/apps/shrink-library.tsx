@@ -16,6 +16,7 @@ import {
     type LibraryFile,
     type LibraryFolder,
     type ShrinkJob,
+    type AutoShrinkProfile,
     type ShrinkProfile,
     type ShrinkRefusal,
 } from '@/lib/api'
@@ -23,7 +24,9 @@ import { workloadsQuery } from '@/lib/queries'
 import {
     deviceJobs,
     finishedJobs,
+    estimate,
     folderStats,
+    selectable,
     gb,
     kindNames,
     maxShrinkFiles,
@@ -92,17 +95,26 @@ function FolderRow({ folder, ...props }: { folder: LibraryFolder } & TreeProps) 
                         <li key={file.path} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                             <FileCheckbox
                                 name={file.path}
-                                files={file.status === 'ready' ? [file] : []}
+                                files={selectable(file, props.profile) ? [file] : []}
                                 selected={props.selected}
                                 select={props.select}
                             />
                             <span className="min-w-0 break-all">{file.path.split('/').at(-1)}</span>
                             <span className="text-muted-foreground">
-                                {gb(file.bytes)} · about{' '}
-                                {gb(file.status === 'ready' ? file.estimates[props.profile] : file.bytes)} after ·{' '}
-                                {file.status === 'small' ? 'already small' : file.status}
-                                {file.reason && `: ${file.reason}`}
-                                {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
+                                {gb(file.bytes)} · about {gb(estimate(file, props.profile))} after ·{' '}
+                                {props.profile === 'upscale' ? (
+                                    file.upscalable ? (
+                                        'can be upscaled on the PC'
+                                    ) : (
+                                        'not upscalable'
+                                    )
+                                ) : (
+                                    <>
+                                        {file.status === 'small' ? 'already small' : file.status}
+                                        {file.reason && `: ${file.reason}`}
+                                        {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
+                                    </>
+                                )}
                             </span>
                         </li>
                     ))}
@@ -170,7 +182,7 @@ export default function ShrinkLibrarySection() {
     const files = (library.data?.kinds ?? [])
         .flatMap((kind) => stats.get(kind.path)?.ready ?? [])
         .filter((f) => selected.has(f.path))
-    const summary = `${files.length} files selected, ${gb(files.reduce((n, f) => n + f.bytes, 0))} now, about ${gb(files.reduce((n, f) => n + f.estimates[profile], 0))} after`
+    const summary = `${files.length} files selected, ${gb(files.reduce((n, f) => n + f.bytes, 0))} now, about ${gb(files.reduce((n, f) => n + estimate(f, profile), 0))} after`
     const close = () => {
         setConfirmation(null)
         setUnderstood(false)
@@ -227,11 +239,16 @@ export default function ShrinkLibrarySection() {
                         <select
                             id="shrink-profile"
                             value={profile}
-                            onChange={(e) => setProfile(e.target.value as ShrinkProfile)}
+                            onChange={(e) => {
+                                setProfile(e.target.value as ShrinkProfile)
+                                // Shrinkable and upscalable files differ.
+                                setSelected(new Set())
+                            }}
                             className="rounded-md border bg-background p-2 text-sm"
                         >
                             <option value="standard">Standard (about 0.27 GB per 24-minute episode)</option>
                             <option value="high">High (about 0.37 GB per 24-minute episode)</option>
+                            {queue.data?.encoder && <option value="upscale">Upscale to 4K on the PC</option>}
                         </select>
                         <Button
                             variant="outline"
@@ -285,13 +302,17 @@ export default function ShrinkLibrarySection() {
                         onClick={() => {
                             setUnderstood(false)
                             setConfirmation({
-                                paths: submissionPaths(library.data?.kinds ?? [], new Set(files.map((f) => f.path))),
+                                paths: submissionPaths(
+                                    library.data?.kinds ?? [],
+                                    new Set(files.map((f) => f.path)),
+                                    profile,
+                                ),
                                 profile,
                                 summary,
                             })
                         }}
                     >
-                        Shrink…
+                        {profile === 'upscale' ? 'Upscale…' : 'Shrink…'}
                     </Button>
                 </CardContent>
             </Card>
@@ -332,7 +353,7 @@ export default function ShrinkLibrarySection() {
                                         value={queue.data.autoAnime ?? ''}
                                         disabled={change.isPending}
                                         onChange={(e) =>
-                                            change.mutate(() => api.autoShrink(e.target.value as '' | ShrinkProfile))
+                                            change.mutate(() => api.autoShrink(e.target.value as AutoShrinkProfile))
                                         }
                                         className="rounded-md border bg-background p-2 text-sm"
                                     >
@@ -427,9 +448,15 @@ export default function ShrinkLibrarySection() {
             >
                 <DialogContent finalFocus={trigger}>
                     <DialogHeader>
-                        <DialogTitle>Shrink selected library files?</DialogTitle>
+                        <DialogTitle>
+                            {confirmation?.profile === 'upscale'
+                                ? 'Upscale selected library files to 4K?'
+                                : 'Shrink selected library files?'}
+                        </DialogTitle>
                         <DialogDescription>
                             {confirmation?.summary}. The originals are replaced and can't be restored.
+                            {confirmation?.profile === 'upscale' &&
+                                ' The paired PC does the work while it is on. Audio and subtitles are kept as they are.'}
                         </DialogDescription>
                     </DialogHeader>
                     <label className="flex items-center gap-2 text-sm">
@@ -452,7 +479,11 @@ export default function ShrinkLibrarySection() {
                             }
                             onClick={submit}
                         >
-                            {change.isPending ? 'Submitting…' : 'Replace originals and shrink'}
+                            {change.isPending
+                                ? 'Submitting…'
+                                : confirmation?.profile === 'upscale'
+                                  ? 'Replace originals and upscale'
+                                  : 'Replace originals and shrink'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

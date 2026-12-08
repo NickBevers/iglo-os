@@ -105,6 +105,16 @@ func (f FFmpeg) Probe(ctx context.Context, path string) (shrink.Probe, error) {
 // reports progress from 0 to 1.
 func (f FFmpeg) Encode(ctx context.Context, job shrink.RemoteJob, probe shrink.Probe, source, out string, progress func(float64)) error {
 	args := shrink.ArgumentsFor(probe, job.Kind, job.Profile, source, out, shrink.NVENC)
+	if job.Profile == shrink.Upscale {
+		shader := ""
+		if shrink.AnimeKind(job.Kind) {
+			var err error
+			if shader, err = writeModeA(filepath.Dir(out)); err != nil {
+				return err
+			}
+		}
+		args = shrink.UpscaleArguments(probe, job.Kind, source, out, shader)
+	}
 	cmd := exec.CommandContext(ctx, f.ffmpeg(), args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

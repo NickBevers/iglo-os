@@ -52,6 +52,8 @@ type Audio struct {
 type Estimates struct {
 	Standard int64 `json:"standard"`
 	High     int64 `json:"high"`
+	// Upscale is the size after upscaling to 4K, for an upscalable file.
+	Upscale int64 `json:"upscale,omitempty"`
 }
 type File struct {
 	Path      string    `json:"path"`
@@ -71,6 +73,9 @@ type File struct {
 	// Encoder is "remote" for a ready 4K file: its job waits for the paired
 	// encoder on the LAN.
 	Encoder string `json:"encoder,omitempty"`
+	// Upscalable is set for an SDR file of at most 1080p that the paired
+	// encoder can upscale to 4K.
+	Upscalable bool `json:"upscalable,omitempty"`
 }
 type Folder struct {
 	Path    string   `json:"path"`
@@ -110,6 +115,13 @@ type View struct {
 	Encoder *EncoderView `json:"encoder,omitempty"`
 }
 
+// Upscale is the profile that upscales a file of at most 1080p to 4K on the
+// paired encoder, instead of shrinking it.
+const Upscale = "upscale"
+
+// ValidProfile accepts the two shrink profiles and Upscale.
+func ValidProfile(p string) bool { return p == "standard" || p == "high" || p == Upscale }
+
 func ValidatePath(p string) error {
 	if !fs.ValidPath(p) || p == "." || len(p) > 4096 || strings.Contains(p, "\\") || strings.ContainsFunc(p, unicode.IsControl) {
 		return ErrInvalid
@@ -132,7 +144,7 @@ func ValidatePath(p string) error {
 	return nil
 }
 func Validate(in Input) error {
-	if in.Confirm != "replace-originals" || (in.Profile != "standard" && in.Profile != "high") || len(in.Paths) == 0 {
+	if in.Confirm != "replace-originals" || !ValidProfile(in.Profile) || len(in.Paths) == 0 {
 		return ErrInvalid
 	}
 	if len(in.Paths) > 100 {

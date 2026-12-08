@@ -8,6 +8,7 @@ import { api } from '../../lib/api.ts'
 import { connectLive } from '../../lib/live.ts'
 import {
     deviceJobs,
+    estimate,
     finishedJobs,
     folderStats,
     gb,
@@ -17,6 +18,7 @@ import {
     kindNames,
     maxShrinkFiles,
     orderJobs,
+    selectable,
     selectionState,
     shrinkInterval,
     submissionPaths,
@@ -51,9 +53,33 @@ test('parent selection uses ready files, mixed state and profile estimates', () 
     assert.deepEqual([...all], [ready.path, second.path])
     assert.deepEqual([...toggleFiles(stats.ready, all)], [])
     assert.equal(selectionState([], all).disabled, true)
-    assert.deepEqual(submissionPaths([kind], all), [ready.path, second.path])
-    assert.deepEqual(submissionPaths([kind], new Set([ready.path])), [ready.path])
-    assert.deepEqual(submissionPaths([kind], new Set([skipped.path])), [])
+    assert.deepEqual(submissionPaths([kind], all, 'standard'), [ready.path, second.path])
+    assert.deepEqual(submissionPaths([kind], new Set([ready.path]), 'standard'), [ready.path])
+    assert.deepEqual(submissionPaths([kind], new Set([skipped.path]), 'standard'), [])
+})
+test('upscale selects upscalable files with their 4K estimate', () => {
+    const film = {
+        ...ready,
+        path: 'anime-movies/Film (1988)/film.mkv',
+        bytes: 24e9,
+        estimates: { standard: 5e9, high: 7e9, upscale: 20e9 },
+        upscalable: true,
+    }
+    const shrunk = { ...film, path: 'anime-movies/Other (2001)/other.mkv', status: 'done', upscalable: false }
+    const films = { path: 'anime-movies', name: 'anime-movies', folders: [], files: [film, shrunk] }
+    const stats = folderStats(films, 'upscale')
+    assert.deepEqual(
+        stats.ready.map((f) => f.path),
+        [film.path],
+    )
+    assert.equal(stats.after, 44e9)
+    assert.deepEqual(submissionPaths([films], new Set([film.path, shrunk.path]), 'upscale'), [film.path])
+    // A ready shrink file that can't be upscaled stays out of an upscale.
+    assert.deepEqual(submissionPaths([kind], new Set([ready.path]), 'upscale'), [])
+    assert.equal(
+        jobStatus({ state: 'done', profile: 'upscale', resultBytes: 20e9, savedBytes: 4e9 }),
+        'Done, upscaled to 4K, now 20 GB',
+    )
 })
 test('shrink fallback polls once a minute only while work is pending', () => {
     for (const state of ['queued', 'running']) assert.equal(shrinkInterval([{ state }]), 60000)
@@ -153,6 +179,7 @@ const services = {
     finishedJobs,
     ShrinkJobList: jobsExports.ShrinkJobList,
     ShrinkEncoderCard: ({ children }) => React.createElement('div', null, children),
+    estimate,
     folderStats,
     gb,
     jobName,
@@ -160,6 +187,7 @@ const services = {
     kindNames,
     maxShrinkFiles,
     orderJobs,
+    selectable,
     selectionState,
     shrinkInterval,
     submissionPaths,
@@ -310,7 +338,7 @@ test('folder selections never submit a file discovered after selection', () => {
             },
         ],
     }
-    assert.deepEqual(submissionPaths([later], selected), [ready.path, second.path])
+    assert.deepEqual(submissionPaths([later], selected, 'standard'), [ready.path, second.path])
 })
 
 test('the page names the 100 file limit and blocks oversized selections before confirmation', () => {

@@ -6,6 +6,14 @@ export const kindNames: Record<string, string> = {
     movies: 'Films',
     'anime-movies': 'Anime films',
 }
+// selectable is true for a file that profile can work on: a ready file for
+// a shrink, an upscalable one for an upscale.
+export function selectable(file: LibraryFile, profile: ShrinkProfile): boolean {
+    return profile === 'upscale' ? Boolean(file.upscalable) : file.status === 'ready'
+}
+export function estimate(file: LibraryFile, profile: ShrinkProfile): number {
+    return selectable(file, profile) ? (file.estimates[profile] ?? file.bytes) : file.bytes
+}
 export type FolderStats = { files: LibraryFile[]; ready: LibraryFile[]; bytes: number; after: number }
 export function folderStats(folder: LibraryFolder, profile: ShrinkProfile): FolderStats {
     const files = [
@@ -14,9 +22,9 @@ export function folderStats(folder: LibraryFolder, profile: ShrinkProfile): Fold
     ]
     return {
         files,
-        ready: files.filter((f) => f.status === 'ready'),
+        ready: files.filter((f) => selectable(f, profile)),
         bytes: files.reduce((n, f) => n + f.bytes, 0),
-        after: files.reduce((n, f) => n + (f.status === 'ready' ? f.estimates[profile] : f.bytes), 0),
+        after: files.reduce((n, f) => n + estimate(f, profile), 0),
     }
 }
 export function selectionState(ready: LibraryFile[], selected: Set<string>) {
@@ -40,14 +48,14 @@ export const maxShrinkFiles = 100
 
 // A folder checkbox selects the files in its snapshot. Submit those exact
 // files even when a later scan discovers more children under the same title.
-export function submissionPaths(folders: LibraryFolder[], selected: Set<string>): string[] {
+export function submissionPaths(folders: LibraryFolder[], selected: Set<string>, profile: ShrinkProfile): string[] {
     return [
         ...new Set(
             folders.flatMap((folder) => [
                 ...(folder.files ?? [])
-                    .filter((file) => file.status === 'ready' && selected.has(file.path))
+                    .filter((file) => selectable(file, profile) && selected.has(file.path))
                     .map((file) => file.path),
-                ...submissionPaths(folder.folders ?? [], selected),
+                ...submissionPaths(folder.folders ?? [], selected, profile),
             ]),
         ),
     ]
@@ -102,7 +110,9 @@ export function jobStatus(job: ShrinkJob): string {
             // A remote job is listed under its encoder, which says where it waits.
             return job.encoder === 'remote' ? 'Waiting' : 'Queued'
         case 'done':
-            return `Done, saved ${gb(job.savedBytes)}`
+            return job.profile === 'upscale'
+                ? `Done, upscaled to 4K, now ${gb(job.resultBytes)}`
+                : `Done, saved ${gb(job.savedBytes)}`
         default:
             return finishedLabels[job.state] ?? job.state
     }

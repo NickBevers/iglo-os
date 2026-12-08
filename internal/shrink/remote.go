@@ -107,9 +107,13 @@ type lease struct {
 	ready    chan struct{}
 	uploaded chan error
 
-	mu       sync.Mutex
-	input    *os.File
-	size     int64
+	mu    sync.Mutex
+	input *os.File
+	size  int64
+	// limit is the largest result the worker takes: the source's size for a
+	// shrink, twice that for an upscale.
+	limit    int64
+	tooBig   error
 	modified time.Time
 	out      string
 	// stage and base name the staging file through the directory process()
@@ -153,13 +157,17 @@ func (l *lease) touch() {
 
 // encode is process()'s encoder for a remote job: it offers the opened
 // source and waits for the upload.
-func (l *lease) encode(ctx context.Context, input *os.File, out string, _ Probe, _, _ string, progress func(float64)) error {
+func (l *lease) encode(ctx context.Context, input *os.File, out string, _ Probe, _, profile string, progress func(float64)) error {
 	info, err := input.Stat()
 	if err != nil {
 		return err
 	}
 	l.mu.Lock()
 	l.input, l.size, l.modified, l.out, l.progress = input, info.Size(), info.ModTime(), out, progress
+	l.limit, l.tooBig = info.Size(), ErrNotSmaller
+	if profile == Upscale {
+		l.limit, l.tooBig = 2*info.Size(), ErrTooBig
+	}
 	l.mu.Unlock()
 	close(l.ready)
 	select {
@@ -282,7 +290,10 @@ func (s *Service) Unpair() error {
 func (s *Service) RunLocal(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.ID == id && j.State == "queued" && j.Encoder == "remote" })
+	// Upscaling needs the paired encoder's GPU, so those jobs stay with it.
+	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool {
+		return j.ID == id && j.State == "queued" && j.Encoder == "remote" && j.Profile != Upscale
+	})
 	if i < 0 {
 		return ErrInvalid
 	}
@@ -465,7 +476,7 @@ func (l *lease) receive(body io.Reader, extend func()) (int64, error) {
 		return 0, errors.New("an upload is already running")
 	}
 	l.upload = true
-	stage, base, out, limit := l.stage, l.base, l.out, l.size
+	stage, base, out, limit, tooBig := l.stage, l.base, l.out, l.limit, l.tooBig
 	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
@@ -480,7 +491,7 @@ func (l *lease) receive(body io.Reader, extend func()) (int64, error) {
 	reader := &beatingReader{ReadSeeker: readSeeker{io.LimitReader(body, limit+1)}, l: l, extend: extend}
 	n, err := io.Copy(f, reader)
 	if err == nil && n > limit {
-		err = ErrNotSmaller
+		err = tooBig
 	}
 	if err == nil {
 		err = f.Sync()
@@ -592,10 +603,10 @@ func (s *Service) RemoteHandler() http.Handler {
 	}))
 	mux.HandleFunc("PUT /remote/jobs/{id}/result", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
 		l.mu.Lock()
-		limit := l.size
+		limit, tooBig := l.limit, l.tooBig
 		l.mu.Unlock()
 		if r.ContentLength > limit {
-			http.Error(w, "the result is not smaller than the source", 413)
+			http.Error(w, tooBig.Error(), 413)
 			return
 		}
 		rc := http.NewResponseController(w)
@@ -605,7 +616,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		if _, err := l.receive(r.Body, extend); err != nil {
 			code := 500
 			switch {
-			case errors.Is(err, ErrNotSmaller):
+			case errors.Is(err, ErrNotSmaller), errors.Is(err, ErrTooBig):
 				code = 413
 			case errors.Is(err, errResultIn):
 				code = 409

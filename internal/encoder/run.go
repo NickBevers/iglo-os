@@ -27,10 +27,13 @@ type Runner struct {
 	Client  *Client
 	Idle    Idle
 	GPUBusy func(context.Context) (bool, string)
-	Probe   func(context.Context, string) (shrink.Probe, error)
-	Encode  func(context.Context, shrink.RemoteJob, shrink.Probe, string, string, func(float64)) error
-	Work    string
-	Logf    func(string, ...any)
+	// OtherGPUWork replaces GPUBusy during an upscale, which loads the GPU
+	// itself. Without it, an upscale doesn't step aside for other GPU work.
+	OtherGPUWork func(context.Context) (bool, string)
+	Probe        func(context.Context, string) (shrink.Probe, error)
+	Encode       func(context.Context, shrink.RemoteJob, shrink.Probe, string, string, func(float64)) error
+	Work         string
+	Logf         func(string, ...any)
 	// Poll is the wait between lease attempts, Check how often the user and
 	// the lease are checked during a job, Report how often progress goes to
 	// the worker. The worker drops a lease after 2 minutes without word.
@@ -43,7 +46,7 @@ type Runner struct {
 // NewRunner sets the defaults for the real machine.
 func NewRunner(client *Client, ffmpeg FFmpeg, work string, logf func(string, ...any)) *Runner {
 	return &Runner{
-		Client: client, Idle: SessionIdle, GPUBusy: GPUBusy, Probe: ffmpeg.Probe, Encode: ffmpeg.Encode,
+		Client: client, Idle: SessionIdle, GPUBusy: GPUBusy, OtherGPUWork: OtherGPUWork, Probe: ffmpeg.Probe, Encode: ffmpeg.Encode,
 		Work: work, Logf: logf, Poll: time.Minute, Check: 10 * time.Second, Report: 30 * time.Second, Free: freeBytes,
 	}
 }
@@ -98,7 +101,7 @@ func (r *Runner) Run(ctx context.Context) {
 			continue
 		}
 		if !ok {
-			r.say("idle, no 4K jobs waiting")
+			r.say("idle, no jobs waiting")
 			sleep(ctx, r.Poll)
 			continue
 		}
@@ -167,9 +170,14 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// The source and a result of at most its size, plus room to spare.
-	if free, err := r.Free(r.Work); err == nil && free < uint64(job.SourceBytes)*2+2<<30 {
-		if info, err := os.Stat(source); err != nil || free+uint64(info.Size()) < uint64(job.SourceBytes)*2+2<<30 {
+	// The source and a result of at most its size, plus room to spare. An
+	// upscale result may be twice the source.
+	need := uint64(job.SourceBytes)*2 + 2<<30
+	if job.Profile == shrink.Upscale {
+		need = uint64(job.SourceBytes)*3 + 2<<30
+	}
+	if free, err := r.Free(r.Work); err == nil && free < need {
+		if info, err := os.Stat(source); err != nil || free+uint64(info.Size()) < need {
 			return fmt.Errorf("%w: %.1f GB free", errNoSpace, float64(free)/1e9)
 		}
 	}
@@ -197,7 +205,14 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 				// Something else took the GPU, like a game. The encode
 				// itself barely loads it: NVENC is a separate chip, and the
 				// GPU stayed near 3% during encodes on an RTX 4070.
-				if busy, why := r.GPUBusy(ctx); busy {
+				busyCheck := r.GPUBusy
+				if job.Profile == shrink.Upscale {
+					busyCheck = r.OtherGPUWork
+				}
+				if busyCheck == nil {
+					continue
+				}
+				if busy, why := busyCheck(ctx); busy {
 					r.Logf("job %s: stopping: %s", job.ID, why)
 					cancel(errUserBack)
 					return
@@ -246,13 +261,16 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 	if err != nil {
 		return err
 	}
-	// The worker refuses a result that is not 10% smaller: say so instead of
-	// uploading it.
-	if float64(info.Size()) >= float64(job.SourceBytes)*0.9 {
+	// The worker refuses a shrink that is not 10% smaller and an upscale over
+	// twice the source: say so instead of uploading it.
+	if err := shrink.CheckSizeFor(job.Profile, job.SourceBytes, info.Size()); err != nil {
+		if job.Profile == shrink.Upscale {
+			return err
+		}
 		return errNotSmall
 	}
 	if err := r.Client.Upload(ctx, job.ID, out); err != nil {
-		if errors.Is(err, ErrLeaseGone) {
+		if errors.Is(err, ErrLeaseGone) || errors.Is(err, ErrTooLarge) {
 			return err
 		}
 		return cause(transferError{err})
