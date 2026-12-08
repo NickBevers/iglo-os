@@ -66,6 +66,8 @@ func TestUpscaleArgumentsKeepAudioAndUseLibplacebo(t *testing.T) {
 	p.Streams[0].Height = 1036
 	args := strings.Join(UpscaleArguments(p, "anime-movies", "in.mkv", "out.mkv", "/work/job/anime4k-mode-a.glsl"), " ")
 	for _, want := range []string{
+		// The filter gets its Vulkan device from FFmpeg.
+		"-init_hw_device vulkan=vk -filter_hw_device vk",
 		"-filter:v:0 libplacebo=w=3840:h=2072:upscaler=ewa_lanczossharp:format=p010le:custom_shader_path=/work/job/anime4k-mode-a.glsl",
 		"-c:v:0 hevc_nvenc", "-cq:v:0 26",
 		// Both audio tracks, the dub too, copied as they are.

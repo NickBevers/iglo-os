@@ -106,7 +106,9 @@ as on Video tools.
 
 An upscale to 4K uses the same NVENC settings at cq 26, after FFmpeg's
 `libplacebo` filter. That filter runs on Vulkan, so the PC needs the NVIDIA
-Vulkan driver, which comes with the proprietary driver. Anime gets the Anime4K
+Vulkan driver, which comes with the proprietary driver. FFmpeg makes the
+Vulkan device (`-init_hw_device vulkan`) and gives it to the filter, because
+the libplacebo in the pinned FFmpeg can't make one of its own. Anime gets the Anime4K
 shaders, written next to the job's download. See "Upscale to 4K" in
 [library-shrink.md](library-shrink.md).
 
