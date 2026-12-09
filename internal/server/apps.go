@@ -72,14 +72,16 @@ func (s *server) appsUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) appsRemove(w http.ResponseWriter, r *http.Request) {
+	// Every removal names what it confirms: the app's name, or for the
+	// controller its hostname.
+	var in struct {
+		Confirm string `json:"confirm"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil {
+		writeError(w, 400, "type the app's name to confirm the removal")
+		return
+	}
 	if r.PathValue("id") == agent.HeadscaleApp {
-		var in struct {
-			Confirm string `json:"confirm"`
-		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil {
-			writeError(w, 400, "confirm the controller hostname")
-			return
-		}
 		a, ok := s.Apps.(interface {
 			RemoveHeadscale(context.Context, context.Context, string) error
 		})
@@ -90,7 +92,7 @@ func (s *server) appsRemove(w http.ResponseWriter, r *http.Request) {
 		s.writeAppsResult(w, a.RemoveHeadscale(r.Context(), s.Background, in.Confirm), 202)
 		return
 	}
-	s.writeAppsResult(w, s.Apps.Remove(r.Context(), s.Background, r.PathValue("id")), http.StatusAccepted)
+	s.writeAppsResult(w, s.Apps.Remove(r.Context(), s.Background, r.PathValue("id"), in.Confirm), http.StatusAccepted)
 }
 
 func (s *server) appsVPN(w http.ResponseWriter, r *http.Request) {

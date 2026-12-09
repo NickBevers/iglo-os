@@ -51,7 +51,14 @@ export function AppActions({ app }: { app: CatalogApp }) {
     const [vpnOpen, setVpnOpen] = useState(false)
     const [flareSolverrOpen, setFlareSolverrOpen] = useState(false)
     const [mediaSettingsOpen, setMediaSettingsOpen] = useState(false)
-    const [hostname, setHostname] = useState('')
+    // What the user typed to confirm a removal: the app's name, or for
+    // Headscale the controller hostname.
+    const [typed, setTyped] = useState('')
+    const expected = app.id === 'headscale' ? app.controllerHost : app.name
+    // The server checks the name without case and the hostname exactly.
+    const confirmed =
+        !!expected &&
+        (app.id === 'headscale' ? typed.trim() === expected : typed.trim().toLowerCase() === expected.toLowerCase())
 
     const refresh = () => queryClient.invalidateQueries({ queryKey: appsQuery.queryKey })
     const update = useMutation({
@@ -60,7 +67,7 @@ export function AppActions({ app }: { app: CatalogApp }) {
         onError: (error) => toast.error(`Could not update ${app.name}`, { description: error.message }),
     })
     const remove = useMutation({
-        mutationFn: () => api.removeApp(app.id, app.id === 'headscale' ? hostname : undefined),
+        mutationFn: () => api.removeApp(app.id, typed.trim()),
         onSuccess: refresh,
         onError: (error) => toast.error(`Could not remove ${app.name}`, { description: error.message }),
     })
@@ -126,7 +133,14 @@ export function AppActions({ app }: { app: CatalogApp }) {
                 {update.isPending ? <Loader2Icon className="animate-spin" /> : <ArrowUpCircleIcon />}
                 Update
             </Button>
-            <Button variant="destructive" disabled={busy} onClick={() => setConfirm('remove')}>
+            <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() => {
+                    setTyped('')
+                    setConfirm('remove')
+                }}
+            >
                 {remove.isPending ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
                 Remove
             </Button>
@@ -185,25 +199,25 @@ export function AppActions({ app }: { app: CatalogApp }) {
                             </span>
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    {app.id === 'headscale' && (
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="remove-controller">
-                                Type {app.controllerHost || 'the installed hostname'} to confirm
-                            </Label>
-                            <Input
-                                id="remove-controller"
-                                value={hostname}
-                                onChange={(e) => setHostname(e.target.value)}
-                                autoComplete="off"
-                            />
-                        </div>
-                    )}
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor={`remove-${app.id}`}>
+                            <span>
+                                Type <span className="font-semibold">{expected || 'the installed hostname'}</span> to
+                                confirm
+                            </span>
+                        </Label>
+                        <Input
+                            id={`remove-${app.id}`}
+                            value={typed}
+                            onChange={(e) => setTyped(e.target.value)}
+                            autoComplete="off"
+                            spellCheck={false}
+                        />
+                    </div>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
-                            disabled={
-                                app.id === 'headscale' && (!app.controllerHost || hostname !== app.controllerHost)
-                            }
+                            disabled={!confirmed}
                             variant="destructive"
                             onClick={() => {
                                 setConfirm(null)
