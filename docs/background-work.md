@@ -33,7 +33,7 @@ Music and Video tools admission goes to every running Music and Video tools cont
 
 The daily window uses its explicit IANA timezone, supports crossing midnight and follows local daylight-saving changes. Its start is inclusive and its end exclusive. Turn the window off for all-day processing.
 
-**Protect gaming for 2 hours** creates an expiring hold. **End protection** removes the hold; memory and time-window checks still apply. **Play** on the [Gaming page](gaming.md#the-gaming-page) sets an 8-hour hold, and **Stop** ends it. A running Moonlight session keeps a hold at least 15 minutes ahead by itself, also without Play.
+**Hold for gaming, 2 hours** creates an expiring hold. **End gaming hold** removes it; memory and time-window checks still apply. **Play** on the [Gaming page](gaming.md#the-gaming-page) sets an 8-hour hold, and **Stop** ends it. A running Moonlight session keeps a hold at least 15 minutes ahead by itself, also without Play.
 
 ## Recovery and secrets
 

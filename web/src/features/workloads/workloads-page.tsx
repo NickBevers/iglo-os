@@ -1,11 +1,12 @@
 import { useState, type SubmitEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangleIcon } from 'lucide-react'
+import { AlertTriangleIcon, Gamepad2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -32,7 +33,17 @@ export function WorkloadsPage() {
         onSuccess: () => client.invalidateQueries({ queryKey: workloadsQuery.queryKey }),
         onError: (error) => toast.error(error.message),
     })
-    if (query.isPending) return <Skeleton className="h-64 w-full rounded-lg" />
+    if (query.isPending)
+        return (
+            <div className="flex flex-col gap-6">
+                <Skeleton className="h-12 w-72" />
+                <Skeleton className="h-24 w-full rounded-xl" />
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Skeleton className="h-96 rounded-xl" />
+                    <Skeleton className="h-96 rounded-xl" />
+                </div>
+            </div>
+        )
     if (query.error)
         return (
             <Alert variant="destructive">
@@ -46,11 +57,28 @@ export function WorkloadsPage() {
     const selected = data.queues.filter((queue) => data.settings.queues.includes(queue.name) || queue.owned)
     return (
         <div className="flex flex-col gap-6">
-            <header className="flex flex-col gap-1">
-                <h1 className="page-title">Background work</h1>
-                <p className="text-sm text-muted-foreground">
-                    Keep room for playback and gaming by deferring heavy photo, music and video jobs.
-                </p>
+            <header className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-col gap-1">
+                    <h1 className="page-title">Background work</h1>
+                    <p className="text-sm text-muted-foreground">
+                        Heavy photo, music and video jobs wait while the host needs its room.
+                    </p>
+                </div>
+                {protecting ? (
+                    <Button variant="outline" disabled={protect.isPending} onClick={() => protect.mutate(0)}>
+                        <Gamepad2Icon />
+                        End gaming hold
+                    </Button>
+                ) : (
+                    <Button
+                        variant="outline"
+                        disabled={protect.isPending || (!data.settings.enabled && !data.settings.workers)}
+                        onClick={() => protect.mutate(120)}
+                    >
+                        <Gamepad2Icon />
+                        Hold for gaming, 2 hours
+                    </Button>
+                )}
             </header>
             {data.error && (
                 <Alert variant="destructive">
@@ -62,99 +90,70 @@ export function WorkloadsPage() {
                     </AlertDescription>
                 </Alert>
             )}
-            <Card>
-                <CardHeader>
-                    <CardTitle>{data.reason}</CardTitle>
-                    <CardDescription>
-                        {data.totalBytes > 0
-                            ? `${formatBytes(data.freeBytes)} host headroom of ${formatBytes(data.totalBytes)}. `
-                            : ''}
-                        {data.pressure >= 0
-                            ? `Memory pressure ${data.pressure.toFixed(1)}%; new heavy work waits above 10%. `
-                            : ''}
-                        {protecting
-                            ? `Gaming protection ends ${formatDateTime(data.gamingUntil!)}.`
-                            : 'Use a timed hold before starting a game.'}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                    <p className="text-sm text-muted-foreground">
-                        Music and Video tools: {data.workerReason || 'Native and manual worker controls'}.
-                    </p>
-                    {data.workerError && (
-                        <p role="alert" className="text-sm text-destructive">
-                            Worker control: {data.workerError}
-                        </p>
-                    )}
-                    <p className="text-sm text-muted-foreground">
-                        Selected Immich queues stop accepting new work. Active jobs finish; photo uploads, thumbnails
-                        and database backups keep their own settings.
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                        This controls queue admission. It does not reserve GPU capacity, cap RAM or automatically detect
-                        a game session.
-                    </p>
-                </CardContent>
-                <CardFooter className="flex flex-wrap gap-2">
-                    <Button
-                        disabled={protect.isPending || (!data.settings.enabled && !data.settings.workers)}
-                        onClick={() => protect.mutate(120)}
+            <Card className="py-0">
+                <dl className="grid divide-y sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+                    <Stat label="Now" value={data.reason}>
+                        {protecting && `Gaming hold until ${formatDateTime(data.gamingUntil!)}`}
+                    </Stat>
+                    <Stat label="Host headroom" value={data.totalBytes > 0 ? formatBytes(data.freeBytes) : 'Unknown'}>
+                        {data.totalBytes > 0 && `of ${formatBytes(data.totalBytes)}`}
+                    </Stat>
+                    <Stat
+                        label="Memory pressure"
+                        value={data.pressure >= 0 ? `${data.pressure.toFixed(1)}%` : 'Unknown'}
                     >
-                        Protect gaming for 2 hours
-                    </Button>
-                    <Button
-                        variant="outline"
-                        disabled={protect.isPending || !protecting}
-                        onClick={() => protect.mutate(0)}
+                        New work waits above 10%
+                    </Stat>
+                    <Stat
+                        label="Music and Video tools"
+                        value={data.settings.workers ? data.workerReason || 'Running' : 'Not held'}
                     >
-                        End protection
-                    </Button>
-                </CardFooter>
+                        {data.workerError && <span className="text-destructive">{data.workerError}</span>}
+                    </Stat>
+                </dl>
             </Card>
-            <section className="flex flex-col gap-3" aria-labelledby="queues-title">
-                <h2 className="section-title" id="queues-title">
-                    Heavy queues
-                </h2>
-                {selected.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                        Connect Immich to see its queues. Older servers without the queues API need upgrading before
-                        control is available.
-                    </p>
-                ) : (
-                    selected.map((queue) => (
-                        <Card key={queue.name}>
-                            <CardContent className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <p className="font-medium">{queueNames[queue.name] ?? queue.name}</p>
-                                    <p className="text-sm text-muted-foreground">
-                                        {queue.statistics.active} active ·{' '}
-                                        {queue.statistics.waiting + queue.statistics.paused} waiting ·{' '}
+            {selected.length > 0 && (
+                <section className="flex flex-col gap-3" aria-labelledby="queues-title">
+                    <h2 className="section-title" id="queues-title">
+                        Immich queues
+                    </h2>
+                    <Card className="gap-0 py-0">
+                        <ul className="divide-y">
+                            {selected.map((queue) => (
+                                <li
+                                    key={queue.name}
+                                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm"
+                                >
+                                    <span className="font-medium">{queueNames[queue.name] ?? queue.name}</span>
+                                    <span className="text-muted-foreground tabular-nums">
+                                        {queue.statistics.active} active,{' '}
+                                        {queue.statistics.waiting + queue.statistics.paused} waiting,{' '}
                                         {queue.statistics.failed} failed
-                                    </p>
-                                </div>
-                                <span className="text-sm">
-                                    {queue.isPaused
-                                        ? queue.owned
-                                            ? 'Deferred by Iglo-OS'
-                                            : 'Paused in Immich'
-                                        : 'Accepting work'}
-                                </span>
-                            </CardContent>
-                        </Card>
-                    ))
-                )}
-            </section>
+                                    </span>
+                                    <Badge variant={queue.isPaused ? 'outline' : 'success'}>
+                                        {queue.isPaused
+                                            ? queue.owned
+                                                ? 'Held by Iglo-OS'
+                                                : 'Paused in Immich'
+                                            : 'Running'}
+                                    </Badge>
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
+                </section>
+            )}
             <SettingsForm key={JSON.stringify(data.settings)} data={data} />
-            <Card>
-                <CardHeader>
-                    <CardTitle>Other workloads</CardTitle>
-                    <CardDescription>
-                        Video tools, music imports and backup maintenance are not controlled by this connection. Inbox
-                        and music imports follow the worker admission above. A shared GPU does not have a per-app
-                        reservation here.
-                    </CardDescription>
-                </CardHeader>
-            </Card>
+        </div>
+    )
+}
+
+function Stat({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1 p-4">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="line-clamp-2 font-medium">{value}</dd>
+            {children && <dd className="text-xs text-muted-foreground">{children}</dd>}
         </div>
     )
 }
@@ -186,65 +185,69 @@ function SettingsForm({ data }: { data: Workloads }) {
         event.preventDefault()
         save.mutate()
     }
+    const windowFields = (
+        <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Start" id="workload-start">
+                <Input
+                    id="workload-start"
+                    type="time"
+                    required
+                    disabled={!settings.window}
+                    value={settings.start}
+                    onChange={(e) => set('start', e.target.value)}
+                />
+            </Field>
+            <Field label="End" id="workload-end">
+                <Input
+                    id="workload-end"
+                    type="time"
+                    required
+                    disabled={!settings.window}
+                    value={settings.end}
+                    onChange={(e) => set('end', e.target.value)}
+                />
+            </Field>
+            <Field label="Timezone" id="workload-timezone">
+                <Input
+                    id="workload-timezone"
+                    required
+                    disabled={!settings.window}
+                    value={settings.timezone}
+                    onChange={(e) => set('timezone', e.target.value)}
+                    placeholder="Europe/Brussels"
+                />
+            </Field>
+        </div>
+    )
     return (
-        <Card>
-            <form className="flex flex-col gap-6" onSubmit={submit}>
-                <CardHeader>
-                    <CardTitle>Processing controls</CardTitle>
-                    <CardDescription>
-                        Use an admin API key with queue read and update access. A blank key keeps the stored key.
-                        Disable control to resume queues paused by Iglo-OS.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-5">
-                    <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="workers-enabled">Control Music and Video tools admission</Label>
-                        <Switch
+        <form className="flex flex-col gap-4" onSubmit={submit}>
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>When work may run</CardTitle>
+                        <CardDescription>
+                            New jobs wait for room on the host. Jobs that already run finish.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-5">
+                        <Toggle
                             id="workers-enabled"
+                            label="Hold Music and Video tools jobs too"
                             checked={settings.workers ?? false}
-                            onCheckedChange={(value) => set('workers', value)}
+                            onChange={(value) => set('workers', value)}
                         />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                        Uses the host, headroom and daily window below. A missing manager heartbeat defers new work.
-                        This works independently of the Immich connection. Active jobs finish.
-                    </p>
-                    <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="workload-enabled">Control heavy queues</Label>
-                        <Switch
-                            id="workload-enabled"
-                            checked={settings.enabled}
-                            onCheckedChange={(value) => set('enabled', value)}
-                        />
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Immich server URL" id="workload-url">
+                        <Field label="Keep free on the host (GiB)" id="workload-ram">
                             <Input
-                                id="workload-url"
-                                type="url"
-                                value={settings.url}
-                                onChange={(e) => set('url', e.target.value)}
-                                placeholder="http://immich:2283"
+                                id="workload-ram"
+                                type="number"
+                                min={4}
+                                max={128}
+                                required
+                                value={settings.reserveGiB}
+                                onChange={(e) => set('reserveGiB', Number(e.target.value))}
                             />
                         </Field>
-                        <Field label="API key" id="workload-key">
-                            <Input
-                                id="workload-key"
-                                type="password"
-                                autoComplete="new-password"
-                                value={key}
-                                onChange={(e) => setKey(e.target.value)}
-                                placeholder={data.configured ? 'Stored key' : ''}
-                            />
-                        </Field>
-                        {single ? (
-                            <Field label="Proxmox node" id="workload-node">
-                                <Input id="workload-node" readOnly value={single} />
-                                <p className="text-xs text-muted-foreground">
-                                    The memory checks read this host. It is the only online node.
-                                </p>
-                            </Field>
-                        ) : (
+                        {!single && (
                             <Field label="Proxmox node" id="workload-node">
                                 <Select
                                     items={nodes}
@@ -262,23 +265,56 @@ function SettingsForm({ data }: { data: Workloads }) {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                <p className="text-xs text-muted-foreground">
-                                    The memory checks read the host of the host agent. Choose that node.
-                                </p>
+                                <p className="text-xs text-muted-foreground">The node the host agent runs on.</p>
                             </Field>
                         )}
-                        <Field label="Keep host headroom (GiB)" id="workload-ram">
-                            <Input
-                                id="workload-ram"
-                                type="number"
-                                min={4}
-                                max={128}
-                                required
-                                value={settings.reserveGiB}
-                                onChange={(e) => set('reserveGiB', Number(e.target.value))}
-                            />
-                        </Field>
-                        <Field label="Queues accepting heavy work at once" id="workload-concurrency">
+                        <Toggle
+                            id="workload-window"
+                            label="Only run during a daily window"
+                            checked={settings.window}
+                            onChange={(value) => set('window', value)}
+                        />
+                        {windowFields}
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Immich queues</CardTitle>
+                        <CardDescription>
+                            Hold the heavy Photos queues. Uploads and thumbnails always run.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-5">
+                        <Toggle
+                            id="workload-enabled"
+                            label="Hold heavy queues"
+                            checked={settings.enabled}
+                            onChange={(value) => set('enabled', value)}
+                        />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label="Immich server URL" id="workload-url">
+                                <Input
+                                    id="workload-url"
+                                    type="url"
+                                    value={settings.url}
+                                    onChange={(e) => set('url', e.target.value)}
+                                    placeholder="http://immich:2283"
+                                />
+                            </Field>
+                            <Field label="Admin API key" id="workload-key">
+                                <Input
+                                    id="workload-key"
+                                    type="password"
+                                    autoComplete="new-password"
+                                    value={key}
+                                    onChange={(e) => setKey(e.target.value)}
+                                    placeholder={
+                                        data.configured ? 'Saved. Type to replace it.' : 'Queue read and update'
+                                    }
+                                />
+                            </Field>
+                        </div>
+                        <Field label="Queues running at once" id="workload-concurrency">
                             <Input
                                 id="workload-concurrency"
                                 type="number"
@@ -289,77 +325,55 @@ function SettingsForm({ data }: { data: Workloads }) {
                                 onChange={(e) => set('maxQueues', Number(e.target.value))}
                             />
                         </Field>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                        Queue count is separate from jobs per queue. Set worker concurrency in Immich. Host headroom is
-                        what the kernel of the host can give to new work, read by the host agent. It is an admission
-                        check, not a memory reservation.
-                    </p>
-                    <fieldset className="flex flex-col gap-3">
-                        <legend className="mb-3 text-sm font-medium">Queues to control</legend>
-                        {Object.entries(queueNames).map(([name, label]) => (
-                            <div key={name} className="flex items-center justify-between gap-3">
-                                <Label htmlFor={`queue-${name}`}>{label}</Label>
-                                <Switch
-                                    id={`queue-${name}`}
-                                    checked={settings.queues.includes(name)}
-                                    onCheckedChange={(checked) =>
-                                        set(
-                                            'queues',
-                                            checked
-                                                ? [...settings.queues, name]
-                                                : settings.queues.filter((queue) => queue !== name),
-                                        )
-                                    }
-                                />
+                        <fieldset className="flex flex-col gap-3">
+                            <legend className="mb-3 text-sm font-medium">Queues to hold</legend>
+                            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                                {Object.entries(queueNames).map(([name, label]) => (
+                                    <Toggle
+                                        key={name}
+                                        id={`queue-${name}`}
+                                        label={label}
+                                        checked={settings.queues.includes(name)}
+                                        onChange={(checked) =>
+                                            set(
+                                                'queues',
+                                                checked
+                                                    ? [...settings.queues, name]
+                                                    : settings.queues.filter((queue) => queue !== name),
+                                            )
+                                        }
+                                    />
+                                ))}
                             </div>
-                        ))}
-                    </fieldset>
-                    <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="workload-window">Only process during this daily window</Label>
-                        <Switch
-                            id="workload-window"
-                            checked={settings.window}
-                            onCheckedChange={(value) => set('window', value)}
-                        />
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        <Field label="Start" id="workload-start">
-                            <Input
-                                id="workload-start"
-                                type="time"
-                                required
-                                value={settings.start}
-                                onChange={(e) => set('start', e.target.value)}
-                            />
-                        </Field>
-                        <Field label="End" id="workload-end">
-                            <Input
-                                id="workload-end"
-                                type="time"
-                                required
-                                value={settings.end}
-                                onChange={(e) => set('end', e.target.value)}
-                            />
-                        </Field>
-                        <Field label="Timezone" id="workload-timezone">
-                            <Input
-                                id="workload-timezone"
-                                required
-                                value={settings.timezone}
-                                onChange={(e) => set('timezone', e.target.value)}
-                                placeholder="Europe/Brussels"
-                            />
-                        </Field>
-                    </div>
-                </CardContent>
-                <CardFooter>
-                    <Button disabled={save.isPending} type="submit">
-                        Save controls
-                    </Button>
-                </CardFooter>
-            </form>
-        </Card>
+                        </fieldset>
+                    </CardContent>
+                </Card>
+            </div>
+            <div>
+                <Button disabled={save.isPending} type="submit">
+                    Save
+                </Button>
+            </div>
+        </form>
+    )
+}
+
+function Toggle({
+    id,
+    label,
+    checked,
+    onChange,
+}: {
+    id: string
+    label: string
+    checked: boolean
+    onChange: (value: boolean) => void
+}) {
+    return (
+        <div className="flex items-center justify-between gap-3">
+            <Label htmlFor={id}>{label}</Label>
+            <Switch id={id} checked={checked} onCheckedChange={onChange} />
+        </div>
     )
 }
 
