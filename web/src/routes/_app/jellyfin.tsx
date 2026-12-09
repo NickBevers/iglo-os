@@ -1,9 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { JellyfinPage } from '@/features/jellyfin/jellyfin-page'
-import { jellyfinQuery } from '@/lib/queries'
-
+// The page moved under Apps. Old bookmarks still land on it.
 export const Route = createFileRoute('/_app/jellyfin')({
-    loader: ({ context }) => context.queryClient.prefetchQuery(jellyfinQuery),
-    component: JellyfinPage,
+    beforeLoad: () => {
+        throw redirect({ to: '/apps/jellyfin', replace: true })
+    },
 })

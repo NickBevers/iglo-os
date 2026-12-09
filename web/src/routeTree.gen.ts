@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppAppsRouteImport } from './routes/_app/apps'
 import { Route as AppBackupsRouteImport } from './routes/_app/backups'
 import { Route as AppGamingRouteImport } from './routes/_app/gaming'
 import { Route as AppHealthRouteImport } from './routes/_app/health'
@@ -28,6 +27,10 @@ import { Route as AppTailscaleRouteImport } from './routes/_app/tailscale'
 import { Route as AppUpdatesRouteImport } from './routes/_app/updates'
 import { Route as AppUpscaleRouteImport } from './routes/_app/upscale'
 import { Route as AppWorkloadsRouteImport } from './routes/_app/workloads'
+import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
+import { Route as AppAppsJellyfinRouteImport } from './routes/_app/apps/jellyfin'
+import { Route as AppAppsMusicRouteImport } from './routes/_app/apps/music'
+import { Route as AppAppsVideoToolsRouteImport } from './routes/_app/apps/video-tools'
 import { Route as AppConsoleVmidRouteImport } from './routes/_app/console/$vmid'
 
 const AppRoute = AppRouteImport.update({
@@ -42,11 +45,6 @@ const LoginRoute = LoginRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAppsRoute = AppAppsRouteImport.update({
-  id: '/apps',
-  path: '/apps',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBackupsRoute = AppBackupsRouteImport.update({
@@ -124,6 +122,26 @@ const AppWorkloadsRoute = AppWorkloadsRouteImport.update({
   path: '/workloads',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAppsIndexRoute = AppAppsIndexRouteImport.update({
+  id: '/apps/',
+  path: '/apps/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAppsJellyfinRoute = AppAppsJellyfinRouteImport.update({
+  id: '/apps/jellyfin',
+  path: '/apps/jellyfin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAppsMusicRoute = AppAppsMusicRouteImport.update({
+  id: '/apps/music',
+  path: '/apps/music',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAppsVideoToolsRoute = AppAppsVideoToolsRouteImport.update({
+  id: '/apps/video-tools',
+  path: '/apps/video-tools',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppConsoleVmidRoute = AppConsoleVmidRouteImport.update({
   id: '/console/$vmid',
   path: '/console/$vmid',
@@ -133,7 +151,6 @@ const AppConsoleVmidRoute = AppConsoleVmidRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
-  '/apps': typeof AppAppsRoute
   '/backups': typeof AppBackupsRoute
   '/gaming': typeof AppGamingRoute
   '/health': typeof AppHealthRoute
@@ -149,11 +166,14 @@ export interface FileRoutesByFullPath {
   '/updates': typeof AppUpdatesRoute
   '/upscale': typeof AppUpscaleRoute
   '/workloads': typeof AppWorkloadsRoute
+  '/apps/jellyfin': typeof AppAppsJellyfinRoute
+  '/apps/music': typeof AppAppsMusicRoute
+  '/apps/video-tools': typeof AppAppsVideoToolsRoute
   '/console/$vmid': typeof AppConsoleVmidRoute
+  '/apps/': typeof AppAppsIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
-  '/apps': typeof AppAppsRoute
   '/backups': typeof AppBackupsRoute
   '/gaming': typeof AppGamingRoute
   '/health': typeof AppHealthRoute
@@ -170,13 +190,16 @@ export interface FileRoutesByTo {
   '/upscale': typeof AppUpscaleRoute
   '/workloads': typeof AppWorkloadsRoute
   '/': typeof AppIndexRoute
+  '/apps/jellyfin': typeof AppAppsJellyfinRoute
+  '/apps/music': typeof AppAppsMusicRoute
+  '/apps/video-tools': typeof AppAppsVideoToolsRoute
   '/console/$vmid': typeof AppConsoleVmidRoute
+  '/apps': typeof AppAppsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/_app/apps': typeof AppAppsRoute
   '/_app/backups': typeof AppBackupsRoute
   '/_app/gaming': typeof AppGamingRoute
   '/_app/health': typeof AppHealthRoute
@@ -193,14 +216,17 @@ export interface FileRoutesById {
   '/_app/upscale': typeof AppUpscaleRoute
   '/_app/workloads': typeof AppWorkloadsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/apps/jellyfin': typeof AppAppsJellyfinRoute
+  '/_app/apps/music': typeof AppAppsMusicRoute
+  '/_app/apps/video-tools': typeof AppAppsVideoToolsRoute
   '/_app/console/$vmid': typeof AppConsoleVmidRoute
+  '/_app/apps/': typeof AppAppsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/login'
-    | '/apps'
     | '/backups'
     | '/gaming'
     | '/health'
@@ -216,11 +242,14 @@ export interface FileRouteTypes {
     | '/updates'
     | '/upscale'
     | '/workloads'
+    | '/apps/jellyfin'
+    | '/apps/music'
+    | '/apps/video-tools'
     | '/console/$vmid'
+    | '/apps/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
-    | '/apps'
     | '/backups'
     | '/gaming'
     | '/health'
@@ -237,12 +266,15 @@ export interface FileRouteTypes {
     | '/upscale'
     | '/workloads'
     | '/'
+    | '/apps/jellyfin'
+    | '/apps/music'
+    | '/apps/video-tools'
     | '/console/$vmid'
+    | '/apps'
   id:
     | '__root__'
     | '/_app'
     | '/login'
-    | '/_app/apps'
     | '/_app/backups'
     | '/_app/gaming'
     | '/_app/health'
@@ -259,7 +291,11 @@ export interface FileRouteTypes {
     | '/_app/upscale'
     | '/_app/workloads'
     | '/_app/'
+    | '/_app/apps/jellyfin'
+    | '/_app/apps/music'
+    | '/_app/apps/video-tools'
     | '/_app/console/$vmid'
+    | '/_app/apps/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -288,13 +324,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/apps': {
-      id: '/_app/apps'
-      path: '/apps'
-      fullPath: '/apps'
-      preLoaderRoute: typeof AppAppsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/backups': {
@@ -402,6 +431,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkloadsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/apps/': {
+      id: '/_app/apps/'
+      path: '/apps'
+      fullPath: '/apps/'
+      preLoaderRoute: typeof AppAppsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/apps/jellyfin': {
+      id: '/_app/apps/jellyfin'
+      path: '/apps/jellyfin'
+      fullPath: '/apps/jellyfin'
+      preLoaderRoute: typeof AppAppsJellyfinRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/apps/music': {
+      id: '/_app/apps/music'
+      path: '/apps/music'
+      fullPath: '/apps/music'
+      preLoaderRoute: typeof AppAppsMusicRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/apps/video-tools': {
+      id: '/_app/apps/video-tools'
+      path: '/apps/video-tools'
+      fullPath: '/apps/video-tools'
+      preLoaderRoute: typeof AppAppsVideoToolsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/console/$vmid': {
       id: '/_app/console/$vmid'
       path: '/console/$vmid'
@@ -413,7 +470,6 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
-  AppAppsRoute: typeof AppAppsRoute
   AppBackupsRoute: typeof AppBackupsRoute
   AppGamingRoute: typeof AppGamingRoute
   AppHealthRoute: typeof AppHealthRoute
@@ -430,11 +486,14 @@ interface AppRouteChildren {
   AppUpscaleRoute: typeof AppUpscaleRoute
   AppWorkloadsRoute: typeof AppWorkloadsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAppsJellyfinRoute: typeof AppAppsJellyfinRoute
+  AppAppsMusicRoute: typeof AppAppsMusicRoute
+  AppAppsVideoToolsRoute: typeof AppAppsVideoToolsRoute
   AppConsoleVmidRoute: typeof AppConsoleVmidRoute
+  AppAppsIndexRoute: typeof AppAppsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAppsRoute: AppAppsRoute,
   AppBackupsRoute: AppBackupsRoute,
   AppGamingRoute: AppGamingRoute,
   AppHealthRoute: AppHealthRoute,
@@ -451,7 +510,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppUpscaleRoute: AppUpscaleRoute,
   AppWorkloadsRoute: AppWorkloadsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAppsJellyfinRoute: AppAppsJellyfinRoute,
+  AppAppsMusicRoute: AppAppsMusicRoute,
+  AppAppsVideoToolsRoute: AppAppsVideoToolsRoute,
   AppConsoleVmidRoute: AppConsoleVmidRoute,
+  AppAppsIndexRoute: AppAppsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

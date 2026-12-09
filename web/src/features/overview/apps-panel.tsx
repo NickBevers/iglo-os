@@ -114,7 +114,7 @@ function AppRow({ app, jellyfin }: { app: CatalogApp; jellyfin?: Jellyfin }) {
                         <Link
                             to={
                                 app.installed && app.id === 'jellyfin'
-                                    ? '/jellyfin'
+                                    ? '/apps/jellyfin'
                                     : app.installed && app.id === 'gaming'
                                       ? '/gaming'
                                       : '/apps'

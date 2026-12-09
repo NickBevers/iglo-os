@@ -85,7 +85,7 @@ export function ConnectedCard({ tailscale }: { tailscale: Tailscale }) {
                         <AlertTitle>Finish the login</AlertTitle>
                         <AlertDescription className="flex flex-col items-start gap-3">
                             <span>
-                                Tailscale waits for you to log in again, for example after "Use tag:iglo". Until then,
+                                Tailscale waits for you to log in again, for example after a change of tag. Until then,
                                 Iglo-OS keeps its old key.
                             </span>
                             <a

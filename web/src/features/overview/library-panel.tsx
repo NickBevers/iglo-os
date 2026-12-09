@@ -28,7 +28,7 @@ export function LibraryPanel() {
             <Card className="p-4 text-sm text-muted-foreground">
                 <p>
                     {data.error ? `Jellyfin does not answer: ${data.error}. ` : 'Jellyfin is not connected yet. '}
-                    <Link to="/jellyfin" className="text-brand hover:underline">
+                    <Link to="/apps/jellyfin" className="text-brand hover:underline">
                         Open the Jellyfin page
                     </Link>
                 </p>

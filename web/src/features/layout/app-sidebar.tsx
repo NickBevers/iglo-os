@@ -17,6 +17,9 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarMenuSub,
+    SidebarMenuSubButton,
+    SidebarMenuSubItem,
     SidebarRail,
     SidebarSeparator,
     useSidebar,
@@ -87,17 +90,34 @@ export function AppSidebar() {
 function NavLink({ item }: { item: NavItem }) {
     const { isMobile, setOpenMobile } = useSidebar()
     const pathname = useRouterState({ select: (state) => state.location.pathname })
+    const close = () => isMobile && setOpenMobile(false)
 
     return (
         <SidebarMenuItem>
             <SidebarMenuButton
                 isActive={pathname === item.to}
                 tooltip={item.label}
-                render={<Link to={item.to} onClick={() => isMobile && setOpenMobile(false)} />}
+                render={<Link to={item.to} onClick={close} />}
             >
                 <item.icon />
                 <span>{item.label}</span>
             </SidebarMenuButton>
+            {/* Folded to icons, the sub pages are hidden. The Apps page links to them. */}
+            {item.children && (
+                <SidebarMenuSub>
+                    {item.children.map((child) => (
+                        <SidebarMenuSubItem key={child.to}>
+                            <SidebarMenuSubButton
+                                isActive={pathname === child.to}
+                                render={<Link to={child.to} onClick={close} />}
+                            >
+                                <child.icon />
+                                <span>{child.label}</span>
+                            </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                    ))}
+                </SidebarMenuSub>
+            )}
         </SidebarMenuItem>
     )
 }
