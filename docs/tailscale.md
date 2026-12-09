@@ -30,34 +30,6 @@ is down. Then reach the host with SSH at its tailnet address, and run
 `iglo-restore` there to bring the manager back from its last backup. Don't
 advertise routes from the host: the manager container stays the subnet router.
 
-## Apps on your tailnet (Tailscale Services)
-
-Tailscale Services give Seerr and Jellyfin their own address on your tailnet, like `https://seerr.<tailnet>.ts.net`, with a trusted certificate.
-
-A Service needs a host with a tag, so do this once in the [Tailscale admin console](https://login.tailscale.com/admin):
-
-1. In **Access controls**, add to your policy file:
-
-   ```json
-   "tagOwners": {
-     "tag:iglo": ["autogroup:admin"]
-   },
-   "autoApprovers": {
-     "services": {
-       "svc:seerr": ["tag:iglo"],
-       "svc:jellyfin": ["tag:iglo"]
-     }
-   }
-   ```
-
-2. In **Services**, choose Advertise > Define a Service, and add `svc:seerr` and `svc:jellyfin`, each with the endpoint `tcp:443`.
-3. On the Tailscale page of Iglo-OS, click **Use tag:iglo**, and log in again with the link on the page.
-4. Turn on Seerr and Jellyfin under **Apps on your tailnet**.
-
-After step 3, the manager belongs to `tag:iglo` instead of your account, and its key no longer expires. If your access controls only allow your own devices, also allow `tag:iglo`.
-
-Tailscale forwards each Service to a small local proxy in the manager (`127.0.0.1:18081` for Seerr, `127.0.0.1:18082` for Jellyfin). These proxies send the request to the app, like the LAN names in [app-names.md](app-names.md).
-
 ## Self-hosted Headscale
 
 The **Remote access** page can register the manager with your own HTTPS

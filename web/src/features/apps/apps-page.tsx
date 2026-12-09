@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleCheckIcon, ExternalLinkIcon, Loader2Icon, RotateCwIcon, TriangleAlertIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { Link } from '@tanstack/react-router'
 
 import { GuestId } from '@/components/guest-id'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -20,6 +21,15 @@ import { InstallDialog } from './install-dialog'
 // On a phone, the buttons go below the description, so the text keeps its width.
 const actionClass =
     'flex flex-wrap justify-end gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start max-sm:justify-start max-sm:pt-2'
+
+// appPages are the apps with a page of their own, nested under Apps in the
+// sidebar. Folded to icons, the sidebar hides them, so the card links there.
+const appPages: Record<string, string> = {
+    jellyfin: '/apps/jellyfin',
+    music: '/apps/music',
+    inbox: '/apps/video-tools',
+    gaming: '/gaming',
+}
 
 export function AppsPage() {
     const { data, error } = useQuery(appsQuery)
@@ -78,6 +88,8 @@ function AppCard({ app, defaults }: { app: CatalogApp; defaults: Apps['defaults'
         onError: (error) => toast.error(error.message),
     })
 
+    const page = app.installed ? appPages[app.id] : undefined
+
     return (
         <Card>
             <CardHeader className="max-sm:has-data-[slot=card-action]:grid-cols-1">
@@ -102,6 +114,11 @@ function AppCard({ app, defaults }: { app: CatalogApp; defaults: Apps['defaults'
                         >
                             {app.hostUrl.replace('https://', '')}
                         </a>
+                    )}
+                    {page && (
+                        <Link to={page} className="w-fit font-medium text-brand hover:underline">
+                            Open the {app.name} page
+                        </Link>
                     )}
                 </CardDescription>
                 {app.installed && !app.planned && !running && (

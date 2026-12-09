@@ -1036,8 +1036,6 @@ export const api = {
     setTailscaleServe: (enabled: boolean) => request<void>('PUT', '/tailscale/serve', { enabled }),
     saveTailscaleSettings: (settings: TailscaleSettings) => request<void>('PUT', '/tailscale/settings', settings),
     useTailscaleTag: () => request<void>('POST', '/tailscale/tag'),
-    setTailscaleService: ({ name, published }: { name: string; published: boolean }) =>
-        request<void>('PUT', `/tailscale/services/${name}`, { published }),
     apps: () => request<Apps>('GET', '/apps'),
     installJellyfin: (jellyfin: JellyfinAnswers, keepSecrets = false) =>
         request<void>('POST', '/apps/jellyfin/install', { jellyfin, keepSecrets }),

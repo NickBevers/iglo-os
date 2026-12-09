@@ -28,7 +28,7 @@ Video through this name goes through the manager container. For heavy 4K streams
 
 ## Away from home
 
-`.local` names only work on your LAN. Over Tailscale, use Tailscale Services for the same apps: see [tailscale.md](tailscale.md#apps-on-your-tailnet-tailscale-services).
+`.local` names only work on your LAN. Over Tailscale, open the apps at the host's LAN address through the shared home network: see [tailscale.md](tailscale.md).
 
 ## Names in Iglo-OS
 

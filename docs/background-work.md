@@ -51,7 +51,7 @@ The encrypted manager data backup includes this file. The `iglo.yaml` [settings 
 | Jellyfin playback | Prefer direct play; Intel Quick Sync for required transcodes | Existing Jellyfin integration; this controller does not change playback settings. |
 | Video tools | One native FFmpeg worker, manual pause and a short admission lease | Review the profile and resume in Video tools → Inbox. |
 | Emulation and streaming | Test native graphics backend, resolution and hardware stream encoding; defer background work | Timed protection from Play, and a hold while Wolf reports a Moonlight session; no GPU reservation. |
-| Music imports | One native worker, local staging, short admission lease and manual pause | Music installer and Music work page; independent worker control follows gaming/window/headroom policy. |
+| Music imports | One native worker, local staging, short admission lease and manual pause | Music installer and Music page; independent worker control follows gaming/window/headroom policy. |
 | Backups | Separate ordinary backups from expensive verification/pruning and conversion windows | Existing backup scheduler; this controller does not pause backups. |
 | LXC resource controls | CPU weights/quotas and measured memory limits | Native Proxmox configuration; no automatic live memory shrinking. |
 

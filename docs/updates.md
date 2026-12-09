@@ -2,7 +2,7 @@
 
 ## Containers and the host
 
-The Updates page checks the Proxmox host and all running containers for updates. It uses apt and Docker Compose images.
+The Updates page checks the Proxmox host and all running containers for updates. Open it with the **Updates** button at the top right, which counts the host packages that wait. App updates are on the Apps page. It uses apt and Docker Compose images.
 
 - **Containers**: once a week (Sunday 04:00 by default), each container with auto-update on gets a snapshot and then its updates. If the update fails, or the container stops, the manager rolls it back to the snapshot. The last 3 snapshots are kept.
 - **Proxmox host**: the schedule only checks it. Install host updates from the dashboard. The page tells you when a new kernel needs a reboot, with a **Reboot host…** button. The agent refuses the reboot while an update, an app install, a restore or an Iglo-OS update runs. All containers restart with the host, this page too. When the host has room for it, it gets a snapshot first, so you can roll the update back. See [host snapshots](#host-snapshots).

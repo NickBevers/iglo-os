@@ -19,7 +19,7 @@ same `admit-until` file. An expired lease holds work.
 
 ## Pick files and start
 
-Open **Services → Shrink**. Shrink runs in the Video tools worker, but has
+Open **Media → Shrink**. Shrink runs in the Video tools worker, but has
 its own page. Inbox imports stay on the **Video tools** page with their own
 controls. Each queue starts paused and has its own pause button.
 

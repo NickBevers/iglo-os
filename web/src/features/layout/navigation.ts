@@ -1,49 +1,77 @@
 import {
     ArchiveIcon,
-    ArrowUpCircleIcon,
-    FilmIcon,
-    HeartPulseIcon,
-    LayoutDashboardIcon,
     BlocksIcon,
+    FilmIcon,
+    Gamepad2Icon,
+    HardDriveIcon,
+    HeartPulseIcon,
+    ImageUpscaleIcon,
+    InboxIcon,
+    LayoutDashboardIcon,
+    MusicIcon,
     NetworkIcon,
     ScrollTextIcon,
-    SlidersHorizontalIcon,
-    HardDriveIcon,
-    ImageUpscaleIcon,
-    MusicIcon,
-    Gamepad2Icon,
     ShrinkIcon,
+    SlidersHorizontalIcon,
     WandSparklesIcon,
     type LucideIcon,
 } from 'lucide-react'
 
-export type NavItem = { to: string; label: string; icon: LucideIcon }
+export type NavItem = { to: string; label: string; icon: LucideIcon; children?: NavItem[] }
 
+// The pages used most come first. Setup runs once, and Health and Logs are
+// only for when something is wrong, so they sit at the bottom. Updates is
+// the button in the bar at the top.
 export const navigation: { label: string; items: NavItem[] }[] = [
     {
         label: 'Server',
         items: [
             { to: '/', label: 'Overview', icon: LayoutDashboardIcon },
-            { to: '/health', label: 'Health', icon: HeartPulseIcon },
-            { to: '/workloads', label: 'Background work', icon: SlidersHorizontalIcon },
             { to: '/storage', label: 'Storage', icon: HardDriveIcon },
-            { to: '/updates', label: 'Updates', icon: ArrowUpCircleIcon },
             { to: '/backups', label: 'Backups', icon: ArchiveIcon },
-            { to: '/logs', label: 'Logs', icon: ScrollTextIcon },
+            { to: '/workloads', label: 'Background work', icon: SlidersHorizontalIcon },
         ],
     },
     {
-        label: 'Services',
+        label: 'Media',
         items: [
-            { to: '/setup', label: 'Setup', icon: WandSparklesIcon },
-            { to: '/apps', label: 'Apps', icon: BlocksIcon },
-            { to: '/music', label: 'Music work', icon: MusicIcon },
-            { to: '/inbox', label: 'Video tools', icon: FilmIcon },
+            {
+                to: '/apps',
+                label: 'Apps',
+                icon: BlocksIcon,
+                children: [
+                    { to: '/apps/jellyfin', label: 'Jellyfin', icon: FilmIcon },
+                    { to: '/apps/music', label: 'Music', icon: MusicIcon },
+                    { to: '/apps/video-tools', label: 'Video tools', icon: InboxIcon },
+                ],
+            },
             { to: '/shrink', label: 'Shrink', icon: ShrinkIcon },
             { to: '/upscale', label: 'Upscale', icon: ImageUpscaleIcon },
             { to: '/gaming', label: 'Gaming', icon: Gamepad2Icon },
-            { to: '/jellyfin', label: 'Jellyfin', icon: FilmIcon },
+        ],
+    },
+    {
+        label: 'System',
+        items: [
+            { to: '/setup', label: 'Setup', icon: WandSparklesIcon },
             { to: '/tailscale', label: 'Remote access', icon: NetworkIcon },
+            { to: '/health', label: 'Health', icon: HeartPulseIcon },
+            { to: '/logs', label: 'Logs', icon: ScrollTextIcon },
         ],
     },
 ]
+
+// pageTrail is the place of a page in the navigation, like Apps then
+// Jellyfin, for the bar at the top.
+export function pageTrail(pathname: string): NavItem[] {
+    for (const item of navigation.flatMap((group) => group.items)) {
+        if (item.to === pathname) {
+            return [item]
+        }
+        const child = item.children?.find((child) => child.to === pathname)
+        if (child) {
+            return [item, child]
+        }
+    }
+    return []
+}

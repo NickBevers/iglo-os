@@ -7,7 +7,6 @@ import { tailscaleQuery } from '@/lib/queries'
 import { ConnectCard } from './connect-card'
 import { ControlServerCard } from './control-server-card'
 import { ConnectedCard, DeviceList, ServeCard, SubnetCard } from './connected'
-import { ServicesCard } from './services-card'
 
 export function TailscalePage() {
     const { data, error, isPending } = useQuery(tailscaleQuery)
@@ -67,7 +66,6 @@ export function TailscalePage() {
                         )}
                         <SubnetCard key={data.settings.subnet} tailscale={data} />
                     </div>
-                    {!custom && <ServicesCard tailscale={data} />}
                     <section className="flex flex-col gap-3">
                         <h2 className="section-title">Devices</h2>
                         <DeviceList peers={data.peers} />

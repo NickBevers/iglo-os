@@ -14,7 +14,7 @@ yt-dlp **2026.10.21** and Deno **v2.9.8** from their official releases. FFmpeg c
 from Debian. Upstream site changes can break downloads; tools update with a
 reviewed Iglo-OS release, not self-updates on every start.
 
-Use **Services → Music work** to submit a single YouTube/YouTube Music video,
+Use **Apps → Music** to submit a single YouTube/YouTube Music video,
 choose audio or optional video, inspect the queue and pause/resume new work.
 Only canonical HTTPS video URLs are accepted; playlists are not expanded.
 The worker limits jobs to 20 minutes of media, a 30-minute execution timeout,
@@ -62,7 +62,7 @@ The loopback API on port 8789 reaches clients only through the manager/agent.
 
 ### Inbox imports
 
-Open **Services → Video tools → Inbox**, review the profile and resume the initially
+Open **Apps → Video tools → Inbox**, review the profile and resume the initially
 paused queue. Sources are read only at `/data/inbox`. Output goes to
 `/data/videos/home-videos`, the `home-videos` folder of the Videos share.
 Jellyfin shows it as the **Home Videos** library. SSD staging and state live in
