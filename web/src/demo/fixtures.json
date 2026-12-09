@@ -596,11 +596,35 @@
    "shares": [
     {
      "fsType": "cifs",
+     "mounted": true,
+     "path": "/mnt/iglo/shares/videos",
+     "size": 7801456000000,
+     "source": "//192.168.1.20/videos",
+     "used": 5093000000000
+    },
+    {
+     "fsType": "cifs",
+     "mounted": true,
+     "path": "/mnt/iglo/shares/music",
+     "size": 7801456000000,
+     "source": "//192.168.1.20/music",
+     "used": 5093000000000
+    },
+    {
+     "fsType": "cifs",
+     "mounted": true,
+     "path": "/mnt/iglo/shares/photos",
+     "size": 7801456000000,
+     "source": "//192.168.1.20/photos",
+     "used": 5093000000000
+    },
+    {
+     "fsType": "cifs",
      "mounted": false,
-     "path": "/mnt/backup",
-     "problem": "Share //nas/backup is not mounted at /mnt/backup",
+     "path": "/mnt/iglo/shares/backups",
+     "problem": "Share //192.168.1.20/backups is not mounted at /mnt/iglo/shares/backups",
      "size": 0,
-     "source": "//nas/backup",
+     "source": "//192.168.1.20/backups",
      "used": 0
     }
    ],
@@ -1821,10 +1845,10 @@
    "guests": [
     {
      "cpu": 0.01,
-     "disk": 0,
+     "disk": 2100000000,
      "id": "lxc/100",
      "maxCpu": 1,
-     "maxDisk": 0,
+     "maxDisk": 8589934592,
      "maxMem": 536870912,
      "mem": 90000000,
      "name": "iglo",
@@ -1836,10 +1860,10 @@
     },
     {
      "cpu": 0.07,
-     "disk": 0,
+     "disk": 14000000000,
      "id": "lxc/101",
      "maxCpu": 4,
-     "maxDisk": 0,
+     "maxDisk": 34359738368,
      "maxMem": 4294967296,
      "mem": 1300000000,
      "name": "jellyfin",
@@ -1851,10 +1875,10 @@
     },
     {
      "cpu": 0.2,
-     "disk": 0,
+     "disk": 160000000000,
      "id": "lxc/102",
      "maxCpu": 2,
-     "maxDisk": 0,
+     "maxDisk": 214748364800,
      "maxMem": 4294967296,
      "mem": 2300000000,
      "name": "downloads",
@@ -1866,10 +1890,10 @@
     },
     {
      "cpu": 0,
-     "disk": 0,
+     "disk": 9000000000,
      "id": "lxc/130",
      "maxCpu": 4,
-     "maxDisk": 0,
+     "maxDisk": 17179869184,
      "maxMem": 4294967296,
      "mem": 0,
      "name": "media",
@@ -1881,10 +1905,10 @@
     },
     {
      "cpu": 0.04,
-     "disk": 0,
+     "disk": 3200000000,
      "id": "lxc/160",
      "maxCpu": 2,
-     "maxDisk": 0,
+     "maxDisk": 8589934592,
      "maxMem": 1073741824,
      "mem": 420000000,
      "name": "music",
@@ -1896,10 +1920,10 @@
     },
     {
      "cpu": 0.11,
-     "disk": 0,
+     "disk": 38000000000,
      "id": "lxc/170",
      "maxCpu": 4,
-     "maxDisk": 0,
+     "maxDisk": 68719476736,
      "maxMem": 6442450944,
      "mem": 3100000000,
      "name": "photos",
@@ -1911,10 +1935,10 @@
     },
     {
      "cpu": 0.62,
-     "disk": 0,
+     "disk": 6500000000,
      "id": "lxc/180",
      "maxCpu": 4,
-     "maxDisk": 0,
+     "maxDisk": 17179869184,
      "maxMem": 2147483648,
      "mem": 1400000000,
      "name": "inbox",
@@ -1929,7 +1953,7 @@
      "disk": 0,
      "id": "lxc/190",
      "maxCpu": 4,
-     "maxDisk": 0,
+     "maxDisk": 68719476736,
      "maxMem": 6442450944,
      "mem": 0,
      "name": "gaming",
@@ -1944,7 +1968,7 @@
      "disk": 0,
      "id": "qemu/200",
      "maxCpu": 4,
-     "maxDisk": 0,
+     "maxDisk": 85899345920,
      "maxMem": 8589934592,
      "mem": 0,
      "name": "windows-test",
@@ -2078,7 +2102,51 @@
    ]
   },
   "/storage/bindings": {
-   "bindings": [],
+   "bindings": [
+    {
+     "consumers": [
+      "101",
+      "130"
+     ],
+     "id": "videos",
+     "mounted": true,
+     "path": "/mnt/iglo/shares/videos",
+     "readOnly": false,
+     "role": "videos",
+     "source": "//192.168.1.20/videos"
+    },
+    {
+     "consumers": [
+      "160"
+     ],
+     "id": "music",
+     "mounted": true,
+     "path": "/mnt/iglo/shares/music",
+     "readOnly": false,
+     "role": "music",
+     "source": "//192.168.1.20/music"
+    },
+    {
+     "consumers": [
+      "170"
+     ],
+     "id": "photos",
+     "mounted": true,
+     "path": "/mnt/iglo/shares/photos",
+     "readOnly": false,
+     "role": "photos",
+     "source": "//192.168.1.20/photos"
+    },
+    {
+     "consumers": [],
+     "id": "backups",
+     "mounted": false,
+     "path": "/mnt/iglo/shares/backups",
+     "readOnly": false,
+     "role": "backups",
+     "source": "//192.168.1.20/backups"
+    }
+   ],
    "sample": true
   },
   "/tailscale": {

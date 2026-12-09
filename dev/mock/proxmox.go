@@ -105,6 +105,14 @@ func (p *fakeProxmox) resources(w http.ResponseWriter, r *http.Request) {
 		resources = append(resources, map[string]any{"type": "qemu", "node": "pve", "vmid": 999, "name": "budget-fixture", "status": "stopped", "maxmem": int64(24 << 30)})
 	}
 	for _, resource := range resources {
+		// The disk of a guest, for the Storage page. Like Proxmox, a stopped
+		// guest has a size but no use.
+		if disk, ok := guestDisks[fmt.Sprint(resource["vmid"])]; ok {
+			resource["maxdisk"] = disk[1]
+			if resource["status"] == "running" {
+				resource["disk"] = disk[0]
+			}
+		}
 		id := resource["type"].(string) + "/" + fmt.Sprint(resource["vmid"])
 		switch resource["type"] {
 		case "node":
@@ -116,6 +124,22 @@ func (p *fakeProxmox) resources(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeData(w, resources)
+}
+
+// guestDisks is the use and the size of the disk of each fake guest, by VMID.
+// Together they fill most of local-lvm, like a real host after a while.
+var guestDisks = map[string][2]int64{
+	"100": {2_100_000_000, 8_589_934_592},
+	"101": {14_000_000_000, 34_359_738_368},
+	"102": {160_000_000_000, 214_748_364_800},
+	"130": {9_000_000_000, 17_179_869_184},
+	"140": {6_000_000_000, 34_359_738_368},
+	"160": {3_200_000_000, 8_589_934_592},
+	"170": {38_000_000_000, 68_719_476_736},
+	"180": {6_500_000_000, 17_179_869_184},
+	"190": {0, 68_719_476_736},
+	"200": {0, 85_899_345_920},
+	"210": {900_000_000, 4_294_967_296},
 }
 
 // backupJobs shows the job that the fake agent saved.
