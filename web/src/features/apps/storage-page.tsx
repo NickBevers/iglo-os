@@ -3,8 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { AlertTriangleIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { StorageSpaces } from '@/features/storage/storage-spaces'
 import { api, type BindingInput } from '@/lib/api'
 import { Field } from './form-parts'
 import { FormError } from './form-error'
@@ -30,7 +34,7 @@ const roles = ['videos', 'music', 'photos', 'games', 'inbox', 'cameras', 'backup
 // disconnectBlocker says why a share can't be disconnected yet, or nothing.
 function disconnectBlocker(binding: { consumers: string[]; proxmoxStorage?: string }) {
     if (binding.consumers.length > 0) {
-        return `Containers ${binding.consumers.join(', ')} use this share. Remove the apps that use it first.`
+        return 'Remove the apps that use this share before you disconnect it.'
     }
     if (binding.proxmoxStorage) {
         return 'Proxmox keeps its backups here. Stop using it for Proxmox backups first.'
@@ -85,81 +89,121 @@ export function StoragePage() {
     }
     return (
         <div className="flex flex-col gap-6">
-            <header>
+            <header className="flex flex-col gap-1">
                 <h1 className="page-title">Storage</h1>
                 <p className="text-sm text-muted-foreground">
-                    Give each app access to its own NAS folders. Databases, caches and temporary files stay on the local
-                    disk.
+                    Where your files live, and what fills each disk. Apps reach the NAS through their own shares.
+                    Databases, caches and temporary files stay on the local disk.
                 </p>
             </header>
-            {query.error && <p role="alert">{query.error.message}</p>}
             {query.data?.sample && (
                 <p role="status" className="text-sm text-muted-foreground">
                     Development simulation. No NAS is contacted and no host mount is created.
                 </p>
             )}
-            {query.isPending && <p>Loading shares…</p>}
-            {query.data?.bindings.map((b) => (
-                <Card key={b.id}>
-                    <CardHeader>
-                        <CardTitle>
-                            {b.id} · {b.role}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-2 text-sm">
-                        <p>
-                            {b.source} · {b.readOnly ? 'Read only' : 'Read and write'} ·{' '}
-                            {b.mounted ? 'Mounted' : 'Unavailable'}
-                        </p>
-                        <p className="text-muted-foreground">{b.path}</p>
-                        <p>Containers: {b.consumers.join(', ') || 'None'}</p>
-                        {b.role === 'backups' && !b.readOnly && (
-                            <div className="flex flex-col gap-2 rounded-md border p-3">
-                                <p>
-                                    {b.proxmoxStorage
-                                        ? `Proxmox keeps backups here as the storage ${b.proxmoxStorage}. Choose it on the Backups page.`
-                                        : 'Proxmox can keep its container backups on this share, off the disk of the host.'}
-                                </p>
-                                <Button
-                                    variant="outline"
-                                    className="self-start"
-                                    disabled={backups.isPending || (!b.mounted && !b.proxmoxStorage)}
-                                    onClick={() => backups.mutate({ id: b.id, enabled: !b.proxmoxStorage })}
-                                >
-                                    {b.proxmoxStorage ? 'Stop using for Proxmox backups' : 'Use for Proxmox backups'}
-                                </Button>
-                            </div>
-                        )}
-                        {disconnectBlocker(b) && removeID !== b.id && (
-                            <p className="text-muted-foreground">{disconnectBlocker(b)}</p>
-                        )}
-                        {removeID === b.id ? (
-                            <div className="flex items-center gap-2">
-                                <span>Disconnect this share? NAS files stay in place.</span>
-                                <Button
-                                    variant="destructive"
-                                    disabled={remove.isPending}
-                                    onClick={() => remove.mutate(b.id)}
-                                >
-                                    Disconnect
-                                </Button>
-                                <Button variant="outline" onClick={() => setRemoveID(null)}>
-                                    Cancel
-                                </Button>
-                            </div>
-                        ) : (
-                            <Button
-                                variant="outline"
-                                className="self-start"
-                                disabled={Boolean(disconnectBlocker(b))}
-                                onClick={() => setRemoveID(b.id)}
-                            >
-                                Disconnect
-                            </Button>
-                        )}
-                    </CardContent>
-                </Card>
-            ))}
+
+            <StorageSpaces bindings={bindings} />
+
+            <section className="flex flex-col gap-2.5" aria-labelledby="shares-title">
+                <h2 id="shares-title" className="section-title">
+                    NAS shares
+                </h2>
+                {query.error && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {query.error.message}
+                    </p>
+                )}
+                {query.isPending && <Skeleton className="h-24 rounded-lg" />}
+                {query.data && bindings.length === 0 && (
+                    <Card className="p-4 text-sm text-muted-foreground">
+                        No shares yet. Connect one below to give an app a folder on the NAS.
+                    </Card>
+                )}
+                {bindings.length > 0 && (
+                    <Card className="gap-0 py-0">
+                        <ul className="divide-y">
+                            {bindings.map((b) => (
+                                <li key={b.id} className="flex flex-col gap-3 px-4 py-3.5">
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-medium">{b.id}</span>
+                                                {b.role !== b.id && <Badge variant="secondary">{b.role}</Badge>}
+                                                {b.mounted ? (
+                                                    <Badge variant="success">Mounted</Badge>
+                                                ) : (
+                                                    <Badge variant="destructive">
+                                                        <AlertTriangleIcon aria-hidden="true" />
+                                                        Not mounted
+                                                    </Badge>
+                                                )}
+                                                <Badge variant="outline">
+                                                    {b.readOnly ? 'Read only' : 'Read and write'}
+                                                </Badge>
+                                            </div>
+                                            <p className="truncate text-sm text-muted-foreground">
+                                                {b.source} on {b.path}
+                                            </p>
+                                            <p className="text-sm">
+                                                {b.consumers.length > 0
+                                                    ? `Used by ${b.consumers.length === 1 ? 'container' : 'containers'} ${b.consumers.join(', ')}`
+                                                    : 'No container uses it'}
+                                            </p>
+                                        </div>
+                                        {removeID === b.id ? (
+                                            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                                                <span className="text-sm">Disconnect? NAS files stay in place.</span>
+                                                <Button
+                                                    variant="destructive"
+                                                    disabled={remove.isPending}
+                                                    onClick={() => remove.mutate(b.id)}
+                                                >
+                                                    Disconnect
+                                                </Button>
+                                                <Button variant="outline" onClick={() => setRemoveID(null)}>
+                                                    Cancel
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <Button
+                                                variant="outline"
+                                                className="self-start"
+                                                disabled={Boolean(disconnectBlocker(b))}
+                                                onClick={() => setRemoveID(b.id)}
+                                            >
+                                                Disconnect
+                                            </Button>
+                                        )}
+                                    </div>
+                                    {disconnectBlocker(b) && removeID !== b.id && (
+                                        <p className="text-xs text-muted-foreground">{disconnectBlocker(b)}</p>
+                                    )}
+                                    {b.role === 'backups' && !b.readOnly && (
+                                        <div className="flex flex-col gap-2 rounded-md bg-muted/60 p-3 text-sm sm:flex-row sm:items-center">
+                                            <p className="flex-1">
+                                                {b.proxmoxStorage
+                                                    ? `Proxmox keeps backups here as the storage ${b.proxmoxStorage}. Choose it on the Backups page.`
+                                                    : 'Proxmox can keep its container backups on this share, off the disk of the host.'}
+                                            </p>
+                                            <Button
+                                                variant="outline"
+                                                className="self-start sm:self-center"
+                                                disabled={backups.isPending || (!b.mounted && !b.proxmoxStorage)}
+                                                onClick={() => backups.mutate({ id: b.id, enabled: !b.proxmoxStorage })}
+                                            >
+                                                {b.proxmoxStorage
+                                                    ? 'Stop using for Proxmox backups'
+                                                    : 'Use for Proxmox backups'}
+                                            </Button>
+                                        </div>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
+                )}
+            </section>
+
             <Card>
                 <CardHeader>
                     <CardTitle>Connect an SMB share</CardTitle>
