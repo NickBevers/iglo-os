@@ -397,7 +397,7 @@ func TestJellyfinIsFoundByItsTagsOnly(t *testing.T) {
 	if jellyfin := appByID(t, view, "jellyfin"); jellyfin.Installed || jellyfin.VMID != 0 || view.Defaults.JellyfinVMID != 0 {
 		t.Fatalf("a container named jellyfin counted as installed: %+v, defaults %+v", jellyfin, view.Defaults)
 	}
-	if err := service.Remove(ctx, ctx, "jellyfin"); !errors.Is(err, ErrNotInstalled) {
+	if err := service.Remove(ctx, ctx, "jellyfin", "Jellyfin"); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("remove by name: %v", err)
 	}
 
@@ -579,7 +579,7 @@ func TestFailedUpdateRollsBack(t *testing.T) {
 	if err := service.Update(ctx, ctx, "media"); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Remove(ctx, ctx, "media"); !errors.Is(err, ErrBusy) {
+	if err := service.Remove(ctx, ctx, "media", "Media stack"); !errors.Is(err, ErrBusy) {
 		t.Fatalf("remove during the update: %v", err)
 	}
 	if len(pve.snapshots) != 1 || !strings.HasPrefix(pve.snapshots[0], "iglo_") || fake.actions[0] != "update media 130" {
@@ -621,7 +621,14 @@ func TestRemoveDisconnects(t *testing.T) {
 		},
 	})
 
-	if err := service.Remove(ctx, ctx, "jellyfin"); err != nil {
+	// A removal needs the app's name, typed by the user. Case and spaces
+	// around it don't count.
+	for _, confirm := range []string{"", "jelly", "Media stack"} {
+		if err := service.Remove(ctx, ctx, "jellyfin", confirm); !errors.Is(err, agent.ErrInvalidAnswers) {
+			t.Fatalf("remove with %q: %v", confirm, err)
+		}
+	}
+	if err := service.Remove(ctx, ctx, "jellyfin", " jellyfin "); err != nil {
 		t.Fatal(err)
 	}
 	fake.set(agent.AppInstallStatus{App: "jellyfin", Action: agent.ActionRemove, State: agent.UpgradeSucceeded})

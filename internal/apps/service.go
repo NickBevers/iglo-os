@@ -687,13 +687,18 @@ func (s *Service) Update(ctx context.Context, background context.Context, id str
 }
 
 // Remove removes the container of the app with its disks and snapshots. Its backups stay.
-func (s *Service) Remove(ctx context.Context, background context.Context, id string) error {
+// confirm is the app's name as the user typed it, so a stray click can't
+// remove an app.
+func (s *Service) Remove(ctx context.Context, background context.Context, id, confirm string) error {
 	if id == agent.HeadscaleApp {
 		return fmt.Errorf("%w: confirm the controller hostname before removal", agent.ErrInvalidAnswers)
 	}
 	app, guest, err := s.managedGuest(ctx, id)
 	if err != nil {
 		return err
+	}
+	if !strings.EqualFold(strings.TrimSpace(confirm), app.Name) {
+		return fmt.Errorf("%w: type %s to confirm the removal", agent.ErrInvalidAnswers, app.Name)
 	}
 	if err := s.checkIdle(ctx); err != nil {
 		return err

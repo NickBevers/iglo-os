@@ -1046,8 +1046,8 @@ export const api = {
     retryApp: (id: string) => request<void>('POST', `/apps/${id}/retry`),
     forgetAppAnswers: (id: string) => request<void>('DELETE', `/apps/${id}/answers`),
     updateApp: (id: string) => request<void>('POST', `/apps/${id}/update`),
-    removeApp: (id: string, confirm?: string) =>
-        request<void>('POST', `/apps/${id}/remove`, confirm === undefined ? undefined : { confirm }),
+    // confirm is the app's name as typed, or the controller hostname for Headscale.
+    removeApp: (id: string, confirm: string) => request<void>('POST', `/apps/${id}/remove`, { confirm }),
     vpnSettings: (id: string) => request<VpnView>('GET', `/apps/${id}/vpn`),
     changeVpn: (id: string, settings: VpnSettings) => request<void>('PUT', `/apps/${id}/vpn`, settings),
     changeFlareSolverr: (id: string, enabled: boolean) => request<void>('PUT', `/apps/${id}/flaresolverr`, { enabled }),

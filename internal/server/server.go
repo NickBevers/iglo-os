@@ -117,7 +117,7 @@ type Apps interface {
 	Retry(ctx context.Context, background context.Context, id string) error
 	Forget(ctx context.Context, id string) error
 	Update(ctx context.Context, background context.Context, id string) error
-	Remove(ctx context.Context, background context.Context, id string) error
+	Remove(ctx context.Context, background context.Context, id, confirm string) error
 	VPN(ctx context.Context, id string) (agent.VPNView, error)
 	ChangeVPN(ctx context.Context, background context.Context, id string, settings agent.VPNSettings) error
 	ChangeFlareSolverr(ctx context.Context, background context.Context, id string, enabled bool) error
