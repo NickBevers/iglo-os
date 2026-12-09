@@ -456,7 +456,7 @@ export default function ShrinkLibrarySection() {
                         <DialogDescription>
                             {confirmation?.summary}. The originals are replaced and can't be restored.
                             {confirmation?.profile === 'upscale' &&
-                                ' The paired PC does the work while it is on. Audio and subtitles are kept as they are.'}
+                                ' The paired PC does the work while it is on. Audio stays lossless, anime keeps only Japanese audio when available, and subtitles stay.'}
                         </DialogDescription>
                     </DialogHeader>
                     <label className="flex items-center gap-2 text-sm">

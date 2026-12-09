@@ -19,9 +19,18 @@ func shortSource() Probe {
 	return p
 }
 
-// upscaled is the 4K result of shortSource: HEVC Main10, every audio track
-// unchanged.
+// upscaled is the 4K result of shortSource as anime: HEVC Main10, the
+// Japanese FLAC track unchanged and the English dub gone.
 func upscaled() Probe {
+	p := shortSource()
+	p.Streams = slices.Delete(slices.Clone(p.Streams), 2, 3)
+	p.Streams[0].Codec, p.Streams[0].Pixel = "hevc", "yuv420p10le"
+	p.Streams[0].Width, p.Streams[0].Height = 3840, 2160
+	return p
+}
+
+// shortSource4K is upscaled with the English dub still in it.
+func shortSource4K() Probe {
 	p := shortSource()
 	p.Streams = slices.Clone(p.Streams)
 	p.Streams[0].Codec, p.Streams[0].Pixel = "hevc", "yuv420p10le"
@@ -70,21 +79,21 @@ func TestUpscaleArgumentsKeepAudioAndUseLibplacebo(t *testing.T) {
 		"-init_hw_device vulkan=vk -filter_hw_device vk",
 		"-filter:v:0 libplacebo=w=3840:h=2072:upscaler=ewa_lanczossharp:format=p010le:custom_shader_path=/work/job/anime4k-mode-a.glsl",
 		"-c:v:0 hevc_nvenc", "-cq:v:0 26",
-		// Both audio tracks, the dub too, copied as they are.
-		"-map 0:1 -map 0:2", "-c:a copy",
+		// The Japanese FLAC track copied as it is, without the dub.
+		"-map 0:1 -map 0:s?", "-c:a copy",
 	} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q in %s", want, args)
 		}
 	}
-	for _, unwanted := range []string{"-hwaccel", "libopus", "scale_cuda"} {
+	for _, unwanted := range []string{"-hwaccel", "libopus", "scale_cuda", "-map 0:2"} {
 		if strings.Contains(args, unwanted) {
 			t.Errorf("unexpected %q in %s", unwanted, args)
 		}
 	}
-	// Live action has no Anime4K shader.
+	// Live action has no Anime4K shader and keeps every audio track.
 	args = strings.Join(UpscaleArguments(p, "movies", "in.mkv", "out.mkv", ""), " ")
-	if strings.Contains(args, "custom_shader_path") || !strings.Contains(args, "upscaler=ewa_lanczossharp") {
+	if strings.Contains(args, "custom_shader_path") || !strings.Contains(args, "upscaler=ewa_lanczossharp") || !strings.Contains(args, "-map 0:1 -map 0:2") {
 		t.Fatalf("live action: %s", args)
 	}
 	// A shrink of the same anime still turns FLAC into Opus and drops the dub.
@@ -98,6 +107,10 @@ func TestVerifyUpscale(t *testing.T) {
 	src := shortSource()
 	if err := VerifyFor(src, upscaled(), "anime", Upscale); err != nil {
 		t.Fatal(err)
+	}
+	// An anime result that kept the dub is wrong.
+	if VerifyFor(src, shortSource4K(), "anime", Upscale) == nil {
+		t.Fatal("verify passed a result with the dub")
 	}
 	// A shrink result of the same size is no upscale.
 	same := upscaled()
