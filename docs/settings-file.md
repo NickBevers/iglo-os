@@ -19,7 +19,7 @@ backups:
   time: "03:00"
   storage: local
   exclude: []
-  keep: { daily: 7, weekly: 4, monthly: 3 }
+  keep: { daily: 3, weekly: 2, monthly: 0 }
 health:
   checks:
     - { name: Jellyfin, type: http, target: "http://192.168.1.20:8096" }
