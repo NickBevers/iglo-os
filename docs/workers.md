@@ -71,7 +71,7 @@ Remote SMB writes do not reliably generate local inotify events, so the worker
 lists the share itself. Each listing can wake the NAS disks, so timed scans
 follow admission:
 
-- With **Control Music and Video tools admission** on, a scan runs when the lease
+- With **Hold Music and Video tools jobs too** on, a scan runs when the lease
   first lets work start, then at most every 30 minutes while it holds. A held
   lease means no timed scan, so nothing outside the processing window. Gaming,
   low memory, a backup or an update hold scans like they hold jobs.
@@ -118,7 +118,7 @@ queue starts paused and requires explicit confirmation before replacing library
 files. It uses the same admission lease and interrupts shrink when held. Inbox
 imports keep their existing pause behaviour.
 
-In **Background work**, enable **Control Music and Video tools admission**. The page
+In **Background work**, enable **Hold Music and Video tools jobs too**. The page
 fills in the node of the host. This setting is independent of an Immich key.
 Set 4 GiB headroom and the desired window/timezone. A two-hour gaming hold defers new jobs.
 Existing Music and Inbox import jobs finish. Library shrink stops and requeues
