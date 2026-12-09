@@ -125,9 +125,18 @@ export function UsageCharts({ target }: { target: UsageTarget }) {
 function UsageChart({ title, points, series, timeframe, format, max, syncId }: ChartProps) {
     const latest = points.findLast((point) => point[series[0].key] !== null)
     const ticks = calendarTicks(points, timeframe)
+    // The charts share a cursor through syncId, but only the chart under the
+    // pointer, or with keyboard focus, shows its tooltip.
+    const [hovered, setHovered] = useState(false)
 
     return (
-        <figure className="flex min-w-0 flex-col gap-2">
+        <figure
+            className="flex min-w-0 flex-col gap-2"
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => setHovered(false)}
+            onFocus={() => setHovered(true)}
+            onBlur={() => setHovered(false)}
+        >
             <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                 <span className="text-muted-foreground">{title}</span>
                 {latest && (
@@ -184,7 +193,7 @@ function UsageChart({ title, points, series, timeframe, format, max, syncId }: C
                         cursor={{ stroke: 'var(--muted-foreground)', strokeWidth: 1 }}
                         content={({ active, payload }) => {
                             const point = payload?.[0]?.payload as UsagePoint | undefined
-                            if (!active || !point) {
+                            if (!active || !point || !hovered) {
                                 return null
                             }
 
