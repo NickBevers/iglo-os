@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronRightIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Card } from '@/components/ui/card'
 import {
     Dialog,
     DialogContent,
@@ -29,6 +31,7 @@ import {
     selectable,
     gb,
     kindNames,
+    libraryText,
     maxShrinkFiles,
     pageJobs,
     selectionState,
@@ -37,8 +40,19 @@ import {
     submissionPaths,
     toggleFiles,
 } from './shrink-tree'
-import { ShrinkJobList } from './shrink-jobs'
+import { DeviceCard, EmptyJobs, ShrinkJobList, type DeviceTone } from './shrink-jobs'
 import { ShrinkEncoderCard } from './shrink-encoder'
+import {
+    DeviceGrid,
+    DevicesSkeleton,
+    LibraryActionsSkeleton,
+    LibraryFooter,
+    LibraryFooterSkeleton,
+    LibraryRowsSkeleton,
+    QueueActionSkeleton,
+    QueueDetailSkeleton,
+    SectionHeading,
+} from './shrink-layout'
 
 type TreeProps = {
     profile: ShrinkProfile
@@ -68,55 +82,75 @@ function FileCheckbox({
         />
     )
 }
-function FolderRow({ folder, ...props }: { folder: LibraryFolder } & TreeProps) {
+// A row steps in by its depth in the tree, less on a phone.
+const indent = (depth: number) => ({ '--depth': depth }) as CSSProperties
+const indented = 'pr-4 pl-[calc(1rem+var(--depth)*1rem)] sm:pl-[calc(1rem+var(--depth)*1.5rem)]'
+
+// FolderRow is a kind, title or season of the library. Nested rows are
+// indented by depth, so every row spans the card and the sizes line up.
+function FolderRow({ folder, depth = 0, ...props }: { folder: LibraryFolder; depth?: number } & TreeProps) {
     const [expanded, setExpanded] = useState(false)
     const stats = props.stats.get(folder.path)!
     const name = kindNames[folder.path] ?? folder.name
     return (
         <li className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 py-2">
+            <div style={indent(depth)} className={`${indented} flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2`}>
                 <FileCheckbox name={name} files={stats.ready} selected={props.selected} select={props.select} />
                 <button
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => setExpanded(!expanded)}
-                    className="min-w-0 rounded px-1 text-left font-medium break-words focus-visible:ring-2 focus-visible:ring-ring"
+                    className="-mx-1 flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left font-medium break-words hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                    {expanded ? '▾' : '▸'} {name}
+                    <ChevronRightIcon
+                        aria-hidden="true"
+                        className={`size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
+                    />
+                    <span className="min-w-0">{name}</span>
                 </button>
-                <span className="text-sm text-muted-foreground">
-                    {gb(stats.bytes)} · about {gb(stats.after)} after
+                <span className="basis-full pl-12 text-sm text-muted-foreground tabular-nums sm:basis-auto sm:pl-0">
+                    {gb(stats.bytes)}, about {gb(stats.after)} after
                 </span>
             </div>
             {expanded && (
-                <ul className="ml-4 border-l pl-3">
+                <ul className="divide-y border-t">
                     {(folder.folders ?? []).map((child) => (
-                        <FolderRow key={child.path} folder={child} {...props} />
+                        <FolderRow key={child.path} folder={child} depth={depth + 1} {...props} />
                     ))}
                     {(folder.files ?? []).map((file) => (
-                        <li key={file.path} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                            <FileCheckbox
-                                name={file.path}
-                                files={selectable(file, props.profile) ? [file] : []}
-                                selected={props.selected}
-                                select={props.select}
-                            />
-                            <span className="min-w-0 break-all">{file.path.split('/').at(-1)}</span>
-                            <span className="text-muted-foreground">
-                                {gb(file.bytes)} · about {gb(estimate(file, props.profile))} after ·{' '}
-                                {props.profile === 'upscale' ? (
-                                    file.upscalable ? (
-                                        'can be upscaled on the PC'
+                        <li
+                            key={file.path}
+                            style={indent(depth + 1)}
+                            className={`${indented} flex flex-wrap items-start gap-x-3 gap-y-0.5 py-2 text-sm`}
+                        >
+                            <span className="flex h-5 items-center">
+                                <FileCheckbox
+                                    name={file.path}
+                                    files={selectable(file, props.profile) ? [file] : []}
+                                    selected={props.selected}
+                                    select={props.select}
+                                />
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-all">{file.path.split('/').at(-1)}</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {props.profile === 'upscale' ? (
+                                        file.upscalable ? (
+                                            'can be upscaled on the PC'
+                                        ) : (
+                                            'not upscalable'
+                                        )
                                     ) : (
-                                        'not upscalable'
-                                    )
-                                ) : (
-                                    <>
-                                        {file.status === 'small' ? 'already small' : file.status}
-                                        {file.reason && `: ${file.reason}`}
-                                        {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
-                                    </>
-                                )}
+                                        <>
+                                            {file.status === 'small' ? 'already small' : file.status}
+                                            {file.reason && `: ${file.reason}`}
+                                            {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
+                                        </>
+                                    )}
+                                </span>
+                            </span>
+                            <span className="basis-full pl-7 text-muted-foreground tabular-nums sm:basis-auto sm:pl-0">
+                                {gb(file.bytes)}, about {gb(estimate(file, props.profile))} after
                             </span>
                         </li>
                     ))}
@@ -236,49 +270,146 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
         finished > finishedJobs(pageQueue).length
             ? `Clear finished, also on ${mode === 'upscale' ? 'Shrink' : 'Upscale'} (${finished})`
             : `Clear finished (${finished})`
+    const running = pageQueue.filter((job) => job.state === 'running').length
+    const waitingJobs = devices.local.length + devices.remote.length - running
+    // While a query loads, its parts show the same skeletons as the loading page.
+    const libraryLoading = !library.data && !library.error
+    const queueLoading = !queue.data && !queue.error
+    const queueDetail = !queue.data
+        ? queueLoading && <QueueDetailSkeleton />
+        : queue.data.paused
+          ? mode === 'upscale'
+              ? 'The queue is paused, so upscales wait too.'
+              : 'Paused. Jobs wait until you resume the queue.'
+          : running + waitingJobs === 0
+            ? mode === 'upscale'
+                ? 'No upscales running or waiting.'
+                : 'No shrinks running or waiting.'
+            : `${running} running, ${waitingJobs} waiting`
+    const localStatus = !queue.data
+        ? ''
+        : queue.data.paused
+          ? 'Paused'
+          : !queue.data.admitted
+            ? 'Waiting for background work'
+            : devices.local.some((job) => job.state === 'running')
+              ? 'Working'
+              : 'Ready'
+    const localTone: DeviceTone =
+        localStatus === 'Working' ? 'working' : localStatus === 'Ready' ? 'ready' : localStatus ? 'held' : 'away'
     return (
-        <section aria-labelledby="shrink-heading" className="flex flex-col gap-4">
-            <h2 id="shrink-heading" className="text-xl font-semibold">
-                Library
-            </h2>
-            <p className="text-sm text-muted-foreground">
-                {mode === 'upscale'
-                    ? 'The PC scales the video to 4K, with Anime4K for anime, and encodes it to HEVC. Audio stays lossless, anime keeps only Japanese audio when available, and subtitles stay.'
-                    : 'The GPU re-encodes to HEVC. Anime keeps only Japanese audio when available. Subtitles and fonts stay.'}
-            </p>
-            {mode === 'upscale' && queue.data && !queue.data.encoder && (
-                <p role="status" className="text-sm">
-                    Pair the PC below first. Files only show as upscalable once it is paired.
-                </p>
-            )}
-            {(library.isPending || queue.isPending) && <p>Loading the library…</p>}
+        <div className="flex flex-col gap-8">
             {(library.error || queue.error) && (
-                <p role="alert">
-                    {library.error?.message || queue.error?.message}. Install Video tools from Apps and start its
-                    container first.
-                </p>
+                <Alert variant="destructive">
+                    <AlertDescription>
+                        <p role="alert">
+                            {library.error?.message || queue.error?.message}. Install Video tools from Apps and start
+                            its container first.
+                        </p>
+                    </AlertDescription>
+                </Alert>
             )}
-            <Card>
-                <CardContent className="flex flex-col gap-4 pt-6">
-                    <div className="flex flex-wrap items-center gap-3">
+            <section aria-labelledby="shrink-queue" className="flex flex-col gap-3">
+                <SectionHeading id="shrink-queue" title="Queue" detail={queueDetail}>
+                    {queue.data && (mode === 'shrink' || queue.data.paused) && (
+                        <Button
+                            variant="outline"
+                            disabled={change.isPending}
+                            onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
+                        >
+                            {queue.data.paused ? 'Resume queue' : 'Pause queue'}
+                        </Button>
+                    )}
+                    {queueLoading && <QueueActionSkeleton mode={mode} />}
+                </SectionHeading>
+                {queue.data ? (
+                    <DeviceGrid mode={mode}>
                         {mode === 'shrink' && (
-                            <>
-                                <label htmlFor="shrink-profile">Profile</label>
-                                <select
-                                    id="shrink-profile"
-                                    value={profile}
-                                    onChange={(e) => {
-                                        setProfile(e.target.value as ShrinkProfile)
-                                        // Shrinkable and upscalable files differ.
-                                        setSelected(new Set())
-                                    }}
-                                    className="rounded-md border bg-background p-2 text-sm"
-                                >
-                                    <option value="standard">Standard (about 0.27 GB per 24-minute episode)</option>
-                                    <option value="high">High (about 0.37 GB per 24-minute episode)</option>
-                                </select>
-                            </>
+                            <DeviceCard
+                                name="Elite Mini"
+                                status={localStatus}
+                                tone={localTone}
+                                description="Shrinks on this server's GPU. 4K files go to the PC."
+                                notes={
+                                    waiting && (
+                                        <>
+                                            <p>
+                                                {workloads.data?.workerReason ||
+                                                    'Gaming, the work window and host memory can hold shrinking.'}
+                                            </p>
+                                            {workloads.data?.settings.workers && workloads.data.settings.window && (
+                                                <p>
+                                                    Shrinking runs between {workloads.data.settings.start} and{' '}
+                                                    {workloads.data.settings.end}
+                                                    {workloads.data.settings.timezone
+                                                        ? ` (${workloads.data.settings.timezone})`
+                                                        : ''}
+                                                    .
+                                                </p>
+                                            )}
+                                        </>
+                                    )
+                                }
+                            >
+                                {devices.local.length === 0 ? (
+                                    <EmptyJobs>No jobs waiting.</EmptyJobs>
+                                ) : (
+                                    <ShrinkJobList jobs={devices.local} {...jobActions} />
+                                )}
+                            </DeviceCard>
                         )}
+                        <ShrinkEncoderCard
+                            encoder={queue.data.encoder}
+                            upscale={mode === 'upscale'}
+                            elsewhere={elsewhere}
+                        >
+                            {devices.remote.length > 0 ? (
+                                <ShrinkJobList jobs={devices.remote} {...jobActions} />
+                            ) : undefined}
+                        </ShrinkEncoderCard>
+                    </DeviceGrid>
+                ) : (
+                    queueLoading && <DevicesSkeleton mode={mode} />
+                )}
+            </section>
+            <section aria-labelledby="shrink-library" className="flex flex-col gap-3">
+                <SectionHeading
+                    id="shrink-library"
+                    title="Library"
+                    detail={
+                        <>
+                            <p>{libraryText[mode]}</p>
+                            <p>
+                                Last scanned:{' '}
+                                {library.data?.scannedAt
+                                    ? new Date(library.data.scannedAt).toLocaleString()
+                                    : library.data
+                                      ? 'Not yet scanned'
+                                      : '…'}
+                            </p>
+                        </>
+                    }
+                >
+                    {libraryLoading && <LibraryActionsSkeleton mode={mode} />}
+                    {!libraryLoading && mode === 'shrink' && (
+                        <div className="flex w-full min-w-0 items-center gap-2 text-sm sm:w-auto">
+                            <label htmlFor="shrink-profile">Profile</label>
+                            <select
+                                id="shrink-profile"
+                                value={profile}
+                                onChange={(e) => {
+                                    setProfile(e.target.value as ShrinkProfile)
+                                    // Shrinkable and upscalable files differ.
+                                    setSelected(new Set())
+                                }}
+                                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
+                            >
+                                <option value="standard">Standard (about 0.27 GB per 24-minute episode)</option>
+                                <option value="high">High (about 0.37 GB per 24-minute episode)</option>
+                            </select>
+                        </div>
+                    )}
+                    {!libraryLoading && (
                         <Button
                             variant="outline"
                             disabled={change.isPending || scanning}
@@ -296,190 +427,145 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                         >
                             {scanning ? 'Scanning…' : 'Scan library'}
                         </Button>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                        Last scanned:{' '}
-                        {library.data?.scannedAt
-                            ? new Date(library.data.scannedAt).toLocaleString()
-                            : 'Not yet scanned'}
+                    )}
+                </SectionHeading>
+                {mode === 'upscale' && queue.data && !queue.data.encoder && (
+                    <p role="status" className="text-sm">
+                        Pair the PC above first. Files only show as upscalable once it is paired.
                     </p>
-                    {library.data?.error && <p role="alert">{library.data.error}</p>}
-                    <ul aria-label="Library folders" className="divide-y">
-                        {(library.data?.kinds ?? []).map((folder) => (
-                            <FolderRow
-                                key={folder.path}
-                                folder={folder}
-                                profile={profile}
-                                selected={selected}
-                                select={(files) => setSelected((current) => toggleFiles(files, current))}
-                                stats={stats}
-                            />
-                        ))}
-                    </ul>
-                    <p aria-live="polite" className="text-sm">
-                        {summary}
-                    </p>
-                    <p className="text-sm text-muted-foreground" aria-live="polite">
-                        {files.length > maxShrinkFiles
-                            ? `Select fewer files. You can shrink up to ${maxShrinkFiles} files at a time.`
-                            : `Up to ${maxShrinkFiles} files per submission. The queue must have room for them.`}
-                    </p>
-                    <Button
-                        ref={trigger}
-                        className="self-start"
-                        disabled={files.length === 0 || files.length > maxShrinkFiles || change.isPending || scanning}
-                        onClick={() => {
-                            setUnderstood(false)
-                            setConfirmation({
-                                paths: submissionPaths(
-                                    library.data?.kinds ?? [],
-                                    new Set(files.map((f) => f.path)),
-                                    profile,
-                                ),
-                                profile,
-                                summary,
-                            })
-                        }}
-                    >
-                        {profile === 'upscale' ? 'Upscale…' : 'Shrink…'}
-                    </Button>
-                </CardContent>
-            </Card>
-            {refused.length > 0 && (
-                <div role="status">
-                    <h3 className="font-semibold">Refused titles</h3>
-                    <ul>
-                        {refused.map((item) => (
-                            <li key={item.path} className="text-sm break-words">
-                                {item.title}: {item.reason}
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            )}
-            {mode === 'upscale' && queue.data?.paused && (
-                <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
-                    <p>The queue is paused, so upscales wait too.</p>
-                    <Button
-                        variant="outline"
-                        disabled={change.isPending}
-                        onClick={() => change.mutate(() => api.shrinkSettings(false))}
-                    >
-                        Resume queue
-                    </Button>
-                </div>
-            )}
-            {mode === 'shrink' && queue.data && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Shrink jobs</CardTitle>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        <Button
-                            variant="outline"
-                            className="self-start"
-                            disabled={change.isPending}
-                            onClick={() => change.mutate(() => api.shrinkSettings(!queue.data!.paused))}
-                        >
-                            {queue.data.paused ? 'Resume queue' : 'Pause queue'}
-                        </Button>
-                        {/* An older worker has no autoAnime and would refuse the setting. */}
-                        {queue.data.autoAnime !== undefined && (
-                            <div className="flex flex-col gap-1">
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <label htmlFor="shrink-auto">Shrink new anime automatically</label>
-                                    <select
-                                        id="shrink-auto"
-                                        aria-describedby="shrink-auto-help"
-                                        value={queue.data.autoAnime ?? ''}
-                                        disabled={change.isPending}
-                                        onChange={(e) =>
-                                            change.mutate(() => api.autoShrink(e.target.value as AutoShrinkProfile))
-                                        }
-                                        className="rounded-md border bg-background p-2 text-sm"
-                                    >
-                                        <option value="">Off</option>
-                                        <option value="standard">Standard</option>
-                                        <option value="high">High</option>
-                                    </select>
-                                </div>
-                                <p id="shrink-auto-help" className="text-sm text-muted-foreground">
-                                    Every 30 minutes while no shrink job is waiting, ready anime files that would save
-                                    at least 60 percent join the queue. The originals are replaced. A file is only
-                                    queued once, unless it changes.
-                                </p>
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-            )}
-            {mode === 'shrink' && queue.data && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Elite Mini</CardTitle>
-                        <div role="status" className="flex flex-col gap-1 text-sm">
-                            <p className="font-medium">
-                                {queue.data.paused
-                                    ? 'Paused'
-                                    : !queue.data.admitted
-                                      ? 'Waiting for background work'
-                                      : devices.local.some((job) => job.state === 'running')
-                                        ? 'Working'
-                                        : 'Ready'}
-                            </p>
-                            {waiting && (
-                                <>
-                                    <p className="text-muted-foreground">
-                                        {workloads.data?.workerReason ||
-                                            'Gaming, the work window and host memory can hold shrinking.'}
-                                    </p>
-                                    {workloads.data?.settings.workers && workloads.data.settings.window && (
-                                        <p className="text-muted-foreground">
-                                            Shrinking runs between {workloads.data.settings.start} and{' '}
-                                            {workloads.data.settings.end}
-                                            {workloads.data.settings.timezone
-                                                ? ` (${workloads.data.settings.timezone})`
-                                                : ''}
-                                            .
-                                        </p>
-                                    )}
-                                </>
-                            )}
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        {devices.local.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">No jobs waiting.</p>
+                )}
+                {library.data?.error && (
+                    <Alert variant="destructive">
+                        <AlertDescription>
+                            <p role="alert">{library.data.error}</p>
+                        </AlertDescription>
+                    </Alert>
+                )}
+                <Card className="gap-0 py-0">
+                    {!libraryLoading ? (
+                        <ul aria-label="Library folders" className="divide-y">
+                            {(library.data?.kinds ?? []).map((folder) => (
+                                <FolderRow
+                                    key={folder.path}
+                                    folder={folder}
+                                    profile={profile}
+                                    selected={selected}
+                                    select={(files) => setSelected((current) => toggleFiles(files, current))}
+                                    stats={stats}
+                                />
+                            ))}
+                        </ul>
+                    ) : (
+                        <LibraryRowsSkeleton />
+                    )}
+                    <LibraryFooter>
+                        {libraryLoading ? (
+                            <LibraryFooterSkeleton />
                         ) : (
-                            <ShrinkJobList jobs={devices.local} {...jobActions} />
+                            <>
+                                <div className="flex min-w-0 flex-col gap-0.5">
+                                    <p aria-live="polite" className="text-sm font-medium">
+                                        {summary}
+                                    </p>
+                                    <p className="text-sm text-muted-foreground" aria-live="polite">
+                                        {files.length > maxShrinkFiles
+                                            ? `Select fewer files. You can shrink up to ${maxShrinkFiles} files at a time.`
+                                            : `Up to ${maxShrinkFiles} files per submission. The queue must have room for them.`}
+                                    </p>
+                                </div>
+                                <Button
+                                    ref={trigger}
+                                    disabled={
+                                        files.length === 0 ||
+                                        files.length > maxShrinkFiles ||
+                                        change.isPending ||
+                                        scanning
+                                    }
+                                    onClick={() => {
+                                        setUnderstood(false)
+                                        setConfirmation({
+                                            paths: submissionPaths(
+                                                library.data?.kinds ?? [],
+                                                new Set(files.map((f) => f.path)),
+                                                profile,
+                                            ),
+                                            profile,
+                                            summary,
+                                        })
+                                    }}
+                                >
+                                    {profile === 'upscale' ? 'Upscale…' : 'Shrink…'}
+                                </Button>
+                            </>
                         )}
-                    </CardContent>
+                    </LibraryFooter>
                 </Card>
-            )}
-            {queue.data && (
-                <ShrinkEncoderCard encoder={queue.data.encoder} upscale={mode === 'upscale'} elsewhere={elsewhere}>
-                    {devices.remote.length > 0 ? <ShrinkJobList jobs={devices.remote} {...jobActions} /> : undefined}
-                </ShrinkEncoderCard>
+                {refused.length > 0 && (
+                    <Alert role="status">
+                        <AlertTitle>
+                            <h3>Refused titles</h3>
+                        </AlertTitle>
+                        <AlertDescription>
+                            <ul>
+                                {refused.map((item) => (
+                                    <li key={item.path} className="break-words">
+                                        {item.title}: {item.reason}
+                                    </li>
+                                ))}
+                            </ul>
+                        </AlertDescription>
+                    </Alert>
+                )}
+            </section>
+            {/* An older worker has no autoAnime and would refuse the setting. */}
+            {mode === 'shrink' && queue.data && queue.data.autoAnime !== undefined && (
+                <section aria-labelledby="shrink-auto-heading" className="flex flex-col gap-3">
+                    <SectionHeading id="shrink-auto-heading" title="Automatic shrinking" />
+                    <Card className="gap-2 px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <label htmlFor="shrink-auto" className="font-medium">
+                                Shrink new anime automatically
+                            </label>
+                            <select
+                                id="shrink-auto"
+                                aria-describedby="shrink-auto-help"
+                                value={queue.data.autoAnime ?? ''}
+                                disabled={change.isPending}
+                                onChange={(e) =>
+                                    change.mutate(() => api.autoShrink(e.target.value as AutoShrinkProfile))
+                                }
+                                className="h-8 rounded-md border bg-background px-2 text-sm"
+                            >
+                                <option value="">Off</option>
+                                <option value="standard">Standard</option>
+                                <option value="high">High</option>
+                            </select>
+                        </div>
+                        <p id="shrink-auto-help" className="text-sm text-muted-foreground">
+                            Every 30 minutes while no shrink job is waiting, ready anime files that would save at least
+                            60 percent join the queue. The originals are replaced. A file is only queued once, unless it
+                            changes.
+                        </p>
+                    </Card>
+                </section>
             )}
             {queue.data && devices.finished.length > 0 && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Finished ({devices.finished.length})</CardTitle>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-3">
+                <section aria-labelledby="shrink-finished" className="flex flex-col gap-3">
+                    <SectionHeading id="shrink-finished" title={`Finished (${devices.finished.length})`}>
                         {finished > 0 && (
                             <Button
                                 variant="outline"
-                                className="self-start"
                                 disabled={change.isPending}
                                 onClick={() => change.mutate(api.clearShrink)}
                             >
                                 {clearLabel}
                             </Button>
                         )}
+                    </SectionHeading>
+                    <Card className="gap-0 py-0">
                         <ShrinkJobList jobs={devices.finished} {...jobActions} />
-                    </CardContent>
-                </Card>
+                    </Card>
+                </section>
             )}
             <Dialog
                 open={confirmation !== null}
@@ -529,6 +615,6 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </section>
+        </div>
     )
 }

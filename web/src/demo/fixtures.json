@@ -638,6 +638,862 @@
    "sample": true,
    "storageReady": true
   },
+  "/inbox/library": {
+   "kinds": [
+    {
+     "files": null,
+     "folders": [
+      {
+       "files": null,
+       "folders": [
+        {
+         "files": [
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1420000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 525400000,
+            "standard": 383400000,
+            "upscale": 3100000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Frieren/Season 01/Frieren - S01E01.mkv",
+           "status": "ready",
+           "upscalable": true
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1420000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 525400000,
+            "standard": 383400000,
+            "upscale": 3100000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Frieren/Season 01/Frieren - S01E02.mkv",
+           "status": "ready",
+           "upscalable": true
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1420000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 525400000,
+            "standard": 383400000,
+            "upscale": 3100000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Frieren/Season 01/Frieren - S01E03.mkv",
+           "status": "ready",
+           "upscalable": true
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1420000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 525400000,
+            "standard": 383400000,
+            "upscale": 3100000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Frieren/Season 01/Frieren - S01E04.mkv",
+           "status": "ready",
+           "upscalable": true
+          }
+         ],
+         "folders": null,
+         "name": "Season 01",
+         "path": "anime/Frieren/Season 01"
+        }
+       ],
+       "name": "Frieren",
+       "path": "anime/Frieren"
+      },
+      {
+       "files": null,
+       "folders": [
+        {
+         "files": [
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1180000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 436600000,
+            "standard": 318600000,
+            "upscale": 2600000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Mushishi/Season 01/Mushishi - S01E01.mkv",
+           "status": "ready",
+           "upscalable": true
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1180000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 436600000,
+            "standard": 318600000,
+            "upscale": 2600000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Mushishi/Season 01/Mushishi - S01E02.mkv",
+           "status": "ready",
+           "upscalable": true
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1180000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 436600000,
+            "standard": 318600000,
+            "upscale": 2600000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Mushishi/Season 01/Mushishi - S01E03.mkv",
+           "status": "ready",
+           "upscalable": true
+          }
+         ],
+         "folders": null,
+         "name": "Season 01",
+         "path": "anime/Mushishi/Season 01"
+        },
+        {
+         "files": [
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 310000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 310000000,
+            "standard": 310000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Mushishi/Season 02/Mushishi - S02E01.mkv",
+           "status": "small"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 310000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 310000000,
+            "standard": 310000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Mushishi/Season 02/Mushishi - S02E02.mkv",
+           "status": "small"
+          }
+         ],
+         "folders": null,
+         "name": "Season 02",
+         "path": "anime/Mushishi/Season 02"
+        }
+       ],
+       "name": "Mushishi",
+       "path": "anime/Mushishi"
+      },
+      {
+       "files": null,
+       "folders": [
+        {
+         "files": [
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 360000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 360000000,
+            "standard": 360000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Dungeon Meshi/Season 01/Dungeon Meshi - S01E01.mkv",
+           "status": "done"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 360000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 360000000,
+            "standard": 360000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Dungeon Meshi/Season 01/Dungeon Meshi - S01E02.mkv",
+           "status": "done"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 360000000,
+           "codec": "h264",
+           "duration": 1440,
+           "estimates": {
+            "high": 360000000,
+            "standard": 360000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "anime/Dungeon Meshi/Season 01/Dungeon Meshi - S01E03.mkv",
+           "status": "done"
+          }
+         ],
+         "folders": null,
+         "name": "Season 01",
+         "path": "anime/Dungeon Meshi/Season 01"
+        }
+       ],
+       "name": "Dungeon Meshi",
+       "path": "anime/Dungeon Meshi"
+      }
+     ],
+     "name": "anime",
+     "path": "anime"
+    },
+    {
+     "files": null,
+     "folders": [
+      {
+       "files": null,
+       "folders": [
+        {
+         "files": [
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 4600000000,
+           "codec": "hevc",
+           "duration": 1440,
+           "estimates": {
+            "high": 1702000000,
+            "standard": 1242000000
+           },
+           "hdr": false,
+           "height": 2160,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "series/Severance/Season 01/Severance - S01E01.mkv",
+           "reason": "Dolby Vision",
+           "status": "skipped"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 4600000000,
+           "codec": "hevc",
+           "duration": 1440,
+           "estimates": {
+            "high": 1702000000,
+            "standard": 1242000000
+           },
+           "hdr": false,
+           "height": 2160,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "series/Severance/Season 01/Severance - S01E02.mkv",
+           "reason": "Dolby Vision",
+           "status": "skipped"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 4600000000,
+           "codec": "hevc",
+           "duration": 1440,
+           "estimates": {
+            "high": 1702000000,
+            "standard": 1242000000
+           },
+           "hdr": false,
+           "height": 2160,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "series/Severance/Season 01/Severance - S01E03.mkv",
+           "reason": "Dolby Vision",
+           "status": "skipped"
+          }
+         ],
+         "folders": null,
+         "name": "Season 01",
+         "path": "series/Severance/Season 01"
+        }
+       ],
+       "name": "Severance",
+       "path": "series/Severance"
+      },
+      {
+       "files": null,
+       "folders": [
+        {
+         "files": [
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1900000000,
+           "codec": "h264",
+           "duration": 2820,
+           "estimates": {
+            "high": 703000000,
+            "standard": 513000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "series/Taskmaster/Season 15/Taskmaster - S15E01.mkv",
+           "status": "ready"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1900000000,
+           "codec": "h264",
+           "duration": 2820,
+           "estimates": {
+            "high": 703000000,
+            "standard": 513000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "series/Taskmaster/Season 15/Taskmaster - S15E02.mkv",
+           "status": "ready"
+          },
+          {
+           "audio": [
+            {
+             "channels": 2,
+             "codec": "flac",
+             "index": 1,
+             "language": "jpn"
+            }
+           ],
+           "bitDepth": 8,
+           "bytes": 1900000000,
+           "codec": "h264",
+           "duration": 2820,
+           "estimates": {
+            "high": 703000000,
+            "standard": 513000000
+           },
+           "hdr": false,
+           "height": 1080,
+           "modified": "2026-09-14T20:11:00Z",
+           "path": "series/Taskmaster/Season 15/Taskmaster - S15E03.mkv",
+           "status": "ready"
+          }
+         ],
+         "folders": null,
+         "name": "Season 15",
+         "path": "series/Taskmaster/Season 15"
+        }
+       ],
+       "name": "Taskmaster",
+       "path": "series/Taskmaster"
+      }
+     ],
+     "name": "series",
+     "path": "series"
+    },
+    {
+     "files": null,
+     "folders": [
+      {
+       "files": [
+        {
+         "audio": [
+          {
+           "channels": 2,
+           "codec": "flac",
+           "index": 1,
+           "language": "jpn"
+          }
+         ],
+         "bitDepth": 8,
+         "bytes": 38400000000,
+         "codec": "hevc",
+         "duration": 9960,
+         "encoder": "remote",
+         "estimates": {
+          "high": 14800000000,
+          "standard": 11200000000
+         },
+         "hdr": false,
+         "height": 2160,
+         "modified": "2026-09-14T20:11:00Z",
+         "path": "movies/Dune Part Two (2024)/Dune Part Two (2024).mkv",
+         "status": "ready"
+        }
+       ],
+       "folders": null,
+       "name": "Dune Part Two (2024)",
+       "path": "movies/Dune Part Two (2024)"
+      },
+      {
+       "files": [
+        {
+         "audio": [
+          {
+           "channels": 2,
+           "codec": "flac",
+           "index": 1,
+           "language": "jpn"
+          }
+         ],
+         "bitDepth": 8,
+         "bytes": 9800000000,
+         "codec": "h264",
+         "duration": 6240,
+         "estimates": {
+          "high": 2600000000,
+          "standard": 1900000000
+         },
+         "hdr": false,
+         "height": 1080,
+         "modified": "2026-09-14T20:11:00Z",
+         "path": "movies/Paddington 2 (2017)/Paddington 2 (2017).mkv",
+         "status": "ready"
+        }
+       ],
+       "folders": null,
+       "name": "Paddington 2 (2017)",
+       "path": "movies/Paddington 2 (2017)"
+      }
+     ],
+     "name": "movies",
+     "path": "movies"
+    },
+    {
+     "files": null,
+     "folders": [
+      {
+       "files": [
+        {
+         "audio": [
+          {
+           "channels": 2,
+           "codec": "flac",
+           "index": 1,
+           "language": "jpn"
+          }
+         ],
+         "bitDepth": 8,
+         "bytes": 7900000000,
+         "codec": "h264",
+         "duration": 7440,
+         "estimates": {
+          "high": 2800000000,
+          "standard": 2100000000,
+          "upscale": 19500000000
+         },
+         "hdr": false,
+         "height": 1080,
+         "modified": "2026-09-14T20:11:00Z",
+         "path": "anime-movies/Akira (1988)/Akira (1988).mkv",
+         "status": "ready",
+         "upscalable": true
+        }
+       ],
+       "folders": null,
+       "name": "Akira (1988)",
+       "path": "anime-movies/Akira (1988)"
+      },
+      {
+       "files": [
+        {
+         "audio": [
+          {
+           "channels": 2,
+           "codec": "flac",
+           "index": 1,
+           "language": "jpn"
+          }
+         ],
+         "bitDepth": 8,
+         "bytes": 5200000000,
+         "codec": "h264",
+         "duration": 4860,
+         "estimates": {
+          "high": 1800000000,
+          "standard": 1300000000,
+          "upscale": 12400000000
+         },
+         "hdr": false,
+         "height": 1080,
+         "modified": "2026-09-14T20:11:00Z",
+         "path": "anime-movies/Perfect Blue (1997)/Perfect Blue (1997).mkv",
+         "status": "ready",
+         "upscalable": true
+        }
+       ],
+       "folders": null,
+       "name": "Perfect Blue (1997)",
+       "path": "anime-movies/Perfect Blue (1997)"
+      },
+      {
+       "files": [
+        {
+         "audio": [
+          {
+           "channels": 2,
+           "codec": "flac",
+           "index": 1,
+           "language": "jpn"
+          }
+         ],
+         "bitDepth": 8,
+         "bytes": 6400000000,
+         "codec": "h264",
+         "duration": 6360,
+         "estimates": {
+          "high": 2200000000,
+          "standard": 1600000000,
+          "upscale": 15100000000
+         },
+         "hdr": false,
+         "height": 1080,
+         "modified": "2026-09-14T20:11:00Z",
+         "path": "anime-movies/Your Name (2016)/Your Name (2016).mkv",
+         "status": "ready",
+         "upscalable": true
+        }
+       ],
+       "folders": null,
+       "name": "Your Name (2016)",
+       "path": "anime-movies/Your Name (2016)"
+      }
+     ],
+     "name": "anime-movies",
+     "path": "anime-movies"
+    }
+   ],
+   "scannedAt": "2026-10-30T08:52:10Z",
+   "scanning": false
+  },
+  "/inbox/shrink": {
+   "admitted": true,
+   "autoAnime": "standard",
+   "encoder": {
+    "job": "u1",
+    "lastSeen": "2026-10-30T09:38:10Z",
+    "name": "Home PC",
+    "pairedAt": "2026-10-20T18:00:00Z",
+    "progress": 0.34
+   },
+   "jobs": [
+    {
+     "finishedAt": "2026-10-30T07:12:00Z",
+     "id": "s1",
+     "path": "anime/Dungeon Meshi/Season 01/Dungeon Meshi - S01E01.mkv",
+     "profile": "standard",
+     "progress": 1,
+     "rescanned": true,
+     "resultBytes": 360000000,
+     "savedBytes": 1040000000,
+     "sourceBytes": 1400000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "done"
+    },
+    {
+     "finishedAt": "2026-10-30T07:40:00Z",
+     "id": "s2",
+     "path": "anime/Dungeon Meshi/Season 01/Dungeon Meshi - S01E02.mkv",
+     "profile": "standard",
+     "progress": 1,
+     "rescanned": true,
+     "resultBytes": 350000000,
+     "savedBytes": 1029999999,
+     "sourceBytes": 1380000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "done"
+    },
+    {
+     "finishedAt": "2026-10-30T08:02:00Z",
+     "id": "s3",
+     "path": "anime/Dungeon Meshi/Season 01/Dungeon Meshi - S01E03.mkv",
+     "profile": "standard",
+     "progress": 1,
+     "rescanned": true,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 330000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "not-smaller"
+    },
+    {
+     "id": "s4",
+     "path": "series/Taskmaster/Season 15/Taskmaster - S15E01.mkv",
+     "profile": "high",
+     "progress": 0.62,
+     "rescanned": false,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 1900000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "running"
+    },
+    {
+     "id": "s5",
+     "path": "series/Taskmaster/Season 15/Taskmaster - S15E02.mkv",
+     "profile": "high",
+     "progress": 0,
+     "rescanned": false,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 1900000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "queued"
+    },
+    {
+     "id": "s6",
+     "path": "series/Taskmaster/Season 15/Taskmaster - S15E03.mkv",
+     "profile": "high",
+     "progress": 0,
+     "rescanned": false,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 1900000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "queued"
+    },
+    {
+     "encoder": "remote",
+     "id": "s7",
+     "path": "movies/Dune Part Two (2024)/Dune Part Two (2024).mkv",
+     "profile": "standard",
+     "progress": 0,
+     "rescanned": false,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 38400000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "queued"
+    },
+    {
+     "encoder": "remote",
+     "id": "u1",
+     "path": "anime-movies/Akira (1988)/Akira (1988).mkv",
+     "profile": "upscale",
+     "progress": 0.34,
+     "rescanned": false,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 7900000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "running"
+    },
+    {
+     "encoder": "remote",
+     "id": "u2",
+     "path": "anime-movies/Perfect Blue (1997)/Perfect Blue (1997).mkv",
+     "profile": "upscale",
+     "progress": 0,
+     "rescanned": false,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 5200000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "queued"
+    },
+    {
+     "encoder": "remote",
+     "finishedAt": "2026-10-29T22:31:00Z",
+     "id": "u3",
+     "path": "anime/Frieren/Season 01/Frieren - S01E01.mkv",
+     "profile": "upscale",
+     "progress": 1,
+     "rescanned": true,
+     "resultBytes": 3050000000,
+     "savedBytes": 0,
+     "sourceBytes": 1420000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "done"
+    },
+    {
+     "encoder": "remote",
+     "error": "The PC stopped answering during the encode.",
+     "finishedAt": "2026-10-29T23:02:00Z",
+     "id": "u4",
+     "path": "anime/Frieren/Season 01/Frieren - S01E02.mkv",
+     "profile": "upscale",
+     "progress": 0.1,
+     "rescanned": true,
+     "resultBytes": 0,
+     "savedBytes": 0,
+     "sourceBytes": 1420000000,
+     "sourceModified": "2026-09-14T20:11:00Z",
+     "state": "failed"
+    }
+   ],
+   "paused": false
+  },
   "/jellyfin": {
    "albums": 97,
    "configured": true,
