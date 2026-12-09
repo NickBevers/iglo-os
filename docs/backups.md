@@ -2,7 +2,7 @@
 
 The Backups page makes a normal Proxmox backup job (`iglo-backup`), so it also runs while Iglo-OS is down, and you can see it in the Proxmox UI.
 
-- Choose the days, the time, the storage and how many daily, weekly and monthly backups to keep. By default, every guest is backed up at 03:00 on `local`, the disk of the host. Keep them on the NAS instead, see below.
+- Choose the days, the time, the storage and how many daily, weekly and monthly backups to keep. By default, every guest is backed up at 03:00 on `local`, the disk of the host, and the job keeps 3 daily and 2 weekly backups. Photos keeps a longer history in its own backup, see [Photos](photos.md). Keep them on the NAS instead, see below.
 - New containers and VMs are included automatically. Turn one off with its switch.
 - Back up one guest now, restore a backup or delete it. A restore shuts the guest down, restores it to the storage of its current disk, and starts it again. The host agent restores containers, as root: Proxmox lets only `root@pam` restore a bind mount, and every app container has one, for a NAS share or its secrets (pve-container `7d99e49`).
 - **Test** a container backup without touching the container: see below.

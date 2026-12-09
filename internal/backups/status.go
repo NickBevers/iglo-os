@@ -16,10 +16,11 @@ import (
 var schedulePattern = regexp.MustCompile(`^(?:((?:mon|tue|wed|thu|fri|sat|sun)(?:,(?:mon|tue|wed|thu|fri|sat|sun))*) )?(\d{1,2}):(\d{2})$`)
 
 // DefaultJob is shown until the job exists: every night at 03:00, one hour
-// before the weekly updates.
+// before the weekly updates. It keeps three nights and two weeks, enough to
+// go back past a bad update. Photos keeps a longer history in its own backup.
 var DefaultJob = agent.BackupJob{
 	Enabled: true, Days: []string{}, Hour: 3, Minute: 0, Exclude: []int{},
-	KeepDaily: 7, KeepWeekly: 4, KeepMonthly: 3,
+	KeepDaily: 3, KeepWeekly: 2,
 }
 
 type JobView struct {

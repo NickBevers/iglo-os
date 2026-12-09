@@ -367,7 +367,8 @@ func (s *Service) backupsOnNAS(ctx context.Context) (string, error) {
 	}
 	job := view.Job.BackupJob
 	if !view.Job.Exists {
-		job = agent.BackupJob{Enabled: true, Days: []string{}, Hour: 3, Exclude: []int{}, KeepDaily: 7, KeepWeekly: 4, KeepMonthly: 3}
+		job = backups.DefaultJob
+		job.Days, job.Exclude = []string{}, []int{}
 	}
 	job.Storage = storage
 	if err := s.Backups.SaveJob(ctx, job); err != nil {
