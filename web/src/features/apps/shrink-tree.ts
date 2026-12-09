@@ -130,6 +130,15 @@ export function encoderOnline(encoder: ShrinkEncoder, now = Date.now()): boolean
 
 // deviceJobs splits the queue by where the jobs run: the Elite Mini's GPU,
 // the paired encoder, and finished jobs of both. Each list is in run order.
+// LibraryMode is the page a library section serves: Shrink, on the Elite Mini
+// and the PC, or Upscale, on the PC only.
+export type LibraryMode = 'shrink' | 'upscale'
+
+// pageJobs keeps the jobs of one page: upscales on Upscale, the rest on Shrink.
+export function pageJobs(jobs: ShrinkJob[], mode: LibraryMode): ShrinkJob[] {
+    return jobs.filter((job) => (job.profile === 'upscale') === (mode === 'upscale'))
+}
+
 export function deviceJobs(jobs: ShrinkJob[]) {
     const ordered = orderJobs(jobs)
     const active = (job: ShrinkJob) => job.state === 'queued' || job.state === 'running'

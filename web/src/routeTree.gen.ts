@@ -26,6 +26,7 @@ import { Route as AppShrinkRouteImport } from './routes/_app/shrink'
 import { Route as AppStorageRouteImport } from './routes/_app/storage'
 import { Route as AppTailscaleRouteImport } from './routes/_app/tailscale'
 import { Route as AppUpdatesRouteImport } from './routes/_app/updates'
+import { Route as AppUpscaleRouteImport } from './routes/_app/upscale'
 import { Route as AppWorkloadsRouteImport } from './routes/_app/workloads'
 import { Route as AppConsoleVmidRouteImport } from './routes/_app/console/$vmid'
 
@@ -113,6 +114,11 @@ const AppUpdatesRoute = AppUpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => AppRoute,
 } as any)
+const AppUpscaleRoute = AppUpscaleRouteImport.update({
+  id: '/upscale',
+  path: '/upscale',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppWorkloadsRoute = AppWorkloadsRouteImport.update({
   id: '/workloads',
   path: '/workloads',
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/storage': typeof AppStorageRoute
   '/tailscale': typeof AppTailscaleRoute
   '/updates': typeof AppUpdatesRoute
+  '/upscale': typeof AppUpscaleRoute
   '/workloads': typeof AppWorkloadsRoute
   '/console/$vmid': typeof AppConsoleVmidRoute
 }
@@ -160,6 +167,7 @@ export interface FileRoutesByTo {
   '/storage': typeof AppStorageRoute
   '/tailscale': typeof AppTailscaleRoute
   '/updates': typeof AppUpdatesRoute
+  '/upscale': typeof AppUpscaleRoute
   '/workloads': typeof AppWorkloadsRoute
   '/': typeof AppIndexRoute
   '/console/$vmid': typeof AppConsoleVmidRoute
@@ -182,6 +190,7 @@ export interface FileRoutesById {
   '/_app/storage': typeof AppStorageRoute
   '/_app/tailscale': typeof AppTailscaleRoute
   '/_app/updates': typeof AppUpdatesRoute
+  '/_app/upscale': typeof AppUpscaleRoute
   '/_app/workloads': typeof AppWorkloadsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/console/$vmid': typeof AppConsoleVmidRoute
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/storage'
     | '/tailscale'
     | '/updates'
+    | '/upscale'
     | '/workloads'
     | '/console/$vmid'
   fileRoutesByTo: FileRoutesByTo
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/storage'
     | '/tailscale'
     | '/updates'
+    | '/upscale'
     | '/workloads'
     | '/'
     | '/console/$vmid'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/_app/storage'
     | '/_app/tailscale'
     | '/_app/updates'
+    | '/_app/upscale'
     | '/_app/workloads'
     | '/_app/'
     | '/_app/console/$vmid'
@@ -376,6 +388,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUpdatesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/upscale': {
+      id: '/_app/upscale'
+      path: '/upscale'
+      fullPath: '/upscale'
+      preLoaderRoute: typeof AppUpscaleRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/workloads': {
       id: '/_app/workloads'
       path: '/workloads'
@@ -408,6 +427,7 @@ interface AppRouteChildren {
   AppStorageRoute: typeof AppStorageRoute
   AppTailscaleRoute: typeof AppTailscaleRoute
   AppUpdatesRoute: typeof AppUpdatesRoute
+  AppUpscaleRoute: typeof AppUpscaleRoute
   AppWorkloadsRoute: typeof AppWorkloadsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppConsoleVmidRoute: typeof AppConsoleVmidRoute
@@ -428,6 +448,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStorageRoute: AppStorageRoute,
   AppTailscaleRoute: AppTailscaleRoute,
   AppUpdatesRoute: AppUpdatesRoute,
+  AppUpscaleRoute: AppUpscaleRoute,
   AppWorkloadsRoute: AppWorkloadsRoute,
   AppIndexRoute: AppIndexRoute,
   AppConsoleVmidRoute: AppConsoleVmidRoute,

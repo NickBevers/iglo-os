@@ -397,9 +397,16 @@ waiting job to the local GPU instead.
 
 ## Upscale to 4K
 
-With a remote encoder paired, the profile list on the Shrink page has
-**Upscale to 4K on the PC**. It makes a 4K version of a file in one pass and
-replaces the original, like a shrink. Only the paired encoder upscales: the
+Upscaling has its own page, **Upscale**, next to Shrink in the menu, because
+only the PC does it. It uses the same library scan, queue and worker as
+Shrink. Each page lists only its own jobs, and the PC card on each page says
+when the PC is busy with the other page's work. **Clear finished** clears both
+pages, and its label says so when the other page has finished jobs too. The
+Upscale page has no profile choice and no Elite Mini card. When the queue is
+paused, it says so and offers **Resume queue**.
+
+An upscale makes a 4K version of a file in one pass and replaces the
+original, like a shrink. Only the paired encoder upscales: the
 job waits for it, the local queue skips it, and **Run on Elite Mini** refuses
 it.
 
@@ -454,7 +461,7 @@ the LAN or the internet. A socket unit's list applies only to its own sockets
 
 Pairing:
 
-1. **Add encoder** in the **4K encoder** card on the Shrink page asks the
+1. **Add encoder** in the **4K encoder** card on the Shrink or Upscale page asks the
    worker for a code (`POST /remote/pairing` on the loopback API, relayed as
    `POST /api/inbox/shrink/encoder/pairing`). The page shows the command to
    run on the encoder, with the worker's address and certificate fingerprint.
