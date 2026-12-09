@@ -134,6 +134,13 @@ export function encoderOnline(encoder: ShrinkEncoder, now = Date.now()): boolean
 // and the PC, or Upscale, on the PC only.
 export type LibraryMode = 'shrink' | 'upscale'
 
+// libraryText says what the work does to a file, under the Library heading.
+export const libraryText: Record<LibraryMode, string> = {
+    shrink: 'The GPU re-encodes to HEVC. Anime keeps only Japanese audio when available. Subtitles and fonts stay.',
+    upscale:
+        'The PC scales the video to 4K, with Anime4K for anime, and encodes it to HEVC. Audio stays lossless, anime keeps only Japanese audio when available, and subtitles stay.',
+}
+
 // pageJobs keeps the jobs of one page: upscales on Upscale, the rest on Shrink.
 export function pageJobs(jobs: ShrinkJob[], mode: LibraryMode): ShrinkJob[] {
     return jobs.filter((job) => (job.profile === 'upscale') === (mode === 'upscale'))

@@ -1,9 +1,77 @@
+import type { ReactNode } from 'react'
+import { BlockMeter } from '@/components/block-meter'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import type { ShrinkJob } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { jobName, jobStatus } from './shrink-tree'
 
+// DeviceTone colours the dot of a device: busy, ready for work, held, or out
+// of reach.
+export type DeviceTone = 'working' | 'ready' | 'held' | 'away'
+
+const dots: Record<DeviceTone, string> = {
+    working: 'animate-pulse bg-brand motion-reduce:animate-none',
+    ready: 'bg-success',
+    held: 'bg-warning',
+    away: 'bg-muted-foreground/40',
+}
+
+// DeviceCard is a device that runs jobs, like the Elite Mini or the paired
+// PC: its status, the jobs it runs or waits on, and its actions. Shrink and
+// Upscale both use it, so the cards look the same on both pages.
+export function DeviceCard({
+    name,
+    status,
+    tone,
+    description,
+    notes,
+    actions,
+    children,
+}: {
+    name: string
+    status: string
+    tone: DeviceTone
+    description: string
+    // notes are extra lines under the description, like a hold reason.
+    notes?: ReactNode
+    actions?: ReactNode
+    children: ReactNode
+}) {
+    return (
+        <Card className="gap-0 py-0">
+            <div className="flex flex-col gap-1 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className={cn('size-2 shrink-0 rounded-full', dots[tone])} aria-hidden="true" />
+                    <h3 className="font-medium">{name}</h3>
+                    <p role="status" className="text-sm text-muted-foreground">
+                        {status}
+                    </p>
+                </div>
+                <div className="flex flex-col gap-1 pl-[18px] text-sm text-muted-foreground">
+                    <p>{description}</p>
+                    {notes}
+                </div>
+            </div>
+            <div className="border-t">{children}</div>
+            {actions && <div className="flex flex-wrap gap-2 border-t px-4 py-3">{actions}</div>}
+        </Card>
+    )
+}
+
+// EmptyJobs fills a device card without jobs.
+export function EmptyJobs({ children }: { children: ReactNode }) {
+    return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>
+}
+
+const statusTones: Partial<Record<ShrinkJob['state'], string>> = {
+    running: 'font-medium',
+    done: 'text-success',
+    failed: 'text-destructive',
+}
+
 // ShrinkJobList shows jobs with their status, progress and actions. Each
-// device card on the Shrink page has one.
+// device card has one, and so has the list of finished jobs.
 export function ShrinkJobList({
     jobs,
     busy,
@@ -16,15 +84,16 @@ export function ShrinkJobList({
     runLocal: (job: ShrinkJob) => void
 }) {
     return (
-        <ul className="flex flex-col text-sm">
+        <ul className="flex flex-col divide-y text-sm">
             {jobs.map((job) => (
-                <li key={job.id} className="flex flex-col gap-1.5 border-t py-2">
-                    <div className="flex items-center gap-3">
-                        <span className="min-w-0 flex-1 truncate" title={job.path}>
+                <li key={job.id} className="flex flex-col gap-2 px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        {/* The name keeps some room on a phone; the actions wrap below it. */}
+                        <span className="min-w-40 flex-1 truncate" title={job.path}>
                             {jobName(job.path)}
                         </span>
                         <span
-                            className={`shrink-0 tabular-nums ${job.state === 'running' || job.state === 'done' ? 'font-medium' : 'text-muted-foreground'}`}
+                            className={cn('shrink-0 tabular-nums', statusTones[job.state] ?? 'text-muted-foreground')}
                         >
                             {jobStatus(job)}
                         </span>
@@ -54,11 +123,12 @@ export function ShrinkJobList({
                         )}
                     </div>
                     {job.state === 'running' && (
-                        <progress
-                            aria-label={`Shrink progress for ${job.path}`}
-                            value={job.progress}
-                            max={1}
-                            className="h-2 w-full accent-primary"
+                        <BlockMeter
+                            kind="progress"
+                            size="sm"
+                            blocks={40}
+                            value={job.progress * 100}
+                            label={`${job.profile === 'upscale' ? 'Upscale' : 'Shrink'} progress for ${job.path}`}
                         />
                     )}
                     {job.error && <p className="break-words text-muted-foreground">{job.error}</p>}

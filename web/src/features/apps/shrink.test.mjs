@@ -16,6 +16,7 @@ import {
     jobName,
     jobStatus,
     kindNames,
+    libraryText,
     maxShrinkFiles,
     orderJobs,
     pageJobs,
@@ -102,6 +103,8 @@ let jobs = []
 let libraryData = { kinds: [kind], scannedAt: '2026-11-08T12:00:00Z' }
 let libraryOptions
 let queuePaused = true
+// pending makes both queries load, as on a slow first visit.
+let pending = false
 let queueEncoder
 let encoderProps
 let queueAdmitted = true
@@ -130,12 +133,36 @@ const jobsCompiled = ts.transpileModule(
     { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText
 const jobsExports = {}
-new Function('exports', 'React', 'Button', 'jobName', 'jobStatus', jobsCompiled)(
+const cn = (...names) => names.filter(Boolean).join(' ')
+const BlockMeter = ({ label, value }) =>
+    React.createElement('div', { role: 'progressbar', 'aria-label': label, 'aria-valuenow': Math.round(value) })
+new Function('exports', 'React', 'Button', 'Card', 'BlockMeter', 'cn', 'jobName', 'jobStatus', jobsCompiled)(
     jobsExports,
     React,
     (props) => Button(props),
+    'div',
+    BlockMeter,
+    cn,
     jobName,
     jobStatus,
+)
+// The shared layout and its skeletons, compiled the same way.
+const layoutCompiled = ts.transpileModule(
+    readFileSync(new URL('./shrink-layout.tsx', import.meta.url), 'utf8').replace(
+        /^import[\s\S]*?from '[^']+'\n/gm,
+        '',
+    ),
+    { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText
+const layout = {}
+const Skeleton = ({ className }) => React.createElement('div', { 'data-slot': 'skeleton', className })
+new Function('exports', 'React', 'Card', 'Skeleton', 'cn', 'libraryText', layoutCompiled)(
+    layout,
+    React,
+    'div',
+    Skeleton,
+    cn,
+    libraryText,
 )
 const services = {
     React,
@@ -144,6 +171,7 @@ const services = {
     useMemo: (fn) => fn(),
     useRef: () => ({ current: null }),
     useQuery: (options) => {
+        if (pending) return { isPending: true }
         if (options.queryKey[0] === 'shrink-library') {
             libraryOptions = options
             return { data: libraryData }
@@ -169,9 +197,13 @@ const services = {
     workloadsQuery,
     Button,
     Card: 'div',
-    CardContent: 'div',
-    CardHeader: 'div',
-    CardTitle: 'h3',
+    Alert: 'div',
+    AlertDescription: 'div',
+    AlertTitle: 'div',
+    ChevronRightIcon: () => null,
+    DeviceCard: jobsExports.DeviceCard,
+    EmptyJobs: jobsExports.EmptyJobs,
+    ...layout,
     Dialog,
     DialogContent: ({ finalFocus, ...props }) => React.createElement('div', props),
     DialogDescription: 'p',
@@ -191,6 +223,7 @@ const services = {
     jobName,
     jobStatus,
     kindNames,
+    libraryText,
     maxShrinkFiles,
     orderJobs,
     pageJobs,
@@ -225,7 +258,7 @@ test('tree starts collapsed and expanded rows show skipped reasons and labelled 
     assert.match(expanded, /skipped: Dolby Vision/)
     assert.match(expanded, /aria-label="Select anime\/Title\/dv.mkv"[^>]*disabled/)
     jobs = [{ id: 'running', path: ready.path, state: 'running', progress: 0.4 }]
-    assert.match(render(), /progress aria-label="Shrink progress for anime\/Title\/Season 01\/one.mkv"/)
+    assert.match(render(), /role="progressbar" aria-label="Shrink progress for anime\/Title\/Season 01\/one.mkv"/)
 })
 test('submission requires the irreversible checkbox and uses the confirmed profile and numbers', async (t) => {
     state = [null, 'high', new Set([ready.path, second.path])]
@@ -496,7 +529,7 @@ test('queue status distinguishes pause, admission, working and ready', () => {
             queueAdmitted = entry.admitted
             jobs = entry.running ? [{ id: 'run', path: ready.path, state: 'running', progress: 0.3 }] : []
             const html = render()
-            assert.match(html, new RegExp(`<p class="font-medium">${entry.label}</p>`))
+            assert.match(html, new RegExp(`<p role="status" class="text-sm text-muted-foreground">${entry.label}</p>`))
             const waiting = !entry.paused && !entry.admitted
             assert.equal(workloadOptions.enabled, waiting)
             if (!waiting) {
@@ -569,7 +602,7 @@ test('a job row keeps its name, status and cancel on one line', () => {
         const html = render()
         assert.match(
             html,
-            /<span class="min-w-0 flex-1 truncate" title="anime\/Title\/Season 01\/two.mkv">two.mkv<\/span>/,
+            /<span class="min-w-40 flex-1 truncate" title="anime\/Title\/Season 01\/two.mkv">two.mkv<\/span>/,
         )
         assert.match(html, />42%<\/span>/)
         assert.match(html, />Done, saved 2.5 GB<\/span>/)
@@ -716,4 +749,26 @@ test('the PC card on each page says when the PC works for the other page', () =>
     assert.equal(encoderProps.elsewhere, undefined)
     assert.equal(encoderProps.upscale, true)
     queueEncoder = undefined
+})
+
+test('while loading, the page keeps its sections and shows the loading page skeletons', () => {
+    state = []
+    jobs = []
+    pending = true
+    try {
+        for (const mode of ['shrink', 'upscale']) {
+            const html = render({ mode })
+            const page = renderToStaticMarkup(React.createElement(layout.ShrinkSkeleton, { mode }))
+            // The same headings, in the same order, as the loading page.
+            const headings = (markup) => [...markup.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1])
+            assert.deepEqual(headings(html), ['Queue', 'Library'])
+            assert.deepEqual(headings(page), ['Queue', 'Library'])
+            const bones = (markup) => (markup.match(/data-slot="skeleton"/g) ?? []).length
+            assert.equal(bones(html), bones(page))
+            assert.doesNotMatch(html, /Loading the library|Library folders|0 files selected|Elite Mini|role="alert"/)
+            assert.equal(button('Scan library'), undefined)
+        }
+    } finally {
+        pending = false
+    }
 })

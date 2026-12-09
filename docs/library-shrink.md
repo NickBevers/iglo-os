@@ -23,6 +23,13 @@ Open **Media → Shrink**. Shrink runs in the Video tools worker, but has
 its own page. Inbox imports stay on the **Video tools** page with their own
 controls. Each queue starts paused and has its own pause button.
 
+Shrink and Upscale share one layout. **Queue** comes first, with a card for
+each device and its jobs: the Elite Mini and the paired PC on Shrink, the PC
+alone on Upscale. **Library** follows, with the scan, the folders and the
+selection. Settings and **Finished** come last. While the page loads, it shows
+the same sections with placeholders in the shape of the cards and rows, so
+nothing moves when the data arrives.
+
 Scan the library, then expand Anime, Series, Films or Anime films. Expand a
 title and season to see files. A checkbox on a folder selects its ready files.
 A partly selected folder shows a mixed checkbox. Already small files, skipped
@@ -48,7 +55,7 @@ output that did not save enough space stays untouched, with a reason.
 
 Shrink jobs run only while background work is admitted, usually during the
 processing window. A queued job can wait because of the work window, gaming,
-low host memory, a backup or an update. The queue header shows the hold reason
+low host memory, a backup or an update. The Elite Mini card shows the hold reason
 and the configured window. To change it, open **Background work** in Iglo-OS,
 keep **Hold Music and Video tools jobs too** enabled, and edit the daily
 window's start, end and timezone. Resume releases a manual pause; it does not
@@ -56,7 +63,7 @@ override background work admission.
 
 ## Shrink new anime automatically
 
-Under **Shrink jobs**, **Shrink new anime automatically** picks a profile for
+Under **Automatic shrinking**, **Shrink new anime automatically** picks a profile for
 new anime, or Off. It starts Off, so an existing install keeps its old
 behaviour. The worker keeps the setting in its queue file, next to `paused`.
 
@@ -223,7 +230,7 @@ once. Jobs, probe cache and settings persist only when they change. History has
 at most 100 jobs. Unacknowledged done jobs and pending recoveries cannot be
 evicted, so a full history can hold new submissions until media rescans finish.
 
-**Clear finished** under Shrink jobs removes the jobs that could be evicted:
+**Clear finished** above the finished jobs removes the jobs that could be evicted:
 done and rescanned, failed, cancelled, not smaller and changed. Queued and
 running jobs, pending recoveries and done jobs that wait for their media rescan
 stay. Files keep their status in the library, so a shrunk file still shows as
