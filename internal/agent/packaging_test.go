@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// Exercise the host copy step with a release-shaped fixture. A compose file
-// present in the bundle must reach the directory used by app installations.
-func TestHostInstallsEveryComposeFile(t *testing.T) {
+// Exercise the host copy step with a release-shaped fixture. Stack files
+// needed by app installations must reach the host staging directory.
+func TestHostStagesStackFiles(t *testing.T) {
 	deploy := filepath.Join("..", "..", "deploy")
 	source, err := os.ReadFile(filepath.Join(deploy, "install.sh"))
 	if err != nil {
@@ -44,8 +44,9 @@ func TestHostInstallsEveryComposeFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"VERSION", "stacks/music/iglo-music", "stacks/inbox/iglo-inbox", "stacks/arr/iglo-arr", "stacks/jellyfin/iglo-jellyfin"} {
-		if err := os.WriteFile(filepath.Join(bundle, name), nil, 0600); err != nil {
+	const musicLibrary = "stacks/music/iglo-music-library"
+	for _, name := range []string{"VERSION", "stacks/music/iglo-music", musicLibrary, "stacks/inbox/iglo-inbox", "stacks/arr/iglo-arr", "stacks/jellyfin/iglo-jellyfin"} {
+		if err := os.WriteFile(filepath.Join(bundle, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -60,15 +61,21 @@ func TestHostInstallsEveryComposeFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if output, err := exec.Command("bash", "-c", script, "host-copy", bundle, scripts).CombinedOutput(); err != nil {
-		t.Fatalf("host copy: %v: %s", err, output)
+	copyBundle := func() {
+		t.Helper()
+		if output, err := exec.Command("bash", "-c", script, "host-copy", bundle, scripts).CombinedOutput(); err != nil {
+			t.Fatalf("host copy: %v: %s", err, output)
+		}
 	}
+	copyBundle()
 	err = filepath.WalkDir(filepath.Join(bundle, "stacks"), func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		relativePath, _ := filepath.Rel(bundle, path)
-		if entry.IsDir() || (!strings.HasPrefix(relativePath, "stacks/headscale/") && (!strings.HasPrefix(entry.Name(), "compose") || !strings.HasSuffix(entry.Name(), ".yaml"))) {
+		compose := strings.HasPrefix(entry.Name(), "compose") && strings.HasSuffix(entry.Name(), ".yaml")
+		library := relativePath == musicLibrary || relativePath == musicLibrary+".service"
+		if entry.IsDir() || (!compose && !library && !strings.HasPrefix(relativePath, "stacks/headscale/")) {
 			return nil
 		}
 		relative, err := filepath.Rel(bundle, path)
@@ -85,5 +92,19 @@ func TestHostInstallsEveryComposeFile(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// A later bundle can omit the companion checkout. Its worker still stages
+	// normally, without picking up a stale library binary from an older bundle.
+	for _, name := range []string{musicLibrary, musicLibrary + ".service"} {
+		if err := os.Remove(filepath.Join(bundle, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	copyBundle()
+	for _, name := range []string{musicLibrary, musicLibrary + ".service"} {
+		if _, err := os.Stat(filepath.Join(scripts, name)); !os.IsNotExist(err) {
+			t.Errorf("staged library file %s was not removed: %v", name, err)
+		}
 	}
 }

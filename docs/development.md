@@ -77,6 +77,23 @@ The installers only run on a Proxmox host. Test them in a nested Proxmox VM on y
 2. Install Proxmox VE 9 from its ISO.
 3. Build a bundle with `make bundle`, copy it to the VM, and run `./install.sh` as root.
 
+### Bundle the Music library
+
+Put a local checkout of iglo-music beside this repository, or set
+`MUSIC_LIBRARY_DIR=/path/to/iglo-music` when running `make bundle` or
+`make deploy`. The Makefile builds its pinned commit, so local edits in the
+companion checkout do not enter the signed bundle. Fetch that commit before
+building. With no checkout, `make bundle` still installs the Music download
+worker alone, but `make deploy` stops. Run `make deploy HOST=... NO_MUSIC_LIBRARY=1`
+to deploy without the library on purpose.
+
+After upgrading Iglo-OS with a bundle that includes the library, use **Update**
+on the Music app to install it in the existing Music container. New Music
+installs start it alongside the worker. Point the Pi player at the Music
+container on port 8790. The worker keeps its API on container loopback port
+8788. Keep the library port on a trusted network. If you configure a library
+token, give it to the Pi player.
+
 ## Deploy to your server
 
 `make deploy` puts the tagged commit on your Proxmox host. It runs on your own
