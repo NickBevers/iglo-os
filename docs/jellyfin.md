@@ -7,7 +7,7 @@ The Apps page installs Jellyfin in its own container. Install it before the medi
 ### Before you start
 
 1. Connect the Videos share with your movies and series on the Storage page. See [media-folder.md](media-folder.md).
-2. Connect the Music share too, if you want music in Jellyfin. It is optional, and read-only is enough.
+2. Connect the Music share too, if you want the music videos in Jellyfin. It is optional, and read-only is enough.
 3. Choose a username and password for the Jellyfin admin.
 
 If the media stack already uses a Videos share, the form chooses that one. The form chooses the Music share that the Music app uses, or the only one there is. You can choose none. The guided setup gives Jellyfin a connected Music share by itself.
@@ -28,17 +28,18 @@ The installer takes about 5 minutes. If it fails, it removes the container and t
 
 You can also run the installer on the Proxmox host, as root: `bash /usr/local/lib/iglo/stacks/jellyfin/install.sh`. It asks the same questions.
 
-### Music and home videos
+### Music videos and home videos
 
 Jellyfin also gets the libraries of the files that other apps of Iglo-OS make:
 
 | Library | Type in Jellyfin | Folder in Jellyfin | Made by |
 | --- | --- | --- | --- |
-| **Music** | Music | `/data/music/audio` | the Music app, in `audio` on the Music share |
 | **Music Videos** | Music Videos | `/data/music/videos` | the Music app, in `videos` on the Music share |
 | **Home Videos** | Home Videos and Photos | `/data/media/home-videos` | Video tools, in `home-videos` on the Videos share |
 
-The installer makes a folder that is missing when its share has write access, so the library is there before the first file. On a read-only share, a folder that is missing gets no library, and the log says so. The Music libraries need a Music share.
+The installer makes a folder that is missing when its share has write access, so the library is there before the first file. On a read-only share, a folder that is missing gets no library, and the log says so. The Music Videos library needs a Music share.
+
+Songs are not a library of Jellyfin. They play in Music Assistant, in the Music app. A Jellyfin from before keeps its Music library until you delete it in Jellyfin's dashboard, and an update doesn't add it again.
 
 An empty library folder gets a hidden file, `.iglo-library`. Jellyfin skips an empty library folder in its scans, so it never learns the folder. When Sonarr or Radarr then report the first import, Jellyfin adds nothing until its next full scan, up to 12 hours later. Any file makes the folder count, a hidden one too. The media stack's **Update** adds the file to its empty folders on a stack from before. Leave the file: once a folder has media, it doesn't matter anymore. Checked against Jellyfin v12.4 (`Folder.cs`, `DirectoryService.cs`, `ManagedFileSystem.cs`) on 7 November 2026.
 
@@ -48,7 +49,7 @@ Connected a Music share after you installed Jellyfin? Update Jellyfin on the App
 
 1. gives Jellyfin the Music share at `/data/music`, read-only, when Jellyfin has nothing there and Storage has exactly one Music share that is mounted. With more than one, it connects none and says so;
 2. restarts the container once. Proxmox tries to add a new mount point to a running container at once, and keeps it for the next start when that fails (`vmconfig_hotplug_pending`). A restart applies what waits (`vm_reboot` stops and starts it), and the share then mounts before Jellyfin starts. Checked against pve-container 7d99e49 on 29 October 2026;
-3. adds the Music, Music Videos and Home Videos libraries that are missing, with the API key of the Jellyfin page. The key goes to the installer in a file that only root reads, and the installer deletes it. Without a key, or when Jellyfin refuses it, the update only warns.
+3. adds the Music Videos and Home Videos libraries that are missing, with the API key of the Jellyfin page. The key goes to the installer in a file that only root reads, and the installer deletes it. Without a key, or when Jellyfin refuses it, the update only warns.
 
 ### Hardware transcoding
 

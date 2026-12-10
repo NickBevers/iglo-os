@@ -123,11 +123,11 @@ var Catalog = []App{{
 }, {
 	ID:          "music",
 	Name:        "Music",
-	Description: "Downloads songs from YouTube Music with their cover art, for Jellyfin and Finamp. Music videos only when you ask.",
+	Description: "Downloads songs from YouTube Music with their cover art, and plays your library on the players of the house with Music Assistant. Music videos go to Jellyfin, only when you ask.",
 	Tag:         "music",
 	Stack:       true,
 	Stats:       true,
-	Links:       []Link{},
+	Links:       []Link{{Name: "Music Assistant", Description: "Player", Port: 8095}},
 }, {
 	ID:          "photos",
 	Name:        "Photos",

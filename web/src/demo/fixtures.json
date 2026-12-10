@@ -70,10 +70,16 @@
      "vmid": 130
     },
     {
-     "description": "Downloads songs from YouTube Music with their cover art, for Jellyfin and Finamp. Music videos only when you ask.",
+     "description": "Downloads songs from YouTube Music with their cover art, and plays your library on the players of the house with Music Assistant. Music videos go to Jellyfin, only when you ask.",
      "id": "music",
      "installed": true,
-     "links": [],
+     "links": [
+      {
+       "description": "Player",
+       "name": "Music Assistant",
+       "url": "http://192.168.1.160:8095"
+      }
+     ],
      "name": "Music",
      "operation": null,
      "planned": false,
@@ -2897,7 +2903,7 @@
      ]
     },
     {
-     "description": "Downloads songs from YouTube Music with their cover art, for Jellyfin and Finamp. Music videos only when you ask.",
+     "description": "Downloads songs from YouTube Music with their cover art, and plays your library on the players of the house with Music Assistant. Music videos go to Jellyfin, only when you ask.",
      "diskGiB": 64,
      "id": "music",
      "installed": true,

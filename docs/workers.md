@@ -7,8 +7,9 @@ budget within its physical RAM.
 
 ## Music
 
-Music uses a native Go service, **one worker**, two CPU cores, a 768 MiB systemd
-memory ceiling and a 1024 MiB guest by default. No Docker daemon is needed.
+Music uses a native Go service, **one worker**, two CPU cores and a 768 MiB
+systemd memory ceiling, next to [Music Assistant](#music-assistant) in Docker.
+The guest has 2048 MiB by default.
 The release bundle includes `iglo-music`; the installer downloads checksum-pinned
 yt-dlp **2026.10.21** and Deno **v2.9.8** from their official releases. FFmpeg comes
 from Debian. Upstream site changes can break downloads; tools update with a
@@ -32,14 +33,32 @@ downloads and missing mounts never publish a completed file. The queue retains
 the most recent 100 jobs in `queue.json`; it is not a library inventory. Jobs
 interrupted by a restart fail explicitly and require resubmission.
 
-Jellyfin reads the Music share read-only at `/data/music`, with a **Music**
-library for `audio/` and a **Music Videos** library for `videos/`. Choose the
-Music share in the Jellyfin install form; the guided setup does it by itself.
-For a Jellyfin that is installed already, connect the Music share and update
-Jellyfin on the Apps page. The share mounts before the container starts, as for
-the scoped guests. See [jellyfin.md](jellyfin.md#music-and-home-videos). The
-worker itself never changes Jellyfin. Finamp connects to Jellyfin, rather than
-to the worker.
+### Music Assistant
+
+The songs in `audio/` play in [Music Assistant](https://music-assistant.io),
+in the same container as the worker. It runs from `compose.yaml` of the stack,
+with the network of the container, because it finds the players of the house
+on the network. It reads `audio/` at `/media/music`, read-only, and keeps its
+own data in `/var/lib/music-assistant` on the disk of the container. It
+listens on port 8095 for its web app and API, 8097 for the audio streams and
+8927 for Sendspin. Checked against Music Assistant 2.10.15 on 10 December 2026.
+
+After the install, open Music Assistant from the Music card on the Apps page:
+
+1. Make its account. Iglo-OS doesn't make one, and keeps no password of it.
+2. Under Music providers, add **Local disk** with the folder `/media/music`.
+3. Add the players. A Pi by the TV can be one with a Sendspin client.
+
+A Music from before gets Docker and Music Assistant with its next **Update**
+on the Apps page. The update also raises its memory limit to 2048 MiB, the
+least that the worker and Music Assistant need together. Music Assistant is
+capped at 1 GiB and used about 200 MiB after its start, without a library.
+
+Jellyfin reads the Music share read-only at `/data/music`, only for a **Music
+Videos** library of `videos/`. Songs are not a library of Jellyfin anymore. A
+Jellyfin from before keeps its Music library until you delete it in Jellyfin.
+See [jellyfin.md](jellyfin.md#music-videos-and-home-videos). The worker itself
+never changes Jellyfin or Music Assistant.
 
 The worker API binds **127.0.0.1:8788 inside the guest**. The authenticated manager
 uses the host agent and `pct exec`; it does not expose the worker port to clients.

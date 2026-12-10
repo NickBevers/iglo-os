@@ -33,10 +33,10 @@ type Config struct {
 	// AnimePath and AnimeMoviesPath are optional libraries for anime.
 	AnimePath       string
 	AnimeMoviesPath string
-	// MusicPath and MusicVideosPath are optional libraries on the Music
-	// share, where the Music app publishes. HomeVideosPath is the optional
-	// library of the home videos that Inbox makes.
-	MusicPath       string
+	// MusicVideosPath is the optional library of the music videos that the
+	// Music app publishes. Songs play in Music Assistant, not in Jellyfin.
+	// HomeVideosPath is the optional library of the home videos that Inbox
+	// makes.
 	MusicVideosPath string
 	HomeVideosPath  string
 	// APIKey is a key of Jellyfin, for AddLibraries only. Setup logs in as
@@ -149,7 +149,6 @@ func (cfg Config) libraries() []library {
 		{"Series", "tvshows", cfg.SeriesPath},
 		{"Anime", "tvshows", cfg.AnimePath},
 		{"Anime Movies", "movies", cfg.AnimeMoviesPath},
-		{"Music", "music", cfg.MusicPath},
 		{"Music Videos", "musicvideos", cfg.MusicVideosPath},
 		{"Home Videos", "homevideos", cfg.HomeVideosPath},
 	}

@@ -48,19 +48,18 @@ func main() {
 
 // extraLibraries are the flags of the libraries that setup and libraries share.
 type extraLibraries struct {
-	music, musicVideos, homeVideos *string
+	musicVideos, homeVideos *string
 }
 
 func addExtraLibraries(flags *flag.FlagSet) extraLibraries {
 	return extraLibraries{
-		music:       flags.String("music", "", "folder of the Music library, as Jellyfin sees it (optional)"),
 		musicVideos: flags.String("music-videos", "", "folder of the Music Videos library, as Jellyfin sees it (optional)"),
 		homeVideos:  flags.String("home-videos", "", "folder of the Home Videos library, as Jellyfin sees it (optional)"),
 	}
 }
 
 func (e extraLibraries) apply(cfg *jellyfinsetup.Config) {
-	cfg.MusicPath, cfg.MusicVideosPath, cfg.HomeVideosPath = *e.music, *e.musicVideos, *e.homeVideos
+	cfg.MusicVideosPath, cfg.HomeVideosPath = *e.musicVideos, *e.homeVideos
 }
 
 // readSecret reads the first line of stdin. Secrets come on stdin, so they

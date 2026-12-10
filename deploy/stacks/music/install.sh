@@ -19,6 +19,25 @@ install_dependencies() {
         /usr/local/bin/deno --version
     '
 }
+# start_player starts Music Assistant (compose.yaml) and waits until it
+# answers. Its data stays on the disk of the container. It only reads the
+# songs, in the audio folder that the worker fills.
+start_player() {
+    pct exec "$CT_ID" -- bash -euc '
+        install -d -m 0700 /var/lib/music-assistant
+        install -d -m 2775 -o iglo-music -g iglo-music /data/music/audio
+        cd /opt/music
+        docker compose config --quiet
+        docker compose pull --quiet
+        docker compose up -d --remove-orphans
+        for _ in $(seq 1 60); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:8095/info >/dev/null; then exit 0; fi
+            sleep 2
+        done
+        echo "Music Assistant does not answer on port 8095" >&2
+        exit 1
+    '
+}
 install_stack() {
     install_dependencies
     pct exec "$CT_ID" -- bash -euc '
@@ -36,6 +55,8 @@ install_stack() {
         done
         exit 1
     '
+    start_player
+    log "Open Music Assistant on port 8095 and make its account. Then add the folder /media/music under Music providers, as Local disk."
 }
 update_stack() {
     install_dependencies
@@ -51,5 +72,6 @@ update_stack() {
         done
         exit 1
     '
+    start_player
 }
 scoped_main

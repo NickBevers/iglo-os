@@ -75,8 +75,9 @@ func (a ScopedAnswers) ValidateFor(app string) error {
 		return bad("Gaming needs 2–4 CPU cores and a 64–2048 GB local disk for its emulator images")
 	}
 	minimum, maximum := 512, 2048
+	// Music runs the download worker and Music Assistant.
 	if app == MusicApp {
-		minimum = 1024
+		minimum, maximum = 2048, 4096
 	}
 	if app == PhotosApp {
 		minimum, maximum = 8192, 8192

@@ -437,7 +437,7 @@ func updateJellyfin(answers string, write func(string)) error {
 	conf, _ = os.ReadFile(jellyfinConf)
 	cfg := jellyfinsetup.Config{URL: "http://" + jellyfinAddr, APIKey: key, HomeVideosPath: "/data/media/home-videos"}
 	if strings.Contains(string(conf), "mp=/data/music") {
-		cfg.MusicPath, cfg.MusicVideosPath = "/data/music/audio", "/data/music/videos"
+		cfg.MusicVideosPath = "/data/music/videos"
 	}
 	return playLibraries(cfg, write)
 }
@@ -611,7 +611,7 @@ func installJellyfinLibraries(answers string, write func(string)) {
 	if music := values["MUSIC_BINDING"]; music != "" {
 		write("==> Giving Jellyfin the Music share " + music + " at /data/music, read-only")
 		addMount(jellyfinConf, music, "/data/music")
-		cfg.MusicPath, cfg.MusicVideosPath = "/data/music/audio", "/data/music/videos"
+		cfg.MusicVideosPath = "/data/music/videos"
 	}
 	playLibraries(cfg, write)
 }

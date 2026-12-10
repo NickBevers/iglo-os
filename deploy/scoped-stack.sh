@@ -52,7 +52,8 @@ check_scoped_answers() {
             backup_password_valid "$BACKUP_PASSWORD" || die "The backup password must be 12 to 128 characters, on one line"
         fi
     elif [[ "$APP" == music ]]; then
-        ((MEMORY_MIB >= 1024 && MEMORY_MIB <= 2048)) || die "Use 1024–2048 MiB"
+        # The download worker and Music Assistant.
+        ((MEMORY_MIB >= 2048 && MEMORY_MIB <= 4096)) || die "Use 2048–4096 MiB"
         require_binding "$LIBRARY_BINDING" music rw
     elif [[ "$APP" == inbox ]]; then
         ((MEMORY_MIB >= 512 && MEMORY_MIB <= 2048)) || die "Use 512–2048 MiB"
@@ -106,6 +107,16 @@ lxc.mount.entry: /run/udev mnt/udev none bind,optional,create=dir
 lxc.mount.entry: /dev mnt/dev none bind,optional,create=dir
 CONF
 }
+# music_memory gives a Music from before Music Assistant 2048 MiB, the least
+# that the download worker and Music Assistant need together. Memory is a
+# limit, not a reservation, and Proxmox changes it on a running container.
+music_memory() {
+    ((MEMORY_MIB < 2048)) || return 0
+    log "Raising the memory limit of Music to 2048 MiB for Music Assistant"
+    pct set "$CT_ID" --memory 2048
+    MEMORY_MIB=2048
+    push_stack_conf
+}
 # push_stack_conf gives the container its answers, for updates, without the
 # backup password.
 push_stack_conf() {
@@ -142,17 +153,21 @@ scoped_main() {
         remove_binding_dependencies "$CT_ID"
         return
     fi
-    [[ "$APP" == music || "$APP" == inbox ]] || require_docker_lxc
+    [[ "$APP" == inbox ]] || require_docker_lxc
     if [[ "$MODE" == update ]]; then
         require_app_container "$CT_ID" "$APP";require_running "$CT_ID"
         local saved
         saved=$(mktemp)
         pct pull "$CT_ID" /etc/iglo-stack.conf "$saved"
         load_scoped_answers "$saved";rm -f "$saved"
+        if [[ "$APP" == music ]]; then music_memory; fi
         check_scoped_answers
         # A backup of the database and the originals before upgrading Photos,
         # not just a snapshot of the container.
         if [[ "$APP" == photos ]]; then photos_backup; fi
+        if [[ "$APP" == music ]] && ! pct exec "$CT_ID" -- docker compose version >/dev/null 2>&1; then
+            require_docker_lxc;install_docker "$CT_ID"
+        fi
         scoped_files
         update_stack
         pct set "$CT_ID" --description "$(app_description "$APP, installed by Iglo-OS")"
@@ -188,7 +203,7 @@ scoped_main() {
         gaming) bind_share "$CT_ID" 0 "$LIBRARY_BINDING" games ro /data/games;gaming_devices "$CT_ID";;
     esac
     pct start "$CT_ID";wait_for_network "$CT_ID"
-    [[ "$APP" == music || "$APP" == inbox ]] || install_docker "$CT_ID"
+    [[ "$APP" == inbox ]] || install_docker "$CT_ID"
     push_stack_conf
     scoped_files
     install_stack

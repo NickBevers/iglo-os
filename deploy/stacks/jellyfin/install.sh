@@ -30,9 +30,8 @@ MUSIC_BINDING=""
 JELLYFIN_API_KEY=""
 # HOME_VIDEOS_FOLDER is where Inbox publishes on the Videos share (cmd/iglo-inbox).
 HOME_VIDEOS_FOLDER="home-videos"
-# The Music app publishes songs and music videos in these folders of the
-# Music share (internal/music).
-MUSIC_AUDIO_FOLDER="audio"
+# The Music app publishes music videos in this folder of the Music share
+# (internal/music). Its songs play in Music Assistant, not in Jellyfin.
 MUSIC_VIDEOS_FOLDER="videos"
 GPU=""
 GPU_DEVICE="/dev/dri/renderD128"
@@ -185,9 +184,6 @@ extra_libraries() {
     fi
     [[ -n "$MUSIC_BINDING" ]] || return 0
     require_binding "$MUSIC_BINDING" music ro
-    if optional_folder "$MUSIC_AUDIO_FOLDER"; then
-        LIBRARY_FLAGS+=(--music "/data/music/$MUSIC_AUDIO_FOLDER")
-    fi
     if optional_folder "$MUSIC_VIDEOS_FOLDER"; then
         LIBRARY_FLAGS+=(--music-videos "/data/music/$MUSIC_VIDEOS_FOLDER")
     fi

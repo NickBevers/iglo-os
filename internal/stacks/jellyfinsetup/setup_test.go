@@ -339,17 +339,17 @@ func TestSetupAddsAnimeLibraries(t *testing.T) {
 	}
 }
 
-func TestSetupAddsMusicAndHomeVideosLibraries(t *testing.T) {
+func TestSetupAddsMusicVideosAndHomeVideosLibraries(t *testing.T) {
 	fake := &fakeJellyfin{encoding: map[string]any{"HardwareAccelerationType": "none"}}
 	server := httptest.NewServer(fake)
 	defer server.Close()
 
 	cfg := testConfig(server.URL)
-	cfg.MusicPath, cfg.MusicVideosPath, cfg.HomeVideosPath = "/data/music/audio", "/data/music/videos", "/data/media/home-videos"
+	cfg.MusicVideosPath, cfg.HomeVideosPath = "/data/music/videos", "/data/media/home-videos"
 	if _, err := Setup(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	want := [][2]string{{"Movies", "movies"}, {"Series", "tvshows"}, {"Music", "music"}, {"Music Videos", "musicvideos"}, {"Home Videos", "homevideos"}}
+	want := [][2]string{{"Movies", "movies"}, {"Series", "tvshows"}, {"Music Videos", "musicvideos"}, {"Home Videos", "homevideos"}}
 	if len(fake.libraries) != len(want) {
 		t.Fatalf("libraries = %v", fake.libraries)
 	}
@@ -373,7 +373,7 @@ func TestAddLibrariesWithAnAPIKey(t *testing.T) {
 
 	cfg := Config{
 		URL: server.URL, APIKey: "api-key", Logf: func(string, ...any) {}, Wait: time.Second,
-		MusicPath: "/data/music/audio", MusicVideosPath: "/data/music/videos", HomeVideosPath: "/data/media/home-videos",
+		MusicVideosPath: "/data/music/videos", HomeVideosPath: "/data/media/home-videos",
 	}
 	if err := AddLibraries(context.Background(), cfg); err != nil {
 		t.Fatal(err)
@@ -406,7 +406,7 @@ func TestAddLibrariesWithAWrongKey(t *testing.T) {
 	server := httptest.NewServer(fake)
 	defer server.Close()
 
-	cfg := Config{URL: server.URL, APIKey: "other-key", MusicPath: "/data/music/audio", Logf: func(string, ...any) {}, Wait: time.Second}
+	cfg := Config{URL: server.URL, APIKey: "other-key", MusicVideosPath: "/data/music/videos", Logf: func(string, ...any) {}, Wait: time.Second}
 	if err := AddLibraries(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v", err)
 	}

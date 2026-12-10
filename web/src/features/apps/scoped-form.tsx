@@ -32,7 +32,7 @@ export function ScopedForm({
                   outputBinding: '',
                   backupBinding: '',
                   cores: id === 'photos' || id === 'gaming' ? 4 : 2,
-                  memoryMiB: id === 'photos' ? 8192 : id === 'music' ? 1024 : id === 'gaming' ? 6144 : 2048,
+                  memoryMiB: id === 'photos' ? 8192 : id === 'gaming' ? 6144 : 2048,
                   diskGB: id === 'photos' || id === 'gaming' ? 64 : id === 'inbox' ? 48 : 32,
                   privileged: false,
               },
@@ -44,7 +44,7 @@ export function ScopedForm({
             id === 'photos'
                 ? [8192, 8192]
                 : id === 'music'
-                  ? [1024, 2048]
+                  ? [2048, 4096]
                   : id === 'gaming'
                     ? [4096, 8192]
                     : [512, 2048],

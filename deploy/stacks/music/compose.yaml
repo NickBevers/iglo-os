@@ -1,0 +1,27 @@
+# Music Assistant plays the songs that the music worker downloads, on the
+# players of the house. It reads the library and never writes to it.
+#
+# Checked against Music Assistant 2.10.15 (Dockerfile, constants.py,
+# controllers/webserver/controller.py) on 10 December 2026: the web app and
+# the API are on 8095, the audio streams on 8097 and Sendspin on 8927. It
+# finds players on the network, so it needs the network of the container
+# itself, not a Docker bridge.
+name: music
+
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server:2.10.15@sha256:cb79972cb4b0ee5bc34430fdfc068d0b28cf839922a5999cb8e22166c9a56cb8 # 2.10.15, pinned 2026-12-10
+    container_name: music-assistant
+    network_mode: host
+    volumes:
+      - /var/lib/music-assistant:/data
+      - /data/music/audio:/media/music:ro
+    # Music Assistant returns memory to the system when it is idle, but a
+    # library scan peaks. The music worker keeps its own 768 MiB.
+    mem_limit: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    restart: unless-stopped

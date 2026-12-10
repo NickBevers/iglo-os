@@ -49,8 +49,8 @@ export function MusicPage() {
             <header>
                 <h1 className="page-title">Music work</h1>
                 <p className="text-sm text-muted-foreground">
-                    One download at a time, with metadata and cover art. Add files to your Jellyfin library after
-                    publication.
+                    One download at a time, with metadata and cover art. Songs play in Music Assistant, which you open
+                    from the Music card on the Apps page. Music videos go to Jellyfin.
                 </p>
             </header>
             {query.isPending && <p>Loading the worker…</p>}

@@ -39,7 +39,7 @@ var readOnlyRoles = map[string]bool{"games": true, "inbox": true}
 // not reservations, and Gaming only runs while you play.
 var memoryMiB = map[string]int{
 	agent.JellyfinApp: 3072, agent.MediaStackApp: 4096, agent.PhotosApp: 8192,
-	agent.MusicApp: 1024, agent.InboxApp: 2048, agent.GamingApp: 6144,
+	agent.MusicApp: 2048, agent.InboxApp: 2048, agent.GamingApp: 6144,
 }
 
 // The local disks that the setup's apps install with, in GiB. Jellyfin's and

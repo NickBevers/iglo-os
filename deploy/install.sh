@@ -275,7 +275,7 @@ install_scripts() {
     if [[ -d "$BUNDLE_DIR/stacks/music" ]]; then
         install -d -m 0755 "$SCRIPTS_DIR/stacks/music"
         install -m 0755 "$BUNDLE_DIR/stacks/music/install.sh" "$BUNDLE_DIR/stacks/music/iglo-music" "$SCRIPTS_DIR/stacks/music/"
-        install -m 0644 "$BUNDLE_DIR/stacks/music/iglo-music.service" "$SCRIPTS_DIR/stacks/music/"
+        install -m 0644 "$BUNDLE_DIR/stacks/music/iglo-music.service" "$BUNDLE_DIR/stacks/music/compose.yaml" "$SCRIPTS_DIR/stacks/music/"
     fi
     if [[ -d "$BUNDLE_DIR/stacks/inbox" ]]; then
         install -d -m 0755 "$SCRIPTS_DIR/stacks/inbox"

@@ -21,9 +21,17 @@ func TestBackupPasswordIsChecked(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	music := ScopedAnswers{Storage: "local-lvm", LibraryBinding: "music", Cores: 2, MemoryMiB: 1024, DiskGB: 64, BackupPassword: backupPassword}
+	music := ScopedAnswers{Storage: "local-lvm", LibraryBinding: "music", Cores: 2, MemoryMiB: 2048, DiskGB: 64, BackupPassword: backupPassword}
 	if music.ValidateFor(MusicApp) == nil {
 		t.Error("Music took a backup password")
+	}
+	// Music runs the download worker and Music Assistant: 2048 to 4096 MiB.
+	music.BackupPassword = ""
+	for memory, ok := range map[int]bool{1024: false, 2048: true, 4096: true, 6144: false} {
+		music.MemoryMiB = memory
+		if err := music.ValidateFor(MusicApp); (err == nil) != ok {
+			t.Errorf("Music with %d MiB: %v", memory, err)
+		}
 	}
 }
 
