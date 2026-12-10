@@ -77,7 +77,7 @@ bundle: build music-library
 # deploy checks, builds, signs and installs the tagged commit on your host:
 # make deploy HOST=root@pve. See docs/development.md.
 deploy:
-	deploy/deploy.sh "$(HOST)"
+	MUSIC_LIBRARY_DIR="$(MUSIC_LIBRARY_DIR)" NO_MUSIC_LIBRARY="$(NO_MUSIC_LIBRARY)" deploy/deploy.sh "$(HOST)"
 
 # demo builds the fake-data demo on this machine and uploads only the result,
 # so Vercel never builds anything. Run it from a clean main, from the repo root.

@@ -83,7 +83,9 @@ Put a local checkout of iglo-music beside this repository, or set
 `MUSIC_LIBRARY_DIR=/path/to/iglo-music` when running `make bundle` or
 `make deploy`. The Makefile builds its pinned commit, so local edits in the
 companion checkout do not enter the signed bundle. Fetch that commit before
-building. With no checkout, the bundle still installs the Music download worker.
+building. With no checkout, `make bundle` still installs the Music download
+worker alone, but `make deploy` stops. Run `make deploy HOST=... NO_MUSIC_LIBRARY=1`
+to deploy without the library on purpose.
 
 After upgrading Iglo-OS with a bundle that includes the library, use **Update**
 on the Music app to install it in the existing Music container. New Music
