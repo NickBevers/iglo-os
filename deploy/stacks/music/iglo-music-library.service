@@ -1,0 +1,27 @@
+[Unit]
+Description=Iglo music library
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/data/music
+
+[Service]
+ExecStart=/usr/local/bin/iglo-music-library -library /data/music/audio -playlists /data/music/playlists -data /var/lib/iglo-music-library -listen :8790
+User=iglo-music
+Group=iglo-music
+StateDirectory=iglo-music-library
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3s
+CPUQuota=100%
+MemoryMax=256M
+TasksMax=64
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/data/music
+ReadWritePaths=/data/music/playlists
+UMask=0002
+
+[Install]
+WantedBy=multi-user.target

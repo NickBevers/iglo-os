@@ -3,8 +3,10 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 # Listed explicitly so Go doesn't scan web/node_modules.
 GO_PKGS := ./cmd/... ./internal/... ./dev/... ./web
 BUNDLE := dist/iglo-$(VERSION)-linux-amd64
+MUSIC_LIBRARY_DIR ?= $(wildcard ../iglo-music)
+MUSIC_LIBRARY_REV := 3ba1343c768bcfd27c7bd96eafba5e0f3c96a3c4
 
-.PHONY: web build bundle encoder test dev dev-code dev-api dev-web shellcheck deploy demo
+.PHONY: web build bundle music-library encoder test dev dev-code dev-api dev-web shellcheck deploy demo
 
 web:
 	cd web && npm ci && npm run build
@@ -23,7 +25,29 @@ encoder:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/iglo-encoder-$(VERSION)-linux-amd64/iglo-encoder ./cmd/iglo-encoder
 	install -m 0644 deploy/encoder/iglo-encoder.service dist/iglo-encoder-$(VERSION)-linux-amd64/
 
-bundle: build
+# Build the pinned source from a local checkout. Public builds need no private
+# Git credentials when they omit the companion checkout.
+music-library:
+	@set -eu; \
+	output="$(abspath $(BUNDLE))/stacks/music"; \
+	if [ -z "$(MUSIC_LIBRARY_DIR)" ]; then \
+		rm -f "$$output/iglo-music-library" "$$output/iglo-music-library.service"; \
+		echo "No iglo-music checkout. Bundling the Music worker only." >&2; \
+		exit 0; \
+	fi; \
+	scratch=$$(mktemp -d); \
+	trap 'rm -rf "$$scratch"' EXIT; \
+	git -C "$(MUSIC_LIBRARY_DIR)" archive "$(MUSIC_LIBRARY_REV)" -o "$$scratch/source.tar" || { \
+		echo "Fetch iglo-music commit $(MUSIC_LIBRARY_REV) into MUSIC_LIBRARY_DIR." >&2; \
+		exit 1; \
+	}; \
+	tar -xf "$$scratch/source.tar" -C "$$scratch"; \
+	(cd "$$scratch" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$$scratch/iglo-music-library" ./cmd/iglo-music-library); \
+	mkdir -p "$$output"; \
+	install -m 0755 "$$scratch/iglo-music-library" "$$output/"; \
+	install -m 0644 deploy/stacks/music/iglo-music-library.service "$$output/"
+
+bundle: build music-library
 	echo "$(VERSION)" >$(BUNDLE)/VERSION
 	install -m 0755 deploy/install.sh $(BUNDLE)/install.sh
 	install -m 0644 deploy/lib.sh deploy/storage.sh deploy/secrets.sh deploy/scoped-stack.sh deploy/iglo.service deploy/iglo-agent.service deploy/iglo-mdns.service 'deploy/iglo-secrets@.service' deploy/iglo-power.service $(BUNDLE)/
