@@ -14,7 +14,13 @@ Restart=on-failure
 RestartSec=3s
 CPUQuota=100%
 MemoryMax=256M
-TasksMax=64
+# Go collects harder before the unit limit kills it.
+Environment=GOMEMLIMIT=200MiB
+# Each stream or probe adds an FFmpeg process, and a stalled SMB read holds a thread.
+TasksMax=128
+# No token by default, so only the home network may reach the port.
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
