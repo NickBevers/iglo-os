@@ -25,6 +25,13 @@ Open http://localhost:5173 and log in with `admin` / `iglo-dev-password` and the
 - Everything you change stays in `.dev/`. Delete that folder to start again.
 - A fake Jellyfin on `http://127.0.0.1:18096` has a library, two things playing and recent items. The manager is connected to it on the first start. Images are not faked.
 - Music, Photos, Video tools and Gaming install like the other apps: the real installer of the agent plays a simulated script. After that, the fake host has their container with sample stats, and their cards show **Sample data**.
+- Video is opt-in in the dev mock. Install it through the Apps API with a
+  Videos binding. The mock serves a TLS control API with a pending pairing,
+  sample devices and viewers. Approving the pairing simulates a TV exchanging
+  its challenge. A rescan takes six seconds. Touch
+  `.dev/video-share-unavailable` to simulate a missing share, or
+  `.dev/video-service-down` to simulate a service outage. Remove the file to
+  restore access. The fake Video state resets on mock restart.
 
 ## A demo with fake data
 

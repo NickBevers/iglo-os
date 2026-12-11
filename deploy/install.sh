@@ -272,6 +272,11 @@ install_scripts() {
         install -m 0755 "$BUNDLE_DIR/stacks/gaming/install.sh" "$BUNDLE_DIR/stacks/gaming/diagnose.sh" "$SCRIPTS_DIR/stacks/gaming/"
         install -m 0644 "$BUNDLE_DIR/stacks/gaming/compose.yaml" "$BUNDLE_DIR/stacks/gaming/config.toml" "$SCRIPTS_DIR/stacks/gaming/"
     fi
+    if [[ -d "$BUNDLE_DIR/stacks/video" ]]; then
+        install -d -m 0755 "$SCRIPTS_DIR/stacks/video"
+        install -m 0755 "$BUNDLE_DIR/stacks/video/install.sh" "$BUNDLE_DIR/stacks/video/guest.sh" "$BUNDLE_DIR/stacks/video/iglo-video" "$SCRIPTS_DIR/stacks/video/"
+        install -m 0644 "$BUNDLE_DIR/stacks/video/iglo-video.service" "$SCRIPTS_DIR/stacks/video/"
+    fi
     if [[ -d "$BUNDLE_DIR/stacks/music" ]]; then
         install -d -m 0755 "$SCRIPTS_DIR/stacks/music"
         install -m 0755 "$BUNDLE_DIR/stacks/music/install.sh" "$BUNDLE_DIR/stacks/music/iglo-music" "$SCRIPTS_DIR/stacks/music/"

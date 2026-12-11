@@ -54,10 +54,20 @@ func (a HeadscaleAnswers) Validate() error {
 	if !storageID.MatchString(a.Storage) || a.RateMB < 1 || a.RateMB > 25 {
 		return bad("select storage and a 1–25 MiB/s network limit")
 	}
-	p, err := netip.ParsePrefix(a.Address)
-	g, gerr := netip.ParseAddr(a.Gateway)
+	if err := validateStaticLAN(a.Address, a.Gateway); err != nil {
+		return err
+	}
+	if !a.Prerequisites {
+		return bad("confirm public DNS, port forwarding and a free static LAN address")
+	}
+	return nil
+}
+
+func validateStaticLAN(address, gateway string) error {
+	p, err := netip.ParsePrefix(address)
+	g, gerr := netip.ParseAddr(gateway)
 	if err != nil || gerr != nil || !p.Addr().Is4() || !p.Addr().IsPrivate() || p.Bits() < 16 || p.Bits() > 30 || !g.Is4() || !p.Contains(g) || g == p.Addr() {
-		return bad("give a private IPv4 /16–/30 address and a different gateway in that subnet")
+		return fmt.Errorf("%w: give a private IPv4 address with a prefix between /16 and /30 and a different gateway in that subnet", ErrInvalidAnswers)
 	}
 	network := p.Masked().Addr().As4()
 	last := network
@@ -66,10 +76,7 @@ func (a HeadscaleAnswers) Validate() error {
 		last[3-i/8] |= 1 << uint(i%8)
 	}
 	if p.Addr() == p.Masked().Addr() || p.Addr() == netip.AddrFrom4(last) || g == p.Masked().Addr() || g == netip.AddrFrom4(last) {
-		return bad("the address and gateway cannot be network or broadcast addresses")
-	}
-	if !a.Prerequisites {
-		return bad("confirm public DNS, port forwarding and a free static LAN address")
+		return fmt.Errorf("%w: the address and gateway cannot be network or broadcast addresses", ErrInvalidAnswers)
 	}
 	return nil
 }

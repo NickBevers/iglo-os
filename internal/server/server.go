@@ -147,6 +147,7 @@ type Options struct {
 	Agent      Agent
 	Updates    Updates
 	Jellyfin   Jellyfin
+	Video      Video
 	Health     Health
 	SelfUpdate SelfUpdate
 	Tailscale  Tailscale
@@ -185,6 +186,7 @@ type server struct {
 
 func New(options Options) http.Handler {
 	s := &server{Options: options}
+	s.configureVideo()
 	if a, ok := options.Apps.(interface {
 		SetLibraryRefresh(func(context.Context) error)
 	}); ok {
@@ -193,6 +195,7 @@ func New(options Options) http.Handler {
 		}
 	}
 	mux := http.NewServeMux()
+	s.registerVideo(mux)
 
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
