@@ -1,0 +1,22 @@
+{
+  "state": "ok",
+  "item": {
+    "id": "it_D1h7",
+    "library_id": "lb_W2p9",
+    "kind": "season",
+    "title": "Season 2",
+    "year": null,
+    "synopsis": null,
+    "duration_ms": null,
+    "added_at": "2026-12-09T18:00:00Z",
+    "revision": "ir_D1h7",
+    "artwork": [],
+    "numbering": {
+      "series_id": "it_N8a5",
+      "season_number": 2,
+      "special": false
+    },
+    "viewer": null
+  },
+  "revision": "dr_D1h7"
+}

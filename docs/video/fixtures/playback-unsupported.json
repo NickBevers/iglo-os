@@ -1,0 +1,19 @@
+{
+  "item_id": "it_F3c6",
+  "play_session_id": null,
+  "media_revision": "mr_N8u4",
+  "stream_url": null,
+  "source_start_ms": null,
+  "source_end_ms": null,
+  "playable": {
+    "ok": false,
+    "reason": "unsupported_container"
+  },
+  "media": {
+    "container": "unknown",
+    "duration_ms": 4560000,
+    "video": null,
+    "audio_tracks": [],
+    "subtitle_tracks": []
+  }
+}

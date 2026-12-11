@@ -1,0 +1,25 @@
+{
+  "status": "approved",
+  "pairing_id": "pg_Z8x3",
+  "device": {
+    "id": "dv_d9Y8",
+    "label": "Living Room TV",
+    "viewer_id": "vw_j2P5",
+    "library_ids": [
+      "lb_W2p9",
+      "lb_C4w5",
+      "lb_N7m2",
+      "lb_E6y8"
+    ]
+  },
+  "viewer": {
+    "id": "vw_j2P5",
+    "label": "Household",
+    "library_ids": [
+      "lb_W2p9",
+      "lb_C4w5",
+      "lb_N7m2",
+      "lb_E6y8"
+    ]
+  }
+}

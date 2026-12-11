@@ -1,0 +1,22 @@
+{
+  "state": "ok",
+  "item": {
+    "id": "it_F3c6",
+    "library_id": "lb_C4w5",
+    "kind": "film",
+    "title": "The Paper Train",
+    "year": null,
+    "synopsis": null,
+    "duration_ms": 4560000,
+    "added_at": "2026-12-09T18:00:00Z",
+    "revision": "ir_F3c6",
+    "artwork": [],
+    "numbering": null,
+    "viewer": {
+      "watched": false,
+      "resume_ms": 0,
+      "last_played_at": null
+    }
+  },
+  "revision": "dr_F3c6"
+}

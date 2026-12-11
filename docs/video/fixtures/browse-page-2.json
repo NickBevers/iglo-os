@@ -1,0 +1,26 @@
+{
+  "state": "scanning",
+  "items": [
+    {
+      "id": "it_H5v2",
+      "library_id": "lb_N7m2",
+      "kind": "film",
+      "title": "The Silent Orchard",
+      "year": 2020,
+      "synopsis": null,
+      "duration_ms": 5640000,
+      "added_at": "2026-12-09T18:00:00Z",
+      "revision": "ir_H5v2",
+      "artwork": [],
+      "numbering": null,
+      "viewer": {
+        "watched": false,
+        "resume_ms": 0,
+        "last_played_at": null
+      }
+    }
+  ],
+  "revision": "lr_V3b8",
+  "snapshot": "cs_K8wS9",
+  "next_cursor": null
+}

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "library_unavailable",
+    "message": "The Videos share could not be reached.",
+    "reason": "share_unreachable"
+  },
+  "state": "unavailable"
+}

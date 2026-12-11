@@ -1,0 +1,34 @@
+{
+  "item_id": "it_R7z3",
+  "play_session_id": "ps_P2n8",
+  "media_revision": "mr_M3e7",
+  "stream_url": "/api/v1/streams/st_R3k7",
+  "source_start_ms": 1440000,
+  "source_end_ms": 2880000,
+  "playable": {
+    "ok": true,
+    "reason": null
+  },
+  "media": {
+    "container": "matroska",
+    "duration_ms": 1440000,
+    "video": {
+      "codec": "h264",
+      "profile": "High",
+      "bit_depth": 8,
+      "hdr_format": "sdr"
+    },
+    "audio_tracks": [
+      {
+        "index": 0,
+        "codec": "aac",
+        "channels": 2,
+        "language": "ja",
+        "title": null,
+        "default": true,
+        "embedded_order": 0
+      }
+    ],
+    "subtitle_tracks": []
+  }
+}

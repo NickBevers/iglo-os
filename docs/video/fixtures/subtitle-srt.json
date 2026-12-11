@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "headers": {
+    "Content-Type": "application/x-subrip; charset=utf-8",
+    "Content-Length": "56",
+    "Cache-Control": "no-store",
+    "Vary": "Authorization"
+  },
+  "body_text": "1\n00:00:12,000 --> 00:00:14,000\nHold the light steady.\n\n"
+}

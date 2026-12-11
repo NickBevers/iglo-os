@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "session_closed",
+    "message": "This play session is closed."
+  }
+}

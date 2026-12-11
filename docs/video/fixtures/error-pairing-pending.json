@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "pairing_pending",
+    "message": "Approve the pairing code first."
+  },
+  "state": "pairing_pending"
+}

@@ -1,0 +1,39 @@
+{
+  "state": "ok",
+  "items": [
+    {
+      "id": "it_P6w4",
+      "library_id": "lb_N7m2",
+      "kind": "film",
+      "title": "A Light Below",
+      "year": 2024,
+      "synopsis": "A diver follows a light into a flooded city.",
+      "duration_ms": 7200000,
+      "added_at": "2026-12-10T18:30:00Z",
+      "revision": "ir_P6w4",
+      "artwork": [
+        {
+          "kind": "primary",
+          "revision": "ar_J6m9"
+        },
+        {
+          "kind": "backdrop",
+          "revision": "ar_R2j5"
+        }
+      ],
+      "numbering": null,
+      "viewer": {
+        "watched": false,
+        "resume_ms": 780000,
+        "last_played_at": "2026-12-11T17:50:00Z"
+      },
+      "provider_ids": {
+        "tmdb": "900001",
+        "imdb": "tt9900001"
+      }
+    }
+  ],
+  "revision": "lr_D4n2",
+  "snapshot": "cs_K8wS9",
+  "next_cursor": "cu_H9rMT6"
+}
