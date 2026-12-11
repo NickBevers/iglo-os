@@ -28,10 +28,14 @@ export interface InboxQueue {
 }
 export class ApiError extends Error {
     status: number
+    code?: string
+    reason?: string
 
-    constructor(status: number, message: string) {
+    constructor(status: number, message: string, code?: string, reason?: string) {
         super(message)
         this.status = status
+        this.code = code
+        this.reason = reason
     }
 }
 
@@ -655,7 +659,14 @@ export type JellyfinAnswers = {
     storage: string
 }
 
+export type VideoAnswers = Pick<
+    JellyfinAnswers,
+    'storage' | 'videosBinding' | 'moviesFolder' | 'seriesFolder' | 'animeFolder' | 'animeMoviesFolder'
+> &
+    Pick<HeadscaleAnswers, 'address' | 'gateway'>
+
 export type SavedAnswers = {
+    video?: VideoAnswers
     headscale?: HeadscaleAnswers
     scoped: ScopedAnswers
     answers: MediaStackAnswers
@@ -824,7 +835,7 @@ export type SettingsImport = { applied: boolean; changes: SettingsChange[] }
 
 async function fail(response: Response): Promise<never> {
     const data = await response.json().catch(() => ({}))
-    throw new ApiError(response.status, data.error ?? response.statusText)
+    throw new ApiError(response.status, data.error ?? response.statusText, data.code, data.reason)
 }
 
 // downloadDataBackup returns the encrypted backup and its file name.
@@ -861,7 +872,12 @@ async function restoreDataBackup(file: File, password: string, passphrase: strin
 }
 
 // A string body is sent as it is, for example YAML. Anything else is sent as JSON.
-async function request<T>(method: string, path: string, body?: unknown, contentType = 'application/json'): Promise<T> {
+export async function request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    contentType = 'application/json',
+): Promise<T> {
     const response = await fetch(`/api${path}`, {
         method,
         credentials: 'same-origin',

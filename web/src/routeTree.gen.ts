@@ -30,6 +30,7 @@ import { Route as AppWorkloadsRouteImport } from './routes/_app/workloads'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
 import { Route as AppAppsJellyfinRouteImport } from './routes/_app/apps/jellyfin'
 import { Route as AppAppsMusicRouteImport } from './routes/_app/apps/music'
+import { Route as AppAppsVideoRouteImport } from './routes/_app/apps/video'
 import { Route as AppAppsVideoToolsRouteImport } from './routes/_app/apps/video-tools'
 import { Route as AppConsoleVmidRouteImport } from './routes/_app/console/$vmid'
 
@@ -137,6 +138,11 @@ const AppAppsMusicRoute = AppAppsMusicRouteImport.update({
   path: '/apps/music',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAppsVideoRoute = AppAppsVideoRouteImport.update({
+  id: '/apps/video',
+  path: '/apps/video',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAppsVideoToolsRoute = AppAppsVideoToolsRouteImport.update({
   id: '/apps/video-tools',
   path: '/apps/video-tools',
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/workloads': typeof AppWorkloadsRoute
   '/apps/jellyfin': typeof AppAppsJellyfinRoute
   '/apps/music': typeof AppAppsMusicRoute
+  '/apps/video': typeof AppAppsVideoRoute
   '/apps/video-tools': typeof AppAppsVideoToolsRoute
   '/console/$vmid': typeof AppConsoleVmidRoute
   '/apps/': typeof AppAppsIndexRoute
@@ -192,6 +199,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/apps/jellyfin': typeof AppAppsJellyfinRoute
   '/apps/music': typeof AppAppsMusicRoute
+  '/apps/video': typeof AppAppsVideoRoute
   '/apps/video-tools': typeof AppAppsVideoToolsRoute
   '/console/$vmid': typeof AppConsoleVmidRoute
   '/apps': typeof AppAppsIndexRoute
@@ -218,6 +226,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/apps/jellyfin': typeof AppAppsJellyfinRoute
   '/_app/apps/music': typeof AppAppsMusicRoute
+  '/_app/apps/video': typeof AppAppsVideoRoute
   '/_app/apps/video-tools': typeof AppAppsVideoToolsRoute
   '/_app/console/$vmid': typeof AppConsoleVmidRoute
   '/_app/apps/': typeof AppAppsIndexRoute
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/workloads'
     | '/apps/jellyfin'
     | '/apps/music'
+    | '/apps/video'
     | '/apps/video-tools'
     | '/console/$vmid'
     | '/apps/'
@@ -268,6 +278,7 @@ export interface FileRouteTypes {
     | '/'
     | '/apps/jellyfin'
     | '/apps/music'
+    | '/apps/video'
     | '/apps/video-tools'
     | '/console/$vmid'
     | '/apps'
@@ -293,6 +304,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/apps/jellyfin'
     | '/_app/apps/music'
+    | '/_app/apps/video'
     | '/_app/apps/video-tools'
     | '/_app/console/$vmid'
     | '/_app/apps/'
@@ -452,6 +464,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppsMusicRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/apps/video': {
+      id: '/_app/apps/video'
+      path: '/apps/video'
+      fullPath: '/apps/video'
+      preLoaderRoute: typeof AppAppsVideoRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/apps/video-tools': {
       id: '/_app/apps/video-tools'
       path: '/apps/video-tools'
@@ -488,6 +507,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppAppsJellyfinRoute: typeof AppAppsJellyfinRoute
   AppAppsMusicRoute: typeof AppAppsMusicRoute
+  AppAppsVideoRoute: typeof AppAppsVideoRoute
   AppAppsVideoToolsRoute: typeof AppAppsVideoToolsRoute
   AppConsoleVmidRoute: typeof AppConsoleVmidRoute
   AppAppsIndexRoute: typeof AppAppsIndexRoute
@@ -512,6 +532,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppAppsJellyfinRoute: AppAppsJellyfinRoute,
   AppAppsMusicRoute: AppAppsMusicRoute,
+  AppAppsVideoRoute: AppAppsVideoRoute,
   AppAppsVideoToolsRoute: AppAppsVideoToolsRoute,
   AppConsoleVmidRoute: AppConsoleVmidRoute,
   AppAppsIndexRoute: AppAppsIndexRoute,
