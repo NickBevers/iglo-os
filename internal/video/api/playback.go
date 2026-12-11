@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"iglo/internal/video"
+	"iglo/internal/video/meta"
 	"iglo/internal/video/store"
 )
 
@@ -101,7 +102,7 @@ func (s *Server) playback(r *request) error {
 	r.json(http.StatusOK, map[string]any{
 		"item_id": p.ItemID, "play_session_id": sessionID, "stream_url": streamURL,
 		"media_revision": p.MediaRevision, "source_start_ms": p.SourceStartMS, "source_end_ms": p.SourceEndMS,
-		"media":    mediaResponse(p.Media, p.SessionID),
+		"media":    mediaResponse(p.Media, p.VideoDisplay, p.SessionID),
 		"playable": map[string]any{"ok": p.File != nil, "reason": optionalString(p.UnsupportedReason)},
 	})
 	return nil
@@ -184,7 +185,7 @@ func (s *Server) trimDevicePlayback(r *request, keepStarted int) error {
 	return nil
 }
 
-func mediaResponse(m *video.Media, sessionID string) any {
+func mediaResponse(m *video.Media, display meta.VideoDisplay, sessionID string) any {
 	if m == nil {
 		return nil
 	}
@@ -195,9 +196,15 @@ func mediaResponse(m *video.Media, sessionID string) any {
 		if v.BitDepth > 0 {
 			depth = v.BitDepth
 		}
-		info = map[string]any{
-			"codec": optionalString(v.Codec), "profile": optionalString(v.Profile),
-			"bit_depth": depth, "hdr_format": optionalString(v.HDRFormat),
+		info = struct {
+			Codec     any `json:"codec"`
+			Profile   any `json:"profile"`
+			BitDepth  any `json:"bit_depth"`
+			HDRFormat any `json:"hdr_format"`
+			meta.VideoDisplay
+		}{
+			Codec: optionalString(v.Codec), Profile: optionalString(v.Profile),
+			BitDepth: depth, HDRFormat: optionalString(v.HDRFormat), VideoDisplay: display,
 		}
 	}
 	audio := make([]map[string]any, 0, len(m.AudioTracks))

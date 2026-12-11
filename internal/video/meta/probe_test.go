@@ -1,12 +1,80 @@
 package meta
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestProbeFrameRate(t *testing.T) {
+	for _, tt := range []struct {
+		name, average, nominal string
+		want                   *FrameRate
+	}{
+		{"prefer average", "24000/1001", "25/1", &FrameRate{Num: 24000, Den: 1001}},
+		{"whole rate", "25/1", "50/1", &FrameRate{Num: 25, Den: 1}},
+		{"fallback from zero", "0/0", "25/1", &FrameRate{Num: 25, Den: 1}},
+		{"fallback from missing", "", "25/1", &FrameRate{Num: 25, Den: 1}},
+		{"zero rates", "0/0", "0/0", nil},
+		{"unknown rates", "N/A", "", nil},
+		{"invalid rates", "25/0", "-1/1", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := fmt.Appendf(nil, `{"streams":[{"codec_type":"video","avg_frame_rate":%q,"r_frame_rate":%q}]}`, tt.average, tt.nominal)
+			result, err := parseProbe(data, "sample.mkv")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := result.VideoDisplay.FrameRate
+			if tt.want == nil && got != nil || tt.want != nil && (got == nil || *got != *tt.want) {
+				t.Errorf("frame rate = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestProbeVideoColor(t *testing.T) {
+	result, err := parseProbe([]byte(`{"streams":[
+		{"codec_type":"video","codec_name":"mjpeg","pix_fmt":"yuvj420p","disposition":{"attached_pic":1}},
+		{"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p10le","color_range":"tv",
+		"color_primaries":"bt2020","color_transfer":"smpte2084","color_space":"bt2020nc"}
+	]}`), "hdr.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := result.Media.Video; v.HDRFormat != "hdr10" || v.BitDepth != 10 {
+		t.Fatalf("HDR video = %+v", v)
+	}
+	d := result.VideoDisplay
+	for _, field := range []struct {
+		got  *string
+		want string
+	}{
+		{d.ColorRange, "tv"},
+		{d.ColorPrimaries, "bt2020"},
+		{d.ColorTransfer, "smpte2084"},
+		{d.ColorSpace, "bt2020nc"},
+		{d.PixelFormat, "yuv420p10le"},
+	} {
+		if field.got == nil || *field.got != field.want {
+			t.Errorf("missing or incorrect value for %q", field.want)
+		}
+	}
+
+	result, err = parseProbe([]byte(`{"streams":[{"codec_type":"video","color_range":"pc",
+		"color_primaries":"unknown","color_transfer":"unspecified","color_space":"reserved","pix_fmt":"N/A"}]}`), "sample.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = result.VideoDisplay
+	if d.ColorRange == nil || *d.ColorRange != "pc" || d.ColorPrimaries != nil ||
+		d.ColorTransfer != nil || d.ColorSpace != nil || d.PixelFormat != nil {
+		t.Fatalf("unexpected full range or unknown values: %+v", d)
+	}
+}
 
 func TestFFProbe(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")

@@ -16,7 +16,13 @@
       "codec": "hevc",
       "profile": "Main 10",
       "bit_depth": 10,
-      "hdr_format": "hdr10"
+      "hdr_format": "hdr10",
+      "frame_rate": {"num": 24000, "den": 1001},
+      "color_range": "tv",
+      "color_primaries": "bt2020",
+      "color_transfer": "smpte2084",
+      "color_space": "bt2020nc",
+      "pix_fmt": "yuv420p10le"
     },
     "audio_tracks": [
       {

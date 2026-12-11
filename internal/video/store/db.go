@@ -224,6 +224,8 @@ BEGIN
  INSERT INTO progress_history SELECT old.viewer_id,old.item_id,version,unixepoch(),
   old.watched,old.resume,old.last_played FROM catalogue_version;
 END;
+`, `
+ALTER TABLE files ADD COLUMN video_display TEXT;
 `}
 
 func (s *Store) migrate(ctx context.Context) error {

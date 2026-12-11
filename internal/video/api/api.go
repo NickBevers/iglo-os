@@ -222,7 +222,7 @@ func (w *loggedResponse) Write(p []byte) (int, error) {
 
 func logMethod(method string) string {
 	switch method {
-	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodDelete:
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodDelete:
 		return method
 	default:
 		return "other"

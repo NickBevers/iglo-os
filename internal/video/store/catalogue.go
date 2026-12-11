@@ -49,19 +49,33 @@ type ScanUpdate struct {
 
 func (s *Store) CachedProbe(ctx context.Context, libraryID, path string, fingerprint Fingerprint) (meta.ProbeResult, bool, error) {
 	var serialized string
+	var display sql.NullString
 	err := s.reader.QueryRowContext(ctx, `
-		SELECT probe FROM files WHERE library_id=? AND path=? AND size=? AND mtime=?
+		SELECT probe,video_display FROM files WHERE library_id=? AND path=? AND size=? AND mtime=?
 		ORDER BY active DESC,id LIMIT 1
-	`, libraryID, path, fingerprint.Size, fingerprint.MTime).Scan(&serialized)
+	`, libraryID, path, fingerprint.Size, fingerprint.MTime).Scan(&serialized, &display)
 	if errors.Is(err, sql.ErrNoRows) {
 		return meta.ProbeResult{}, false, nil
 	}
 	if err != nil {
 		return meta.ProbeResult{}, false, dbError(err)
 	}
+	result, err := decodeProbe(serialized, display)
+	hit := err == nil && result.Media != nil && (result.Media.Video == nil || result.VideoDisplay != nil)
+	return result, hit, err
+}
+
+func decodeProbe(serialized string, display sql.NullString) (meta.ProbeResult, error) {
 	var result meta.ProbeResult
-	err = decode(serialized, &result)
-	return result, err == nil && result.Media != nil, err
+	if err := decode(serialized, &result); err != nil {
+		return result, err
+	}
+	if display.Valid {
+		if err := decode(display.String, &result.VideoDisplay); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
 }
 
 // ProbeRetryPending reports whether an attempt failed and whether it is still in backoff.
@@ -511,17 +525,22 @@ func (p *publisher) saveFile(f ScanFile, old oldFile) (string, error) {
 		Fingerprint
 		Probe     meta.ProbeResult
 		Subtitles []meta.LocalSubtitle
-	}{f.Path, f.Fingerprint, f.Probe, f.Subtitles})
+		Display   *meta.VideoDisplay `json:",omitempty"`
+	}{f.Path, f.Fingerprint, f.Probe, f.Subtitles, f.Probe.VideoDisplay})
 	if old.active && old.revision == revision {
 		return id, nil
 	}
 	p.changed = true
+	var display any
+	if f.Probe.VideoDisplay != nil {
+		display = encode(f.Probe.VideoDisplay)
+	}
 	_, err := p.tx.ExecContext(p.ctx, `
-		INSERT INTO files(id,library_id,path,identity,size,mtime,revision,probe,active)
-		VALUES(?,?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET
+		INSERT INTO files(id,library_id,path,identity,size,mtime,revision,probe,video_display,active)
+		VALUES(?,?,?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET
 		path=excluded.path,identity=excluded.identity,size=excluded.size,mtime=excluded.mtime,
-		revision=excluded.revision,probe=excluded.probe,active=1
-	`, id, p.library, f.Path, f.Identity, f.Size, f.MTime, revision, encode(f.Probe))
+		revision=excluded.revision,probe=excluded.probe,video_display=excluded.video_display,active=1
+	`, id, p.library, f.Path, f.Identity, f.Size, f.MTime, revision, encode(f.Probe), display)
 	if err != nil {
 		return "", dbError(err)
 	}

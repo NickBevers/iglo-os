@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"iglo/internal/video"
 	"iglo/internal/video/store"
@@ -100,6 +101,49 @@ func (s *Server) viewers(r *request) error {
 			items = []store.Viewer{}
 		}
 		r.json(200, map[string]any{"items": items})
+	}
+	return err
+}
+
+func (s *Server) saveViewer(r *request) error {
+	var body struct {
+		ID         *string  `json:"id"`
+		Label      string   `json:"label"`
+		LibraryIDs []string `json:"library_ids"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return err
+	}
+	label := strings.TrimSpace(body.Label)
+	if label == "" || utf8.RuneCountInString(label) > 64 || body.LibraryIDs == nil {
+		return video.ErrInvalidRequest
+	}
+	var id string
+	if body.ID != nil {
+		id = *body.ID
+		if !validID(id) {
+			return video.ErrNotFound
+		}
+	}
+
+	libraries, err := s.store.LibraryStatus(r.Context())
+	if err != nil {
+		return err
+	}
+	available := make(map[string]bool, len(libraries))
+	for _, library := range libraries {
+		available[library.ID] = true
+	}
+	for _, libraryID := range body.LibraryIDs {
+		if !available[libraryID] {
+			return video.ErrInvalidRequest
+		}
+		delete(available, libraryID)
+	}
+
+	viewer, err := s.store.SaveViewer(r.Context(), id, label, body.LibraryIDs)
+	if err == nil {
+		r.json(200, map[string]any{"viewer": viewer})
 	}
 	return err
 }

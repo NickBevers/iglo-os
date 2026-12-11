@@ -346,11 +346,22 @@ func TestFixturePlayback(t *testing.T) {
 		Media   struct {
 			Audio []struct{ Language string } `json:"audio_tracks"`
 			Subs  []struct{ URL string }      `json:"subtitle_tracks"`
+			Video map[string]json.RawMessage  `json:"video"`
 		}
 	}
 	h.device("POST", itemPath+"/playback-info", a.Token, struct{}{}, nil, 200).decode(t, &p)
 	if p.Stream == "" || p.Session == "" || len(p.Media.Audio) != 2 || len(p.Media.Subs) != 1 || p.Media.Subs[0].URL == "" {
 		t.Fatal("playback lacks a stream, two audio tracks or external subtitle")
+	}
+	var rate meta.FrameRate
+	check(t, json.Unmarshal(p.Media.Video["frame_rate"], &rate))
+	if rate != (meta.FrameRate{Num: 2, Den: 1}) || string(p.Media.Video["pix_fmt"]) != `"yuv420p"` {
+		t.Fatalf("unexpected frame rate or pixel format: %s, %s", p.Media.Video["frame_rate"], p.Media.Video["pix_fmt"])
+	}
+	for _, key := range []string{"color_range", "color_primaries", "color_transfer", "color_space"} {
+		if _, ok := p.Media.Video[key]; !ok {
+			t.Errorf("playback video lacks %s", key)
+		}
 	}
 	stream := strings.TrimPrefix(p.Stream, "/api/v1")
 	subtitle := strings.TrimPrefix(p.Media.Subs[0].URL, "/api/v1")

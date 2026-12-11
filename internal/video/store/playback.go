@@ -22,6 +22,7 @@ type Playback struct {
 	SessionID         string
 	MediaRevision     string
 	Media             *video.Media
+	VideoDisplay      meta.VideoDisplay
 	SourceStartMS     *int64
 	SourceEndMS       *int64
 	UnsupportedReason string
@@ -67,17 +68,18 @@ func (s *Store) mediaTarget(ctx context.Context, tx *sql.Tx, scope Scope, item s
 		return file, err
 	}
 	var rawProbe, rawItem string
+	var display sql.NullString
 	err = tx.QueryRowContext(ctx, `
-		SELECT l.folder,f.path,f.library_id,f.id,f.revision,f.probe,
+		SELECT l.folder,f.path,f.library_id,f.id,f.revision,f.probe,f.video_display,
 			i.source_start,i.source_end,i.unplayable,i.whole_file,i.data,f.size,f.mtime
 		FROM items i JOIN files f ON f.id=i.file_id JOIN libraries l ON l.id=i.library_id
 		WHERE i.id=? AND f.active
-	`, item).Scan(&file.folder, &file.path, &file.library, &file.id, &file.revision, &rawProbe,
+	`, item).Scan(&file.folder, &file.path, &file.library, &file.id, &file.revision, &rawProbe, &display,
 		&file.start, &file.end, &file.reason, &file.whole, &rawItem, &file.fingerprint.Size, &file.fingerprint.MTime)
 	if err != nil {
 		return file, dbError(err)
 	}
-	if err := decode(rawProbe, &file.probe); err != nil {
+	if file.probe, err = decodeProbe(rawProbe, display); err != nil {
 		return file, err
 	}
 	var row video.Item
@@ -158,6 +160,9 @@ func (s *Store) PreparePlayback(ctx context.Context, scope Scope, item string) (
 		p.MediaRevision, p.Media, p.UnsupportedReason = target.revision, target.probe.Media, target.reason
 		if p.Media == nil {
 			return nil
+		}
+		if target.probe.VideoDisplay != nil {
+			p.VideoDisplay = *target.probe.VideoDisplay
 		}
 		p.Media.DurationMS = intPtr(target.duration)
 		p.Media.AudioTracks = []video.Track{}

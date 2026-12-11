@@ -2,6 +2,7 @@ package scan_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"os"
@@ -122,6 +123,45 @@ func TestFailedProbeRetriesAfterBackoff(t *testing.T) {
 	f.play(id)
 	if result := f.run(); result.Probed != 0 || p.attempts.Load() != 2 {
 		t.Fatalf("successful retry did not populate cache %+v", result)
+	}
+}
+
+func TestScanRefreshesLegacyVideoDisplay(t *testing.T) {
+	f := libraryFixture(t, video.Movies, 0)
+	name := "A (2000).mkv"
+	f.put(name, "a")
+	f.put("B (2001).mkv", "b")
+	f.run()
+	id := f.browse()[0].ID
+
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", f.db)
+	check(t, err)
+	_, err = db.ExecContext(ctx, "UPDATE files SET video_display=NULL,revision='legacy' WHERE path=?", name)
+	check(t, err)
+	check(t, db.Close())
+
+	f.useProbe(&hookProbe{hook: func(*os.File) error { return context.DeadlineExceeded }}, 0)
+	if result := f.run(); result.Probed != 1 || result.ProbeFailures != 1 {
+		t.Fatalf("legacy refresh scan %+v", result)
+	}
+	if play := f.play(id); play.VideoDisplay != (meta.VideoDisplay{}) {
+		t.Fatalf("legacy display after failed refresh = %+v", play.VideoDisplay)
+	}
+	if result := f.run(); result.Probed != 0 {
+		t.Fatalf("retried legacy refresh before backoff ended %+v", result)
+	}
+
+	info, err := os.Stat(f.path(name))
+	check(t, err)
+	fp := store.Fingerprint{Size: info.Size(), MTime: info.ModTime().UnixNano()}
+	check(t, f.store.RecordProbeAttempt(ctx, f.library, name, fp, time.Now().Add(-2*time.Hour), true))
+	f.useProbe(f.probe, 0)
+	if result := f.run(); result.Probed != 1 || result.ProbeFailures != 0 {
+		t.Fatalf("legacy refresh retry %+v", result)
+	}
+	if result := f.run(); result.Probed != 0 {
+		t.Fatalf("reprobed confirmed unknown display metadata %+v", result)
 	}
 }
 
