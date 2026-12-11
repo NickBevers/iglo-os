@@ -17,6 +17,8 @@
       "profile": "Main 10",
       "bit_depth": 10,
       "hdr_format": "hdr10",
+      "width": 3840,
+      "height": 2160,
       "frame_rate": {"num": 24000, "den": 1001},
       "color_range": "tv",
       "color_primaries": "bt2020",

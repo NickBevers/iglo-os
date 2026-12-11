@@ -388,7 +388,8 @@ The video object includes `frame_rate` as `{"num":24000,"den":1001}` for
 23.976 frames per second. Both values are positive integers. The service
 uses ffprobe's `avg_frame_rate` when valid and falls back to
 `r_frame_rate`. It returns null when neither rate is valid, including
-when both are `0/0`. The video object also includes `color_range`
+when both are `0/0`. The video object also includes `width` and `height` in coded pixels
+from ffprobe, null unless both are positive, and `color_range`
 (`tv` or `pc`), `color_primaries`, `color_transfer`, `color_space`
 and `pix_fmt` from ffprobe. Each unknown value is null. A catalogue
 created before these fields were added returns null until the file is

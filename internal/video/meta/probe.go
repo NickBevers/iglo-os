@@ -33,6 +33,8 @@ type FrameRate struct {
 }
 
 type VideoDisplay struct {
+	Width          *int       `json:"width"`
+	Height         *int       `json:"height"`
 	FrameRate      *FrameRate `json:"frame_rate"`
 	ColorRange     *string    `json:"color_range"`
 	ColorPrimaries *string    `json:"color_primaries"`
@@ -157,6 +159,8 @@ type probeStream struct {
 	Codec          string `json:"codec_name"`
 	Profile        string
 	PixelFormat    string `json:"pix_fmt"`
+	Width          int
+	Height         int
 	RawBits        string `json:"bits_per_raw_sample"`
 	AvgFrameRate   string `json:"avg_frame_rate"`
 	RealFrameRate  string `json:"r_frame_rate"`
@@ -256,6 +260,9 @@ func videoDisplay(s probeStream) *VideoDisplay {
 	}
 	if display.FrameRate == nil {
 		display.FrameRate = parseFrameRate(s.RealFrameRate)
+	}
+	if s.Width > 0 && s.Height > 0 {
+		display.Width, display.Height = &s.Width, &s.Height
 	}
 	if s.ColorRange == "tv" || s.ColorRange == "pc" {
 		display.ColorRange = &s.ColorRange

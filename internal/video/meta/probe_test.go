@@ -127,3 +127,31 @@ func TestHDRHints(t *testing.T) {
 		})
 	}
 }
+
+func TestProbeFrameSize(t *testing.T) {
+	for _, tt := range []struct {
+		name, stream  string
+		width, height int
+	}{
+		{"both known", `"width":3840,"height":2160`, 3840, 2160},
+		{"missing height", `"width":1920`, 0, 0},
+		{"zero size", `"width":0,"height":0`, 0, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := parseProbe([]byte(`{"streams":[{"codec_type":"video","codec_name":"h264",`+tt.stream+`}]}`), "size.mkv")
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := result.VideoDisplay
+			if tt.width == 0 {
+				if d.Width != nil || d.Height != nil {
+					t.Fatalf("size = %v x %v, want null", d.Width, d.Height)
+				}
+				return
+			}
+			if d.Width == nil || d.Height == nil || *d.Width != tt.width || *d.Height != tt.height {
+				t.Fatalf("size = %v x %v, want %d x %d", d.Width, d.Height, tt.width, tt.height)
+			}
+		})
+	}
+}
