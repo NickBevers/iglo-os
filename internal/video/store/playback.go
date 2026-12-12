@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"time"
 
 	"iglo/internal/video"
@@ -241,12 +242,14 @@ func (s *Store) PreparePlayback(ctx context.Context, scope Scope, item string) (
 
 type artworkAsset struct {
 	asset
+	source      artworkSource
+	frame       string
 	published   string
 	cached      sql.NullString
 	size, mtime sql.NullInt64
 }
 
-func (s *Store) artworkTarget(ctx context.Context, scope Scope, item, kind string) (artworkAsset, error) {
+func (s *Store) artworkTarget(ctx context.Context, scope Scope, item, kind string, skipFrame bool) (artworkAsset, error) {
 	var a artworkAsset
 	if kind != "primary" && kind != "backdrop" {
 		return a, video.ErrNotFound
@@ -263,10 +266,36 @@ func (s *Store) artworkTarget(ctx context.Context, scope Scope, item, kind strin
 		if _, _, err := collectionState(libraries); err != nil {
 			return err
 		}
+		a.source = artworkSource{itemID: item, art: video.Artwork{Kind: kind}}
+		if kind == "primary" {
+			var data string
+			if err := tx.QueryRowContext(ctx, "SELECT data FROM items WHERE id=?", item).Scan(&data); err != nil {
+				return dbError(err)
+			}
+			var child video.Item
+			if err := decode(data, &child); err != nil {
+				return err
+			}
+			child.LibraryID = library
+			if art := primaryArtwork(child); art.Generated {
+				if !skipFrame {
+					a.frame, a.published = s.framePath(art.Revision), art.Revision
+					return nil
+				}
+				child.Artwork = slices.DeleteFunc(child.Artwork, func(art video.Artwork) bool { return art.Generated })
+			}
+			parents, err := artworkParents(ctx, tx, []video.Item{child}, nil)
+			if err != nil {
+				return err
+			}
+			if inherited := parents.inheritedPrimary(child); inherited.itemID != "" {
+				a.source = inherited
+			}
+		}
 		err = tx.QueryRowContext(ctx, `
 			SELECT l.folder,a.path,a.revision,a.checked_revision,a.size,a.mtime FROM artwork a JOIN items i ON i.id=a.item_id
-			JOIN libraries l ON l.id=i.library_id WHERE a.item_id=? AND a.kind=?
-		`, item, kind).Scan(&a.folder, &a.path, &a.published, &a.cached, &a.size, &a.mtime)
+			JOIN libraries l ON l.id=i.library_id WHERE a.item_id=? AND a.kind=? AND i.library_id=? AND i.active
+		`, a.source.itemID, a.source.art.Kind, library).Scan(&a.folder, &a.path, &a.published, &a.cached, &a.size, &a.mtime)
 		if errors.Is(err, sql.ErrNoRows) {
 			return video.ErrArtworkMissing
 		}
@@ -281,85 +310,107 @@ func (a artworkAsset) checked(info os.FileInfo) bool {
 }
 
 // ArtworkRevision returns a checked revision without opening the artwork file.
-// An empty revision with no error means the source needs fingerprinting.
-func (s *Store) ArtworkRevision(ctx context.Context, scope Scope, item, kind string) (string, error) {
-	a, err := s.artworkTarget(ctx, scope, item, kind)
+// Empty revisions with no error mean the source needs fingerprinting.
+func (s *Store) ArtworkRevision(ctx context.Context, scope Scope, item, kind string) (ArtworkRevisions, error) {
+	a, err := s.artworkTarget(ctx, scope, item, kind, false)
 	if err != nil {
-		return "", err
+		return ArtworkRevisions{}, err
+	}
+	if a.frame != "" {
+		if info, err := os.Stat(a.frame); err == nil && info.Mode().IsRegular() {
+			return a.source.revisions(a.published), nil
+		}
+		a, err = s.artworkTarget(ctx, scope, item, kind, true)
+		if err != nil {
+			return ArtworkRevisions{}, err
+		}
 	}
 	if !safeRelative(a.path) {
-		return "", video.ErrArtworkMissing
+		return ArtworkRevisions{}, video.ErrArtworkMissing
 	}
 	root, err := s.openLibrary(a.folder)
 	if err != nil {
-		return "", err
+		return ArtworkRevisions{}, err
 	}
 	defer root.Close()
 	info, err := root.Stat(a.path)
 	if err != nil || !info.Mode().IsRegular() {
-		return "", video.ErrArtworkMissing
+		return ArtworkRevisions{}, video.ErrArtworkMissing
 	}
 	if !a.checked(info) {
-		return "", nil
+		return ArtworkRevisions{}, nil
 	}
 	if a.cached.String == "" {
-		return "", video.ErrArtworkMissing
+		return ArtworkRevisions{}, video.ErrArtworkMissing
 	}
-	return a.cached.String, nil
+	return a.source.revisions(a.cached.String), nil
 }
 
-func (s *Store) OpenArtwork(ctx context.Context, scope Scope, item, kind string) (*os.File, string, error) {
-	a, err := s.artworkTarget(ctx, scope, item, kind)
+func (s *Store) OpenArtwork(ctx context.Context, scope Scope, item, kind string) (*os.File, ArtworkRevisions, error) {
+	a, err := s.artworkTarget(ctx, scope, item, kind, false)
 	if err != nil {
-		return nil, "", err
+		return nil, ArtworkRevisions{}, err
+	}
+	if a.frame != "" {
+		file, err := os.Open(a.frame)
+		if err == nil {
+			if info, err := file.Stat(); err == nil && info.Mode().IsRegular() {
+				return file, a.source.revisions(a.published), nil
+			}
+			file.Close()
+		}
+		a, err = s.artworkTarget(ctx, scope, item, kind, true)
+		if err != nil {
+			return nil, ArtworkRevisions{}, err
+		}
 	}
 	file, err := s.openAsset(a.asset)
 	if errors.Is(err, video.ErrMediaChanged) || errors.Is(err, video.ErrNotFound) {
-		return nil, "", video.ErrArtworkMissing
+		return nil, ArtworkRevisions{}, video.ErrArtworkMissing
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, ArtworkRevisions{}, err
 	}
 	info, err := file.Stat()
 	if err != nil {
 		file.Close()
-		return nil, "", video.Unavailable{Reason: "share_unreachable"}
+		return nil, ArtworkRevisions{}, video.Unavailable{Reason: "share_unreachable"}
 	}
 	nextSize, nextMTime := info.Size(), info.ModTime().UnixNano()
 	if a.checked(info) {
 		if a.cached.String == "" {
 			file.Close()
-			return nil, "", video.ErrArtworkMissing
+			return nil, ArtworkRevisions{}, video.ErrArtworkMissing
 		}
-		return file, a.cached.String, nil
+		return file, a.source.revisions(a.cached.String), nil
 	}
 	revision, err := meta.AssetRevision(file, false)
 	if err != nil {
 		file.Close()
-		return nil, "", video.Unavailable{Reason: "share_unreachable"}
+		return nil, ArtworkRevisions{}, video.Unavailable{Reason: "share_unreachable"}
 	}
 	after, err := file.Stat()
 	if err != nil {
 		file.Close()
-		return nil, "", video.Unavailable{Reason: "share_unreachable"}
+		return nil, ArtworkRevisions{}, video.Unavailable{Reason: "share_unreachable"}
 	}
 	if after.Size() != nextSize || after.ModTime().UnixNano() != nextMTime {
 		file.Close()
-		return nil, "", video.ErrMediaChanged
+		return nil, ArtworkRevisions{}, video.ErrMediaChanged
 	}
 	_, err = s.db.ExecContext(ctx, `
 		UPDATE artwork SET checked_revision=?,size=?,mtime=? WHERE item_id=? AND kind=? AND path=? AND revision=?
 			AND (checked_revision,size,mtime) IS (?,?,?)
-	`, revision, nextSize, nextMTime, item, kind, a.path, a.published, a.cached, a.size, a.mtime)
+	`, revision, nextSize, nextMTime, a.source.itemID, a.source.art.Kind, a.path, a.published, a.cached, a.size, a.mtime)
 	if err != nil {
 		file.Close()
-		return nil, "", dbError(err)
+		return nil, ArtworkRevisions{}, dbError(err)
 	}
 	if revision == "" {
 		file.Close()
-		return nil, "", video.ErrArtworkMissing
+		return nil, ArtworkRevisions{}, video.ErrArtworkMissing
 	}
-	return file, revision, nil
+	return file, a.source.revisions(revision), nil
 }
 
 func (s *Store) OpenSubtitle(ctx context.Context, scope Scope, id string) (*os.File, video.Track, error) {

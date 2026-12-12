@@ -141,8 +141,10 @@ func (n Numbering) MarshalJSON() ([]byte, error) {
 }
 
 type Artwork struct {
-	Kind     string `json:"kind"`
-	Revision string `json:"revision"`
+	Kind          string   `json:"kind"`
+	Revision      string   `json:"revision"`
+	InheritedFrom ItemKind `json:"inherited_from,omitempty"`
+	Generated     bool     `json:"generated,omitempty"`
 }
 
 type ViewerState struct {

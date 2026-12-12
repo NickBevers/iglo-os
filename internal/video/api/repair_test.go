@@ -37,6 +37,45 @@ func TestArtworkCacheEvictsLeastRecentlyUsed(t *testing.T) {
 	}
 }
 
+func TestArtworkWarmingKeepsCachedVariants(t *testing.T) {
+	dir := t.TempDir()
+	cache := artworkCache{dir: dir, limit: 6}
+	cache.put("jpeg_a", []byte("one"))
+	reopened := artworkCache{dir: dir, limit: 6}
+	if !reopened.has("jpeg_a") || !reopened.write("jpeg_b", []byte("two"), false) ||
+		reopened.write("jpeg_c", []byte("new"), false) {
+		t.Fatal("warming should reuse persisted variants and stop at the size limit")
+	}
+	if reopened.hasRoom() || !reopened.has("jpeg_a") || !reopened.has("jpeg_b") || reopened.has("jpeg_c") {
+		t.Fatal("warming evicted a cached variant or exceeded the size limit")
+	}
+}
+
+func TestArtworkWarmingYieldsToForeground(t *testing.T) {
+	s := &Server{artworkSlots: make(chan struct{}, 1)}
+	work, release := s.tryWarmArtwork(t.Context())
+	if work == nil {
+		t.Fatal("warmer could not acquire an idle slot")
+	}
+	if next, _ := s.tryWarmArtwork(t.Context()); next != nil {
+		t.Fatal("warmer acquired a busy slot")
+	}
+	done := s.prioritizeArtwork()
+	if work.Err() == nil {
+		t.Fatal("foreground artwork did not cancel the warm decode")
+	}
+	release()
+	if next, _ := s.tryWarmArtwork(t.Context()); next != nil {
+		t.Fatal("warmer acquired a slot while foreground artwork was waiting")
+	}
+	done()
+	next, release := s.tryWarmArtwork(t.Context())
+	if next == nil {
+		t.Fatal("warm decoding did not resume after foreground artwork")
+	}
+	release()
+}
+
 func TestLimiterEvictsClosestExpiry(t *testing.T) {
 	now := time.Now()
 	l := limiter{entries: map[string]window{"oldest": {until: now.Add(time.Minute)}}, sweep: now.Add(time.Minute)}

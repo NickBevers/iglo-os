@@ -30,12 +30,14 @@ var (
 )
 
 type Config struct {
-	Libraries   []video.LibraryConfig
-	Concurrency int
-	FileLimit   int
-	Interval    time.Duration
-	Logger      *slog.Logger
-	WalkTimeout time.Duration
+	Libraries           []video.LibraryConfig
+	Concurrency         int
+	FileLimit           int
+	Interval            time.Duration
+	Logger              *slog.Logger
+	WalkTimeout         time.Duration
+	FrameGrabber        meta.FrameGrabber
+	PlaybackQuietPeriod time.Duration
 }
 
 type binding struct {
@@ -50,6 +52,7 @@ type Scanner struct {
 	store    *store.Store
 	prober   meta.Prober
 	config   Config
+	artwork  *artworkWorker
 	bindings []binding
 	mu       sync.Mutex
 	active   *run
@@ -90,6 +93,9 @@ func New(ctx context.Context, s *store.Store, p meta.Prober, c Config) (*Scanner
 	if c.WalkTimeout <= 0 {
 		c.WalkTimeout = 5 * time.Minute
 	}
+	if c.PlaybackQuietPeriod <= 0 {
+		c.PlaybackQuietPeriod = 30 * time.Second
+	}
 	configs, warnings := store.UniqueLibraries(c.Libraries)
 	libraries, err := s.ConfigureLibraries(ctx, c.Libraries)
 	if err != nil {
@@ -100,6 +106,11 @@ func New(ctx context.Context, s *store.Store, p meta.Prober, c Config) (*Scanner
 		scanner.warnings = append(scanner.warnings, warnings[configs[i].Folder]...)
 		scanner.bindings = append(scanner.bindings, binding{library.ID, configs[i].Folder, configs[i].Kind, make(chan struct{}, 2)})
 	}
+	grabber := c.FrameGrabber
+	if grabber == nil {
+		grabber, _ = p.(meta.FrameGrabber)
+	}
+	scanner.artwork = &artworkWorker{grabber: grabber, wake: make(chan struct{}, 1), quiet: c.PlaybackQuietPeriod}
 	return scanner, nil
 }
 
@@ -283,6 +294,9 @@ func (s *Scanner) reconcile(work *run, bindings []binding) {
 	defer s.mu.Unlock()
 	s.active = nil
 	close(work.done)
+	if s.ctx.Err() == nil {
+		s.queueArtwork()
+	}
 	if next := s.nextFull; next != nil {
 		s.nextFull = nil
 		s.startLocked(next, s.bindings)
