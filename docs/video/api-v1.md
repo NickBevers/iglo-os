@@ -57,6 +57,36 @@ name or IP and the wrong root before shipping direct playback.
 The TLS options were checked against mpv 0.40.0 on 2026-12-11.
 [mpv TLS options](https://github.com/mpv-player/mpv/blob/v0.40.0/DOCS/man/options.rst)
 
+## Arr webhooks
+
+`POST /webhooks/arr` uses the dedicated HTTP listener on 8793 and the
+`X-Iglo-Video-Token` header. The guest firewall admits only the media stack
+guest's IPv4 address. The token grants permission to queue a rescan.
+The receiver accepts up to 256 KiB and 120 requests per minute across both
+apps.
+
+A valid `Test` or unrecognized event returns an empty `200` with no work
+queued. `Download` covers imports and upgrades. `Rename`,
+`EpisodeFileDelete`, `SeriesDelete`, `MovieFileDelete` and `MovieDelete`
+queue scans for the configured library folders named in the payload.
+Paths outside those libraries are ignored. Video combines events for two
+seconds, scans only the affected libraries using the usual file budget
+and stops the batch after five minutes. A timed out batch leaves the last
+completed scan in the manager status. The full periodic reconcile still runs
+every 15 minutes by default.
+
+A missing or invalid token gets `401`, malformed input gets `400`, an
+oversized body gets `413`, and the rate limit gets `429` with
+`Retry-After`. See [Video transport setup](install.md#import-notifications).
+
+The manager backend serves `GET /api/video/arr` for the status,
+`PUT /api/video/arr` to connect or repair both notifications and
+`DELETE /api/video/arr` to disconnect. These routes use the manager
+session and return only `state` with `connected`, `not_connected`, or
+`media_stack_missing`. Mutations require the `X-Iglo-Request: 1` header.
+Older guests return `409` with `video_needs_update` or
+`media_stack_needs_update` and instructions to update in Apps.
+
 ## Response format and states
 
 Requests with JSON bodies use `Content-Type: application/json`.

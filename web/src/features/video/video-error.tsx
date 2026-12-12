@@ -9,6 +9,8 @@ const errors: Record<string, { title: string; to: '/apps' | '/storage'; action: 
     service_down: { title: 'Video is offline', to: '/apps', action: 'Check the Video container in Apps' },
     library_unavailable: { title: 'Videos share unavailable', to: '/storage', action: 'Open Storage' },
     certificate_problem: { title: 'Video certificate problem', to: '/apps', action: 'Open Apps' },
+    video_needs_update: { title: 'Video needs an update', to: '/apps', action: 'Open Apps' },
+    media_stack_needs_update: { title: 'Media Stack needs an update', to: '/apps', action: 'Open Apps' },
     control_route_missing: { title: 'Video needs an update', to: '/apps', action: 'Open Apps' },
 }
 

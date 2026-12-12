@@ -36,6 +36,8 @@ type fakeVideo struct {
 	share    string
 	approval *videosvc.Approval
 	imports  *mockVideoImports
+	arrVMID  int
+	arrIP    string
 }
 
 func newFakeVideo() (*fakeVideo, error) {
@@ -79,6 +81,7 @@ func (f *fakeVideo) reset() error {
 	}
 	f.imports = imports
 	f.secret, f.manager, f.share = credential, "", ""
+	f.arrVMID, f.arrIP = 0, ""
 	f.cert, f.pem, f.scan, f.last, f.approval = nil, nil, nil, nil, nil
 	f.pairing = &videosvc.Pairing{ID: "pg_living_room", Code: "184362", Label: "Living Room TV", SourceIP: "192.168.1.25", AgeSeconds: 30}
 	f.viewers = []videosvc.Viewer{viewer}
@@ -154,6 +157,8 @@ func (f *fakeInstalls) installVideo(answers string, write func(string)) int {
 }
 
 func (f *fakeVideo) register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/video/{vmid}/arr", f.arrConnection)
+	mux.HandleFunc("DELETE /v1/apps/media/{vmid}/video-webhook", f.removeArrConnection)
 	mux.HandleFunc("GET /v1/video/{vmid}", func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("vmid") != "220" || !videoSwitch("video-installed") || videoSwitch("video-stopped") {
 			http.Error(w, "the Video guest is unavailable", http.StatusServiceUnavailable)
@@ -247,8 +252,11 @@ func (f *fakeVideo) control(w http.ResponseWriter, r *http.Request) {
 
 func (f *fakeVideo) status() videosvc.Status {
 	state := "ok"
+	now := time.Now().UTC()
+	if f.arrIP != "" && f.scan == nil && os.Remove(statePath("video-arr-import")) == nil {
+		f.scan = &videosvc.ActiveScan{ID: video.NewID("sc"), Status: "running", StartedAt: now}
+	}
 	if f.last == nil {
-		now := time.Now().UTC()
 		f.last = &videosvc.ScanResult{ID: "sc_example", Outcome: "succeeded", StartedAt: now.Add(-time.Minute), FinishedAt: now}
 	}
 	if f.scan != nil {

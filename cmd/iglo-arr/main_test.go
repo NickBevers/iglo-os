@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -156,5 +157,20 @@ func TestMediaSetRejectsInvalidFilmSwitchBeforeReadingKeys(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "uhdFilms") {
 			t.Fatalf("switch %s: %v", value, err)
 		}
+	}
+}
+
+func TestUnknownCommandMarker(t *testing.T) {
+	if os.Getenv("IGLO_TEST_UNKNOWN_ARR_COMMAND") == "1" {
+		os.Args = []string{"iglo-arr", "unknown-test-command"}
+		main()
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestUnknownCommandMarker$")
+	cmd.Env = append(os.Environ(), "IGLO_TEST_UNKNOWN_ARR_COMMAND=1")
+	_, err := cmd.Output()
+	var failure *exec.ExitError
+	if !errors.As(err, &failure) || failure.ExitCode() != 2 || !strings.HasPrefix(string(failure.Stderr), arr.UnknownCommandMarker+"\n") {
+		t.Fatalf("unknown command did not emit its marker: %v", err)
 	}
 }

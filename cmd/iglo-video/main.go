@@ -30,6 +30,7 @@ import (
 
 type options struct {
 	media, libraries, data, lan, control, cert, key, credential, ffprobe string
+	webhook, webhookToken                                                string
 	interval                                                             time.Duration
 }
 
@@ -49,6 +50,8 @@ func main() {
 	flag.StringVar(&o.cert, "cert", "", "TLS certificate PEM file")
 	flag.StringVar(&o.key, "key", "", "TLS private key PEM file")
 	flag.StringVar(&o.credential, "control-credential-file", "", "File containing the manager bearer credential")
+	flag.StringVar(&o.webhook, "webhook-listen", "", "Arr webhook HTTP listen address")
+	flag.StringVar(&o.webhookToken, "webhook-token-file", "", "Private file containing the Arr webhook token")
 	flag.StringVar(&o.ffprobe, "ffprobe", "ffprobe", "Path to ffprobe")
 	flag.DurationVar(&o.interval, "scan-interval", 15*time.Minute, "Interval between library scans")
 	flag.Parse()
@@ -132,10 +135,41 @@ func run(ctx context.Context, o options) error {
 	defer signal.Stop(reload)
 	lanServer := httpsServer(service.LAN(), cert.get)
 	controlServer := httpsServer(service.Control(), cert.get)
-	errs := make(chan error, 2)
+
+	var webhookServer *http.Server
+	var webhook net.Listener
+	if o.webhook != "" || o.webhookToken != "" {
+		token, err := readWebhookToken(o.webhookToken)
+		if err != nil {
+			return err
+		}
+		if token == credential {
+			return errors.New("the webhook and manager credentials must differ")
+		}
+		host, _, err := net.SplitHostPort(o.webhook)
+		ip := net.ParseIP(host)
+		if err != nil || ip.To4() == nil || !ip.IsPrivate() {
+			return errors.New("the webhook listener needs a private IPv4 address and port")
+		}
+		webhook, err = net.Listen("tcp4", o.webhook)
+		if err != nil {
+			return fmt.Errorf("bind video webhook listener: %w", err)
+		}
+		defer webhook.Close()
+		webhookServer = &http.Server{
+			Handler:           api.NewArrWebhook(token, scanner.QueueMediaPaths),
+			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
+			WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second,
+			MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0),
+		}
+	}
+	errs := make(chan error, 3)
 	var group sync.WaitGroup
 	group.Go(func() { errs <- lanServer.ServeTLS(lan, "", "") })
 	group.Go(func() { errs <- controlServer.ServeTLS(control, "", "") })
+	if webhookServer != nil {
+		group.Go(func() { errs <- webhookServer.Serve(webhook) })
+	}
 	group.Go(func() { scanner.Run(ctx) })
 	group.Go(func() { service.Run(ctx) })
 	group.Go(func() {
@@ -161,6 +195,9 @@ func run(ctx context.Context, o options) error {
 	defer stop()
 	group.Go(func() { shutdownServer(shutdown, lanServer) })
 	group.Go(func() { shutdownServer(shutdown, controlServer) })
+	if webhookServer != nil {
+		group.Go(func() { shutdownServer(shutdown, webhookServer) })
+	}
 	group.Go(func() { waitForScan(shutdown, scanner) })
 	_ = service.Close()
 	group.Wait()
@@ -231,6 +268,18 @@ func readControlCredential(path string) ([]byte, error) {
 		return nil, errors.New("read the manager credential file")
 	}
 	return data, nil
+}
+
+func readWebhookToken(file string) (string, error) {
+	raw, err := readControlCredential(file)
+	token := strings.TrimSpace(string(raw))
+	if err != nil {
+		return "", errors.New("read the private webhook token file")
+	}
+	if !video.ValidWebhookToken(token) {
+		return "", errors.New("the webhook token file must contain one 32-byte hex token")
+	}
+	return token, nil
 }
 
 func readConfig(path string) (libraryConfig, error) {

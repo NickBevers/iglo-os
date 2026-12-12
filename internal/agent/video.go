@@ -201,6 +201,7 @@ func (c VideoCertificate) valid() bool {
 }
 
 func registerVideo(mux *http.ServeMux, installer *AppInstaller) {
+	arr := registerVideoArr(mux, installer)
 	mux.HandleFunc("GET /v1/video/{vmid}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 		defer cancel()
@@ -248,6 +249,9 @@ func registerVideo(mux *http.ServeMux, installer *AppInstaller) {
 		if err := cmd.Run(); err != nil {
 			http.Error(w, "could not load the Video certificate and firewall in the guest", http.StatusBadGateway)
 			return
+		}
+		if len(request.Leaf) != 0 {
+			arr.invalidate(vmid)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

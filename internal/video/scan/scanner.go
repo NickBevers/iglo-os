@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,7 @@ type Config struct {
 
 type binding struct {
 	id      string
+	folder  string
 	kind    video.LibraryKind
 	workers chan struct{}
 }
@@ -51,10 +53,14 @@ type Scanner struct {
 	bindings []binding
 	mu       sync.Mutex
 	active   *run
+	nextFull *run
+	pending  map[string]bool
+	debounce *time.Timer
 	warnings []string
 }
 
 type run struct {
+	full   bool
 	result Result
 	done   chan struct{}
 	err    error
@@ -92,15 +98,25 @@ func New(ctx context.Context, s *store.Store, p meta.Prober, c Config) (*Scanner
 	scanner := &Scanner{ctx: ctx, store: s, prober: p, config: c}
 	for i, library := range libraries {
 		scanner.warnings = append(scanner.warnings, warnings[configs[i].Folder]...)
-		scanner.bindings = append(scanner.bindings, binding{library.ID, configs[i].Kind, make(chan struct{}, 2)})
+		scanner.bindings = append(scanner.bindings, binding{library.ID, configs[i].Folder, configs[i].Kind, make(chan struct{}, 2)})
 	}
 	return scanner, nil
 }
 
-// Request queues a scan or returns the ID of the current scan.
+// Request queues a full scan or returns the ID of a full scan already queued or running.
 func (s *Scanner) Request() string { return s.request().result.ID }
 
-// Scan waits for the current or newly queued scan.
+// RequestIfActive requests a full scan only when a scan is already running.
+func (s *Scanner) RequestIfActive() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == nil {
+		return ""
+	}
+	return s.requestLocked().result.ID
+}
+
+// Scan waits for a full scan.
 func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 	work := s.request()
 	select {
@@ -114,13 +130,82 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 func (s *Scanner) request() *run {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.active != nil {
+	return s.requestLocked()
+}
+
+func (s *Scanner) requestLocked() *run {
+	if s.active == nil {
+		work := s.newRun(true)
+		s.startLocked(work, s.bindings)
+		return work
+	}
+	if s.active.full {
 		return s.active
 	}
-	work := &run{result: Result{ID: video.NewID("sc"), StartedAt: time.Now().UTC(), Warnings: slices.Clone(s.warnings)}, done: make(chan struct{})}
+	if s.nextFull == nil {
+		s.nextFull = s.newRun(true)
+	}
+	return s.nextFull
+}
+
+func (s *Scanner) newRun(full bool) *run {
+	return &run{full: full, result: Result{ID: video.NewID("sc"), Warnings: slices.Clone(s.warnings)}, done: make(chan struct{})}
+}
+
+func (s *Scanner) startLocked(work *run, bindings []binding) {
+	work.result.StartedAt = time.Now().UTC()
 	s.active = work
-	go s.reconcile(work)
-	return work
+	go s.reconcile(work, bindings)
+}
+
+// QueueMediaPaths queues configured roots named by Arr paths. A window starts
+// with the first event so a steady stream cannot postpone scans indefinitely.
+func (s *Scanner) QueueMediaPaths(paths []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx.Err() != nil {
+		return
+	}
+	wasEmpty := len(s.pending) == 0
+	for _, location := range paths {
+		relative, ok := strings.CutPrefix(path.Clean(location), "/data/media/")
+		if !ok {
+			continue
+		}
+		folder, _, _ := strings.Cut(relative, "/")
+		for _, b := range s.bindings {
+			if b.folder == folder {
+				if s.pending == nil {
+					s.pending = make(map[string]bool)
+				}
+				s.pending[b.id] = true
+				break
+			}
+		}
+	}
+	if len(s.pending) == 0 || !wasEmpty {
+		return
+	}
+	s.debounce = time.AfterFunc(2*time.Second, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.debounce = nil
+		s.startPendingLocked()
+	})
+}
+
+func (s *Scanner) startPendingLocked() {
+	if s.active != nil || s.debounce != nil || len(s.pending) == 0 || s.ctx.Err() != nil {
+		return
+	}
+	var bindings []binding
+	for _, b := range s.bindings {
+		if s.pending[b.id] {
+			bindings = append(bindings, b)
+		}
+	}
+	s.pending = nil
+	s.startLocked(s.newRun(false), bindings)
 }
 
 // Active returns the current scan ID and start time.
@@ -158,13 +243,19 @@ func (s *Scanner) Run(ctx context.Context) {
 	}
 }
 
-func (s *Scanner) reconcile(work *run) {
-	for _, b := range s.bindings {
-		if s.ctx.Err() != nil {
-			work.err = errors.Join(work.err, s.ctx.Err())
+func (s *Scanner) reconcile(work *run, bindings []binding) {
+	ctx := s.ctx
+	if !work.full {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+	}
+	for _, b := range bindings {
+		if ctx.Err() != nil {
+			work.err = errors.Join(work.err, ctx.Err())
 			break
 		}
-		result, err := s.scanLibrary(s.ctx, b)
+		result, err := s.scanLibrary(ctx, b)
 		work.result.Libraries = append(work.result.Libraries, result)
 		if err != nil {
 			work.err = errors.Join(work.err, err)
@@ -183,13 +274,21 @@ func (s *Scanner) reconcile(work *run) {
 			}
 		}
 	}
-	if s.ctx.Err() == nil {
+	// A webhook batch that ran out of time can leave roots untouched.
+	// Keep the previous completed scan in the manager status.
+	if ctx.Err() == nil {
 		work.err = errors.Join(work.err, s.store.RecordScan(s.ctx, work.result))
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.active = nil
 	close(work.done)
+	if next := s.nextFull; next != nil {
+		s.nextFull = nil
+		s.startLocked(next, s.bindings)
+		return
+	}
+	s.startPendingLocked()
 }
 
 type candidate struct {

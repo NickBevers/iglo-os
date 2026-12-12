@@ -66,6 +66,7 @@ func (s *Service) renew(ctx context.Context) (bool, error) {
 // an installer waits for HTTPS, failures retry before its readiness deadline.
 func (s *Service) Run(ctx context.Context) {
 	go s.watchScans(ctx)
+	go s.watchArr(ctx)
 	tick := time.NewTimer(0)
 	defer tick.Stop()
 	var lastRecovery time.Time

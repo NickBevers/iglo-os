@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { isLive } from '@/lib/live'
 import { videoApi, videoKey } from '@/lib/video'
 
+import { VideoArr } from './video-arr'
 import { VideoDevices } from './video-devices'
 import { VideoImport } from './video-import'
 import { VideoError } from './video-error'
@@ -53,6 +54,7 @@ export function VideoPage() {
             {status.isSuccess && (
                 <>
                     <VideoStatusCard status={status.data} />
+                    <VideoArr />
                     <VideoPairings pairings={pairings} viewers={viewers.data?.items ?? []} />
                     <VideoDevices devices={devices} viewers={viewers.data?.items ?? []} />
                     <VideoViewers viewers={viewers} libraries={status.data.libraries ?? []} />
