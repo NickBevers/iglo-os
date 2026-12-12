@@ -109,10 +109,17 @@ func writeArtwork(r *request, size int64, src io.Reader) {
 	}
 }
 
+const maxArtworkBytes = 20 << 20
+
 func encodeArtwork(file *os.File, width int) ([]byte, error) {
 	before, err := file.Stat()
 	if err != nil {
 		return nil, video.ErrMediaChanged
+	}
+	// A 4K PNG backdrop can reach 15 MB, TMDB originals are usually under 5 MB.
+	// Refuse larger files before reading them over the share.
+	if before.Size() > maxArtworkBytes {
+		return nil, video.ErrArtworkMissing
 	}
 	cfg, _, err := image.DecodeConfig(file)
 	// Bound progressive JPEG coefficients, interlaced PNG pixels and row buffers.

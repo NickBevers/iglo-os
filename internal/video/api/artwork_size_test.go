@@ -50,3 +50,18 @@ func TestEncodeArtworkRejectsOversizedImages(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodeArtworkRejectsFilesOver20MB(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "huge.jpg")
+	if err := os.WriteFile(path, make([]byte, maxArtworkBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := encodeArtwork(file, 320); !errors.Is(err, video.ErrArtworkMissing) {
+		t.Fatalf("err = %v, want ErrArtworkMissing", err)
+	}
+}
