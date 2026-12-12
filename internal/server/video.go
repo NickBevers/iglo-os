@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"iglo/internal/agent"
 	"iglo/internal/apps"
 	"iglo/internal/events"
 	"iglo/internal/jellyfin"
@@ -51,10 +52,38 @@ func (s *server) configureVideo() {
 	}, s.Logger)
 	s.Video = video
 	guests.VideoChanged = video.LifecycleChanged
+	onInstalled := guests.OnInstalled
+	guests.OnInstalled = func(ctx context.Context, app string, status agent.AppInstallStatus) error {
+		if app == agent.VideoApp {
+			video.ArrChangedAfterInstall(status.VMID)
+		}
+		if onInstalled != nil {
+			return onInstalled(ctx, app, status)
+		}
+		return nil
+	}
+	onRemoved := guests.OnRemoved
+	guests.OnRemoved = func(ctx context.Context, app, ip string) error {
+		var err error
+		if onRemoved != nil {
+			err = onRemoved(ctx, app, ip)
+		}
+		switch app {
+		case agent.VideoApp:
+			err = errors.Join(err, video.VideoRemoved(ctx))
+		case agent.MediaStackApp:
+			err = errors.Join(err, video.MediaRemoved(ctx))
+			s.Events.Publish(events.Video)
+		}
+		return err
+	}
 	go video.Run(s.Background)
 }
 
 func (s *server) registerVideo(mux *http.ServeMux) {
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		mux.Handle(method+" /api/video/arr", s.requireSession(s.videoRoute(s.videoArr)))
+	}
 	mux.Handle("GET /api/video/status", s.requireSession(s.videoRoute(s.videoStatus)))
 	mux.Handle("GET /api/video/pairings", s.requireSession(s.videoRoute(s.videoPairings)))
 	mux.Handle("POST /api/video/approve", s.requireSession(s.videoRoute(s.videoApprove)))

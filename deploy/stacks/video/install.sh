@@ -8,6 +8,7 @@ source "$STACK_DIR/../../storage.sh"
 source "$STACK_DIR/../../secrets.sh"
 
 MODE=install CT_ID="" ANSWERS="" CREATED_CT="" SAVED="" MANAGER_IP=""
+MEDIA_VMID="" MEDIA_ADDRESS="" ARR_READY=""
 VIDEO_ADDRESS="" VIDEO_GATEWAY="" EXPECTED_ADDRESS=""
 STORAGE=local-lvm VIDEOS_BINDING=""
 MOVIES_FOLDER="" SERIES_FOLDER="" ANIME_FOLDER="" ANIME_MOVIES_FOLDER=""
@@ -17,6 +18,7 @@ while [[ $# -gt 0 ]]; do
         --ctid) CT_ID="${2:?}"; shift 2 ;;
         --update) MODE=update; shift ;;
         --certificate) MODE=certificate; MANAGER_IP="${2:?}"; EXPECTED_ADDRESS="${3:?}"; shift 3 ;;
+        --arr-source) MODE=arr-source; MEDIA_VMID="${2:?}"; MEDIA_ADDRESS="${3:?}"; ARR_READY="${4:?}"; shift 4 ;;
         --remove) MODE=remove; shift ;;
         *) die "Unknown option: $1" ;;
     esac
@@ -140,8 +142,19 @@ stage_guest() {
     pct push "$CT_ID" "$STACK_DIR/iglo-video" /opt/iglo-video/iglo-video --perms 0755
     pct push "$CT_ID" "$STACK_DIR/guest.sh" /opt/iglo-video/guest.sh --perms 0755
     pct push "$CT_ID" "$STACK_DIR/iglo-video.service" /etc/systemd/system/iglo-video.service --perms 0644
-    pct exec "$CT_ID" -- /opt/iglo-video/guest.sh configure "$VIDEOS_BINDING" "$MOVIES_FOLDER" "$SERIES_FOLDER" "${ANIME_FOLDER:-$SERIES_FOLDER}" "${ANIME_MOVIES_FOLDER:-$MOVIES_FOLDER}"
+    (
+        lock_provision
+        pct exec "$CT_ID" -- /opt/iglo-video/guest.sh configure "$VIDEOS_BINDING" "$MOVIES_FOLDER" "$SERIES_FOLDER" "${ANIME_FOLDER:-$SERIES_FOLDER}" "${ANIME_MOVIES_FOLDER:-$MOVIES_FOLDER}" "${VIDEO_ADDRESS%/*}"
+    )
 }
+
+ensure_webhook_token() (
+    lock_provision
+    if [[ ! -f "$(secret_file "$CT_ID" run video_webhook)" ]]; then
+        od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]' | secret_put "$CT_ID" run video_webhook
+    fi
+    if secrets_attached "$CT_ID"; then secrets_unlock "$CT_ID"; fi
+)
 
 start_video() {
     local ip="${VIDEO_ADDRESS%/*}"
@@ -180,6 +193,11 @@ case "$MODE" in
         fi
         pct exec "$CT_ID" -- /opt/iglo-video/guest.sh provision "$MANAGER_IP"
         ;;
+    arr-source)
+        require_app_container "$CT_ID" video
+        lock_provision
+        pct exec "$CT_ID" -- /opt/iglo-video/guest.sh arr-source "$MEDIA_VMID" "$MEDIA_ADDRESS" "$ARR_READY"
+        ;;
     remove)
         require_app_container "$CT_ID" video
         lock_provision
@@ -195,6 +213,7 @@ case "$MODE" in
         SAVED=$(mktemp)
         pct pull "$CT_ID" /etc/iglo-video/install.conf "$SAVED"
         load_answers "$SAVED"
+        ensure_webhook_token
         stage_guest
         start_video
         pct set "$CT_ID" --description "$(video_description)"
@@ -222,6 +241,7 @@ case "$MODE" in
         CREATED_CT="$CT_ID"
         bind_share "$CT_ID" 0 "$VIDEOS_BINDING" videos ro /data/media
         od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]' | secret_put "$CT_ID" run video_control
+        ensure_webhook_token
         secrets_attach "$CT_ID" 1
         pct start "$CT_ID"
         wait_for_network "$CT_ID"

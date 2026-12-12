@@ -61,13 +61,17 @@ HTTPS on 8791 and accepts private LAN addresses. The control API uses 8792
 and accepts only the manager's IPv4 address. The guest's nftables service
 loads the rules at boot.
 
-The CA private key stays with the manager. The host seals the guest's TLS
-and control credentials with `systemd-creds`, using TPM2 when present.
+The CA private key stays with the manager. The host seals the guest's TLS,
+control and webhook credentials with `systemd-creds`, using TPM2 when present.
+The webhook token grants permission to queue a rescan. Video reads it from
+a private file in RAM.
 The guest reads the control credential from a 0600 file in RAM. The agent
-reads it over the private socket for the manager. Passwords, keys and tokens
-stay out of the browser, logs and Git. The installer reads and deletes the
+reads it over the private socket for the manager. The manager keeps
+passwords, keys and tokens out of its browser, logs and Git. The installer reads and deletes the
 0600 answer file. The retry file carries the network, storage and folder choices.
-Secrets travel on stdin and stay off guest disks and out of guest backups.
+Video credentials travel on stdin. Video keeps them off its disk and out
+of its backups. The Arr copy of the webhook token follows Arr settings
+and backups.
 Live events carry only the topic name.
 
 For a Pi, use the guest IP, port 8791 and the manager's root CA. The Pi
@@ -114,8 +118,53 @@ Sonarr and Radarr still download and import to the same writable Videos
 share through the media stack. Their existing Jellyfin Connect notifications
 still drive Jellyfin library updates. Video reads the common files and picks
 up imports in its periodic reconcile, every 15 minutes by default.
-Use a manual rescan to pick up changes sooner. A Sonarr or Radarr webhook to
-Video is a later step.
+Use a manual rescan to pick up changes sooner.
+
+### Import notifications
+
+After a Video install, Iglo-OS connects Sonarr and Radarr if the media stack
+exists. A failed connection leaves Video installed. For an existing Video
+guest, update both Video and the media stack in Apps. Then open **Video >
+Sonarr and Radarr** and choose **Connect Sonarr and Radarr** once. Automatic
+connection runs only on a fresh install. The Video page shows the current
+connection status and lets you disconnect. Each app has a separate Connect
+entry called **Iglo Video** for imports, upgrades, renames and deletes.
+Disconnect closes the webhook port and removes both entries. Removing
+Video also asks the media stack to remove its entries. If you replace the
+media stack, connect it again even if it gets the same container ID. The periodic
+reconcile still covers missed changes.
+
+The Video guest binds a dedicated HTTP listener to its static IPv4 address
+on port 8793. The guest firewall admits only the media stack guest's current
+IPv4 address on that port. The manager rechecks that address every minute.
+A missing address closes the port. The pinned LinuxServer images can add a
+custom CA through a mounted `/custom-cont-init.d` script. The deployed media
+stack does not have that mount. Persisting manager CA trust would require
+changing and recreating both Arr containers. This connection uses the
+source restricted HTTP listener. The header travels unencrypted on that
+local connection. The device and manager APIs keep HTTPS.
+Checked Sonarr image revision `c050966` and Radarr image revision `8cdb718`
+on 2026-12-12.
+[LinuxServer startup hooks](https://docs.linuxserver.io/general/container-customization/#custom-scripts)
+[Sonarr image source](https://github.com/linuxserver/docker-sonarr/tree/c050966cdd75bc0f8a81d510c3aec0b07c29167f)
+[Radarr image source](https://github.com/linuxserver/docker-radarr/tree/8cdb7184f43472588f91096d922ee5cbfab8ea10)
+
+The stock Webhook provider saves the token in its notification database
+and displays it in the Arr editor. This is an accepted exception to the
+browser rule, like the Jellyfin key in the MediaBrowser connection. The
+Arr editor is behind Arr's own login. The token can only queue a rescan,
+and Video debounces and rate limits requests. Only the media stack guest
+can reach the receiver. The manager browser receives only the connection
+status. The installer seals the Video copy on the host. The agent passes
+the token into the media guest on stdin. Checked Sonarr v4.0.20.3014 and
+Radarr v6.4.4.10685 on 2026-12-12.
+[Sonarr header settings](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Notifications/Webhook/WebhookSettings.cs)
+[Radarr header settings](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Notifications/Webhook/WebhookSettings.cs)
+[Sonarr field serialization](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/Sonarr.Http/ClientSchema/SchemaBuilder.cs#L32-L45)
+[Radarr field serialization](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/Radarr.Http/ClientSchema/SchemaBuilder.cs#L32-L45)
+[Arr notification editor](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/frontend/src/Components/Form/KeyValueListInput.tsx)
+
+### Keep Seerr working
 
 Seerr keeps using Jellyfin for sign-in, library availability and its
 existing integration. Its requests still go to Sonarr and Radarr.

@@ -43,6 +43,13 @@ type Service struct {
 	scan       chan string
 	connection ttlCache[agent.VideoConnection]
 	status     ttlCache[Status]
+
+	arrMu           sync.Mutex
+	arrCache        ttlCache[ArrStatus]
+	arrInstalled    chan int
+	arrLast         arrObservation
+	arrGeneration   uint64
+	arrResetPending bool
 }
 
 func New(guest Guest, agent Agent, authority *tlsca.Authority, managerHostname string, dev bool, changed func(), logger *slog.Logger) *Service {
@@ -53,6 +60,7 @@ func New(guest Guest, agent Agent, authority *tlsca.Authority, managerHostname s
 		guest: guest, agent: agent, authority: authority, roots: roots, hostname: hostname,
 		client: NewClient(roots, hostname, dev), changed: changed, logger: logger,
 		spawn: make(chan struct{}, 1), recover: make(chan struct{}, 1), scan: make(chan string, 1),
+		arrInstalled: make(chan int, 1),
 	}
 }
 

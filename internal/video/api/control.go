@@ -188,7 +188,7 @@ func (s *Server) revoke(r *request) error {
 }
 
 func (s *Server) rescan(r *request) error {
-	if id, _ := s.scanner.Active(); id != "" {
+	if id := s.scanner.RequestIfActive(); id != "" {
 		r.json(202, map[string]string{"scan_id": id, "status": "queued"})
 		return nil
 	}
