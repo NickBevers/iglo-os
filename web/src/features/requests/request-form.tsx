@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import type { AddMediaRequest, RequestTitle } from '@/lib/api'
+
+const seasonItems = [
+    { value: 'all', label: 'All seasons' },
+    { value: 'first', label: 'First season only' },
+]
 
 export function RequestForm({
     title,
@@ -24,6 +30,7 @@ export function RequestForm({
 
     function request(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
+        // Base UI 1.8.0 submits the named Select value. Checked 2026-12-12.
         const options = new FormData(event.currentTarget)
         submit(
             title.kind === 'film'
@@ -56,13 +63,18 @@ export function RequestForm({
                     Anime
                 </label>
                 {title.kind === 'series' && (
-                    <label className="flex items-center gap-2 text-sm">
-                        <span className="sr-only">Seasons for {title.title}</span>
-                        <select name="seasons" className="h-8 rounded-md border bg-background px-2">
-                            <option value="all">All seasons</option>
-                            <option value="first">First season only</option>
-                        </select>
-                    </label>
+                    <Select items={seasonItems} name="seasons" defaultValue="all">
+                        <SelectTrigger aria-label={`Seasons for ${title.title}`}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {seasonItems.map(({ value, label }) => (
+                                <SelectItem key={value} value={value}>
+                                    {label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 )}
                 {routing.fourKDefault && !(anime && routing.animeRoot) && (
                     <span className="text-sm text-muted-foreground">4K on by default</span>

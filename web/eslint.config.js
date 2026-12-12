@@ -18,6 +18,15 @@ export default defineConfig([
         languageOptions: {
             globals: globals.browser,
         },
+        rules: {
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: "JSXOpeningElement[name.name='select']",
+                    message: 'Use the shared Select from components/ui/select.',
+                },
+            ],
+        },
     },
     {
         // shadcn components export variants, and route files export a Route object.

@@ -3,11 +3,17 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { api, type InboxProfile } from '@/lib/api'
 import { isLive } from '@/lib/live'
 import { Field } from './form-parts'
+
+const profileItems = [
+    { value: 'preserve', label: 'Original codecs' },
+    { value: 'compatible', label: 'Playback: H.264 MP4' },
+] satisfies { value: InboxProfile; label: string }[]
 
 export function InboxPage() {
     const query = useQuery({
@@ -94,23 +100,26 @@ export function InboxPage() {
                                 </Button>
                             </div>
                             <Field id="inbox-profile" label="Profile for new jobs">
-                                <select
-                                    id="inbox-profile"
-                                    className="rounded-md border bg-background p-2 text-sm"
+                                <Select
+                                    items={profileItems}
                                     value={view.profile}
                                     disabled={change.isPending}
-                                    onChange={(e) =>
-                                        change.mutate(() =>
-                                            api.inboxSettings({
-                                                paused: view.paused,
-                                                profile: e.target.value as InboxProfile,
-                                            }),
-                                        )
-                                    }
+                                    onValueChange={(profile) => {
+                                        if (profile === null || profile === view.profile) return
+                                        change.mutate(() => api.inboxSettings({ paused: view.paused, profile }))
+                                    }}
                                 >
-                                    <option value="preserve">Original codecs</option>
-                                    <option value="compatible">Playback: H.264 MP4</option>
-                                </select>
+                                    <SelectTrigger id="inbox-profile" className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {profileItems.map(({ value, label }) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </Field>
                             <p className="text-sm text-muted-foreground">
                                 Original codecs copies video, audio and subtitles without quality loss. Playback

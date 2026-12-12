@@ -22,6 +22,9 @@ type JellyfinFormProps = {
     onDone: () => void
 }
 
+// Share IDs only contain lowercase letters and digits.
+const noMusicShare = 'no-music-share'
+
 export function JellyfinForm({ defaults, saved, onDone }: JellyfinFormProps) {
     const queryClient = useQueryClient()
     const shares = useVideosShares(defaults, false)
@@ -46,6 +49,11 @@ export function JellyfinForm({ defaults, saved, onDone }: JellyfinFormProps) {
     // The Music share is optional: the preferred one until you choose, also none.
     const [musicChosen, setMusicChosen] = useState(saved !== null)
     const musicBinding = musicChosen ? (answers.musicBinding ?? '') : music.preferred
+    const musicItems = [
+        { value: noMusicShare, label: 'No Music share' },
+        ...music.shares.map(({ id, source }) => ({ value: id, label: `${id} · ${source}` })),
+    ]
+    const musicSelection = music.shares.some(({ id }) => id === musicBinding) ? musicBinding : noMusicShare
     const install = useMutation({
         mutationFn: () => api.installJellyfin({ ...answers, videosBinding, musicBinding }, saved !== null),
         onSuccess: () => {
@@ -143,32 +151,36 @@ export function JellyfinForm({ defaults, saved, onDone }: JellyfinFormProps) {
                         and update Jellyfin on the Apps page, and it gets the Music libraries then.
                     </p>
                 ) : (
-                    <Field
-                        id="jf-music"
-                        label="Music share"
-                        help={
-                            musicBinding
-                                ? 'Adds the libraries Music (audio) and Music Videos (videos).'
-                                : 'Empty: no Music libraries.'
-                        }
+                    <Select
+                        items={musicItems}
+                        value={musicSelection}
+                        onValueChange={(value) => {
+                            if (value === null || value === musicSelection) return
+                            setMusicChosen(true)
+                            set('musicBinding', value === noMusicShare ? '' : value)
+                        }}
                     >
-                        <select
+                        <Field
                             id="jf-music"
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
-                            value={musicBinding}
-                            onChange={(event) => {
-                                setMusicChosen(true)
-                                set('musicBinding', event.target.value)
-                            }}
+                            label="Music share"
+                            help={
+                                musicBinding
+                                    ? 'Adds the libraries Music (audio) and Music Videos (videos).'
+                                    : 'Empty: no Music libraries.'
+                            }
                         >
-                            <option value="">No Music share</option>
-                            {music.shares.map((share) => (
-                                <option key={share.id} value={share.id}>
-                                    {share.id} · {share.source}
-                                </option>
+                            <SelectTrigger id="jf-music" className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                        </Field>
+                        <SelectContent>
+                            {musicItems.map(({ value, label }) => (
+                                <SelectItem key={value} value={value}>
+                                    {label}
+                                </SelectItem>
                             ))}
-                        </select>
-                    </Field>
+                        </SelectContent>
+                    </Select>
                 )}
             </Section>
 
@@ -202,7 +214,10 @@ export function JellyfinForm({ defaults, saved, onDone }: JellyfinFormProps) {
                     <Select
                         items={storages}
                         value={answers.storage}
-                        onValueChange={(value) => value && set('storage', value)}
+                        onValueChange={(value) => {
+                            if (!value || value === answers.storage) return
+                            set('storage', value)
+                        }}
                     >
                         <SelectTrigger id="jf-storage" className="w-full">
                             <SelectValue />

@@ -1,14 +1,21 @@
 import { useState, type SubmitEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, type Tailscale } from '@/lib/api'
 import { useTailscaleMutation } from './use-tailscale-mutation'
 
+const providers = [
+    { value: 'headscale', label: 'Headscale, self-hosted and open source' },
+    { value: 'tailscale', label: 'Tailscale hosted service' },
+]
+
 export function ControlServerCard({ tailscale }: { tailscale: Tailscale }) {
     const [headscale, setHeadscale] = useState(Boolean(tailscale.settings.loginServer))
     const [url, setURL] = useState(tailscale.settings.loginServer || '')
+    const provider = headscale ? 'headscale' : 'tailscale'
     const save = useTailscaleMutation(api.saveTailscaleSettings, () => 'Control server saved. Connect below.')
     const logout = useTailscaleMutation(api.logoutTailscale, () => 'Saved remote session disconnected')
     const locked = tailscale.connecting || !['NeedsLogin', 'NoState'].includes(tailscale.state)
@@ -24,16 +31,26 @@ export function ControlServerCard({ tailscale }: { tailscale: Tailscale }) {
             <CardContent>
                 <form onSubmit={submit} className="flex flex-col gap-3">
                     <Label htmlFor="control-server">Provider</Label>
-                    <select
-                        id="control-server"
-                        className="rounded-md border bg-background p-2 text-sm"
-                        value={headscale ? 'headscale' : 'tailscale'}
+                    <Select
+                        items={providers}
+                        value={provider}
                         disabled={locked || save.isPending}
-                        onChange={(e) => setHeadscale(e.target.value === 'headscale')}
+                        onValueChange={(value) => {
+                            if (value === null || value === provider) return
+                            setHeadscale(value === 'headscale')
+                        }}
                     >
-                        <option value="headscale">Headscale, self-hosted and open source</option>
-                        <option value="tailscale">Tailscale hosted service</option>
-                    </select>
+                        <SelectTrigger id="control-server" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {providers.map(({ value, label }) => (
+                                <SelectItem key={value} value={value}>
+                                    {label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                     {headscale && (
                         <>
                             <Label htmlFor="headscale-url">Headscale HTTPS URL</Label>

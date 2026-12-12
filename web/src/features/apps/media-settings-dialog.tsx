@@ -4,6 +4,7 @@ import { Loader2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import {
     Dialog,
@@ -256,32 +257,42 @@ function MediaSettingsForm({ app, current, onDone }: { app: CatalogApp; current:
                                 <label htmlFor={`${id}-size-${key}`} className="text-sm font-medium">
                                     {label}
                                 </label>
-                                <select
-                                    id={`${id}-size-${key}`}
+                                <Select
+                                    items={options}
                                     value={sizes[key]}
                                     disabled={change.isPending}
-                                    aria-describedby={
-                                        key === 'films4k' ? `${id}-sizes-help ${id}-sizes-4k-help` : `${id}-sizes-help`
-                                    }
-                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                    onChange={(event) =>
+                                    onValueChange={(value) => {
+                                        if (value === null || value === sizes[key]) return
                                         setSettings((now) => ({
                                             ...now,
                                             sizes: {
                                                 series: now.sizes?.series ?? 0,
                                                 films: now.sizes?.films ?? 0,
                                                 films4k: now.sizes?.films4k ?? 0,
-                                                [key]: Number(event.target.value),
+                                                [key]: value,
                                             },
                                         }))
-                                    }
+                                    }}
                                 >
-                                    {options.map(({ value, label }) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    <SelectTrigger
+                                        id={`${id}-size-${key}`}
+                                        aria-describedby={
+                                            key === 'films4k'
+                                                ? `${id}-sizes-help ${id}-sizes-4k-help`
+                                                : `${id}-sizes-help`
+                                        }
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {options.map(({ value, label }) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                                 {key === 'films4k' && (
                                     <p id={`${id}-sizes-4k-help`} className="text-xs text-muted-foreground">
                                         4K films are only downloaded when the media settings allow 4K.

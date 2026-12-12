@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
     Dialog,
     DialogClose,
@@ -34,6 +35,11 @@ export function PairingDialog({ pairing, viewers }: { pairing: VideoPairing; vie
         onSettled: () => client.invalidateQueries({ queryKey: videoKey }),
     })
     const ready = /^[0-9]{6}$/.test(code) && viewers.some(({ id }) => id === viewer)
+
+    const viewerItems = [
+        { value: '', label: 'Select a viewer' },
+        ...viewers.map(({ id, label }) => ({ value: id, label })),
+    ]
 
     return (
         <Dialog
@@ -83,21 +89,28 @@ export function PairingDialog({ pairing, viewers }: { pairing: VideoPairing; vie
                             required
                         />
                     </Field>
-                    <Field id={`${id}-viewer`} label="Viewer">
-                        <select
-                            id={`${id}-viewer`}
-                            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
-                            value={viewer}
-                            onChange={(event) => setViewer(event.target.value)}
+                    <Field id={`${id}-viewer`} label="Viewer" className="relative">
+                        <Select
+                            items={viewerItems}
+                            name="viewer_id"
                             required
+                            value={viewer}
+                            onValueChange={(value) => {
+                                if (value === null || value === viewer) return
+                                setViewer(value)
+                            }}
                         >
-                            <option value="">Select a viewer</option>
-                            {viewers.map(({ id, label }) => (
-                                <option key={id} value={id}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
+                            <SelectTrigger id={`${id}-viewer`} className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {viewerItems.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </Field>
                     {approve.error && <VideoError error={approve.error} title="Could not approve the pairing" />}
                     <DialogFooter>

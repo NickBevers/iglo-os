@@ -15,9 +15,16 @@ export function Section({ title, help, children }: { title: string; help?: strin
     )
 }
 
-type FieldProps = { id: string; label: string; help?: ReactNode; error?: string; children: ReactNode }
+type FieldProps = {
+    id: string
+    label: string
+    help?: ReactNode
+    error?: string
+    className?: string
+    children: ReactNode
+}
 
-export function Field({ id, label, help, error, children }: FieldProps) {
+export function Field({ id, label, help, error, className = '', children }: FieldProps) {
     // The input names its help or error, so a screen reader reads it with the
     // field, and an error marks the input invalid (WCAG 1.3.1 and 3.3.1).
     const noteID = error ? `${id}-error` : help ? `${id}-help` : undefined
@@ -30,7 +37,7 @@ export function Field({ id, label, help, error, children }: FieldProps) {
             : children
 
     return (
-        <div className="flex flex-col gap-1.5">
+        <div className={`flex flex-col gap-1.5 ${className}`.trim()}>
             <Label htmlFor={id}>{label}</Label>
             {input}
             {error ? (

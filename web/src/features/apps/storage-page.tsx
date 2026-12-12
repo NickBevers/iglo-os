@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { AlertTriangleIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -29,7 +30,10 @@ const empty: Draft = {
 // list. The poll only notices a mount that dropped, and each check reads every
 // container config on the host.
 const bindingsQuery = { queryKey: ['storage-bindings'], queryFn: api.storageBindings, refetchInterval: 60000 }
-const roles = ['videos', 'music', 'photos', 'games', 'inbox', 'cameras', 'backups']
+const roleItems = ['videos', 'music', 'photos', 'games', 'inbox', 'cameras', 'backups'].map((value) => ({
+    value,
+    label: value,
+}))
 
 // disconnectBlocker says why a share can't be disconnected yet, or nothing.
 function disconnectBlocker(binding: { consumers: string[]; proxmoxStorage?: string }) {
@@ -224,16 +228,25 @@ export function StoragePage() {
                             />
                         </Field>
                         <Field id="binding-role" label="Folder role">
-                            <select
-                                id="binding-role"
-                                className="h-9 rounded-md border bg-background px-3 text-sm"
+                            <Select
+                                items={roleItems}
                                 value={input.role}
-                                onChange={(e) => setInput({ ...input, role: e.target.value })}
+                                onValueChange={(role) => {
+                                    if (role === null || role === input.role) return
+                                    setInput({ ...input, role })
+                                }}
                             >
-                                {roles.map((r) => (
-                                    <option key={r}>{r}</option>
-                                ))}
-                            </select>
+                                <SelectTrigger id="binding-role" className="w-full">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {roleItems.map(({ value, label }) => (
+                                        <SelectItem key={value} value={value}>
+                                            {label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </Field>
                         {(['server', 'share', 'username', 'password'] as const).map((key) => (
                             <Field
