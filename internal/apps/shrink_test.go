@@ -1,8 +1,10 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
 	"strings"
 	"sync"
@@ -23,18 +25,19 @@ type shrinkFake struct {
 	checkCalls    []agent.MediaLibraryRequest
 	failTitle     string
 	*fakeAgent
-	lock                            sync.Mutex
-	checks                          []arr.ShrinkCheckResult
-	checkErr, errorRescan, errorAck error
-	submitted                       []shrink.Input
-	rescans                         []agent.MediaLibraryRequest
-	acks                            []string
-	view                            shrink.View
-	reads                           int
-	stream                          chan string
-	opened                          chan struct{}
-	lib                             shrink.Library
-	scans                           int
+	lock                                          sync.Mutex
+	protection                                    []arr.UpscaleProtectionResult
+	checks                                        []arr.ShrinkCheckResult
+	checkErr, errorRescan, errorAck, errorProtect error
+	submitted                                     []shrink.Input
+	rescans, protects                             []agent.MediaLibraryRequest
+	acks                                          []string
+	view                                          shrink.View
+	reads                                         int
+	stream                                        chan string
+	opened                                        chan struct{}
+	lib                                           shrink.Library
+	scans                                         int
 }
 
 func (f *shrinkFake) Library(context.Context, int) (shrink.Library, error) {
@@ -97,6 +100,12 @@ func (f *shrinkFake) RescanLibrary(_ context.Context, in agent.MediaLibraryReque
 		return nil, errors.New("title unavailable")
 	}
 	return nil, f.errorRescan
+}
+func (f *shrinkFake) ProtectUpscale(_ context.Context, in agent.MediaLibraryRequest) ([]arr.UpscaleProtectionResult, error) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.protects = append(f.protects, in)
+	return f.protection, f.errorProtect
 }
 func (f *shrinkFake) ShrinkRescanned(_ context.Context, _ int, id string) error {
 	f.lock.Lock()
@@ -380,6 +389,117 @@ func TestShrinkWatcherRetriesFailedRescan(t *testing.T) {
 		_, after = snapshot()
 		if after != attempts+1 {
 			t.Fatal("retried acknowledged job")
+		}
+	})
+}
+
+func TestShrinkProtectionRetriesBeforeAcknowledgement(t *testing.T) {
+	s, f := shrinkService(true)
+	f.view.Jobs = doneJobs()[:3]
+	f.view.Jobs[0].Profile = shrink.Upscale
+	f.view.Jobs[1].Profile = "standard"
+	f.view.Jobs[2].Profile = "high"
+	f.errorProtect = errors.New("unavailable")
+	s.SetLibraryRefresh(func(context.Context) error { return nil })
+	pending, err := s.rescanShrink(t.Context(), f, 104, copyShrinkView(f.view))
+	if !pending || err == nil || len(f.acks) != 2 || !f.view.Jobs[1].Rescanned || !f.view.Jobs[2].Rescanned || f.view.Jobs[0].Rescanned {
+		t.Fatal(pending, err, f.acks)
+	}
+	f.errorProtect = nil
+	f.errorAck = errors.New("worker unavailable")
+	pending, err = s.rescanShrink(t.Context(), f, 104, copyShrinkView(f.view))
+	if !pending || err == nil || len(f.acks) != 2 {
+		t.Fatal(pending, err, f.acks)
+	}
+	f.errorAck = nil
+	pending, err = s.rescanShrink(t.Context(), f, 104, copyShrinkView(f.view))
+	if err != nil || pending || len(f.acks) != 3 || len(f.rescans) != 3 || len(f.protects) != 2 {
+		t.Fatal(pending, err, f.acks, f.rescans, f.protects)
+	}
+	for _, request := range f.protects {
+		if request.VMID != 130 || !reflect.DeepEqual(request.Paths, []string{f.view.Jobs[0].Path}) {
+			t.Fatal(request)
+		}
+	}
+}
+
+func TestShrinkProtectionReportsMissingAndUnmanagedOnce(t *testing.T) {
+	for _, managed := range []bool{false, true} {
+		s, f := shrinkService(true)
+		var logs bytes.Buffer
+		s.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+		f.view.Jobs = doneJobs()[:1]
+		job := &f.view.Jobs[0]
+		job.Profile = shrink.Upscale
+		report := arr.UpscaleProtectionResult{Paths: []string{job.Path}}
+		message := "upscale file has no Arr title"
+		if managed {
+			report.App, report.MissingPaths = "sonarr", report.Paths
+			message = "Arr does not know this file"
+		}
+		f.protection = []arr.UpscaleProtectionResult{report}
+		f.errorAck = errors.New("worker unavailable")
+		s.SetLibraryRefresh(func(context.Context) error { return nil })
+		pending, err := s.rescanShrink(t.Context(), f, 104, copyShrinkView(f.view))
+		if !pending || err == nil || !strings.Contains(err.Error(), "worker unavailable") {
+			t.Fatal(pending, err)
+		}
+		f.errorAck = nil
+		pending, err = s.rescanShrink(t.Context(), f, 104, copyShrinkView(f.view))
+		if pending || err != nil || !job.Rescanned || len(f.protects) != 1 || strings.Count(logs.String(), message) != 1 {
+			t.Fatal(pending, err, f.protects, logs.String())
+		}
+	}
+}
+
+type blockingUpscaleBackfill struct {
+	*shrinkFake
+	started  chan struct{}
+	release  chan struct{}
+	finished bool
+}
+
+func (a *blockingUpscaleBackfill) UpscaleBackfill(ctx context.Context, _ int) (shrink.UpscaleBackfill, error) {
+	close(a.started)
+	select {
+	case <-ctx.Done():
+		return shrink.UpscaleBackfill{}, ctx.Err()
+	case <-a.release:
+		return shrink.UpscaleBackfill{}, nil
+	}
+}
+
+func (a *blockingUpscaleBackfill) CompleteUpscaleBackfill(context.Context, int) error {
+	a.finished = true
+	return nil
+}
+
+func TestShrinkWatcherRunsDuringUpscaleBackfill(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, f := shrinkService(true)
+		a := &blockingUpscaleBackfill{shrinkFake: f, started: make(chan struct{}), release: make(chan struct{})}
+		s.Agent = a
+		s.SetLibraryRefresh(func(context.Context) error { return nil })
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go s.WatchInbox(ctx)
+		<-a.started
+		synctest.Wait()
+		f.lock.Lock()
+		f.view.Jobs = doneJobs()[:1]
+		f.lock.Unlock()
+		s.wakeShrink()
+		synctest.Wait()
+		if rescans, acks := shrinkCalls(f); rescans != 1 || acks != 1 || a.finished {
+			t.Fatal(rescans, acks, a.finished)
+		}
+		// The next discovery tick must leave the same backfill in flight.
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		close(a.release)
+		synctest.Wait()
+		if !a.finished {
+			t.Fatal("backfill did not complete")
 		}
 	})
 }

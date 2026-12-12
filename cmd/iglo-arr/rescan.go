@@ -12,14 +12,18 @@ import (
 	"iglo/internal/stacks/arr"
 )
 
-func libraryCommand(args []string, check bool) error {
-	flags := flag.NewFlagSet("library", flag.ContinueOnError)
+func libraryCommand(args []string, command string) error {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	envPath := flags.String("env", "/opt/arr/.env", "stack settings file")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	paths := flags.Args()
-	if err := arr.ValidateLibraryPaths(paths); err != nil {
+	validate := arr.ValidateLibraryPaths
+	if command == "protect-upscale" {
+		validate = arr.ValidateUpscalePaths
+	}
+	if err := validate(paths); err != nil {
 		return err
 	}
 	env, err := readEnv(*envPath, "SONARR_API_KEY", "RADARR_API_KEY")
@@ -32,9 +36,12 @@ func libraryCommand(args []string, check bool) error {
 	defer cancel()
 	cfg := arr.RescanConfig{Endpoints: arr.DefaultEndpoints, SonarrAPIKey: env["SONARR_API_KEY"], RadarrAPIKey: env["RADARR_API_KEY"]}
 	var result any
-	if check {
+	switch command {
+	case "protect-upscale":
+		result, err = arr.ProtectUpscale(ctx, paths, cfg)
+	case "shrink-check":
 		result, err = arr.ShrinkCheck(ctx, paths, cfg)
-	} else {
+	default:
 		result, err = arr.Rescan(ctx, paths, cfg)
 	}
 	if err != nil {
@@ -42,5 +49,7 @@ func libraryCommand(args []string, check bool) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
 }
-func rescan(args []string) error      { return libraryCommand(args, false) }
-func shrinkCheck(args []string) error { return libraryCommand(args, true) }
+func rescan(args []string) error      { return libraryCommand(args, "rescan") }
+func shrinkCheck(args []string) error { return libraryCommand(args, "shrink-check") }
+
+func protectUpscale(args []string) error { return libraryCommand(args, "protect-upscale") }

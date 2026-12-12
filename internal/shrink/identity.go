@@ -43,6 +43,17 @@ func identifyFile(info fs.FileInfo) fileIdentity {
 	return fileIdentity{Bytes: info.Size(), Inode: fileInode(info), Modified: info.ModTime()}
 }
 
+func (c cached) identity() fileIdentity {
+	return fileIdentity{Bytes: c.Bytes, Inode: c.Inode, Modified: c.Modified}
+}
+
+// same compares two identities by value. A time read back from JSON is in UTC
+// while one from stat is in the local zone, so == can differ for the same
+// instant.
+func (id fileIdentity) same(other fileIdentity) bool {
+	return id.Bytes == other.Bytes && id.Inode == other.Inode && id.Modified.Equal(other.Modified)
+}
+
 func (id fileIdentity) matches(info fs.FileInfo) bool {
 	if info == nil || info.Size() != id.Bytes || inodeChanged(id.Inode, fileInode(info)) {
 		return false
@@ -68,13 +79,16 @@ func resultMatches(info fs.FileInfo, intent swapIntent) bool {
 }
 
 func (id fileIdentity) matchesResult(info fs.FileInfo) bool {
-	if info == nil || info.Size() != id.Bytes {
+	return info != nil && id.matchesResultIdentity(identifyFile(info))
+}
+
+func (id fileIdentity) matchesResultIdentity(current fileIdentity) bool {
+	if current.Bytes != id.Bytes {
 		return false
 	}
-	inode := fileInode(info)
-	if id.Inode != 0 && inode != 0 {
-		return id.Inode == inode
+	if id.Inode != 0 && current.Inode != 0 {
+		return id.Inode == current.Inode
 	}
-	delta := info.ModTime().Sub(id.Modified)
+	delta := current.Modified.Sub(id.Modified)
 	return delta >= -resultTimeWindow && delta <= resultTimeWindow
 }

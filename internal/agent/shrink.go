@@ -15,7 +15,7 @@ import (
 func RegisterShrink(mux *http.ServeMux) {
 	for _, route := range []struct{ method, path string }{
 		{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"},
-		{"POST", "/shrink/local/{id}"}, {"POST", "/remote/pairing"}, {"DELETE", "/remote"},
+		{"POST", "/shrink/upscale-backfill/prepare"}, {"POST", "/shrink/upscale-backfill"}, {"POST", "/shrink/local/{id}"}, {"POST", "/remote/pairing"}, {"DELETE", "/remote"},
 	} {
 		mux.HandleFunc(route.method+" /v1/inbox/{vmid}"+route.path, func(w http.ResponseWriter, r *http.Request) {
 			vmid, _ := strconv.Atoi(r.PathValue("vmid"))
@@ -49,7 +49,7 @@ func RegisterShrink(mux *http.ServeMux) {
 			}
 			var out json.RawMessage
 			var output any
-			if route.method == "GET" || (route.path == "/shrink" && route.method == "POST") || route.path == "/remote/pairing" {
+			if route.method == "GET" || (route.path == "/shrink" && route.method == "POST") || route.path == "/remote/pairing" || route.path == "/shrink/upscale-backfill/prepare" {
 				output = &out
 			}
 			if err := inboxCall(r.Context(), vmid, route.method, target, in, output); err != nil {
@@ -58,7 +58,7 @@ func RegisterShrink(mux *http.ServeMux) {
 			}
 			if output != nil {
 				w.Header().Set("Content-Type", "application/json")
-				if route.method == "POST" {
+				if route.method == "POST" && route.path != "/shrink/upscale-backfill/prepare" {
 					w.WriteHeader(202)
 				}
 				w.Write(out)
@@ -113,4 +113,13 @@ func (c *Client) RunShrinkLocal(ctx context.Context, id int, job string) error {
 }
 func (c *Client) ShrinkRescanned(ctx context.Context, id int, job string) error {
 	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/rescanned/"+job, nil, nil)
+}
+
+func (c *Client) UpscaleBackfill(ctx context.Context, id int) (shrink.UpscaleBackfill, error) {
+	var out shrink.UpscaleBackfill
+	err := c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/upscale-backfill/prepare", nil, &out)
+	return out, err
+}
+func (c *Client) CompleteUpscaleBackfill(ctx context.Context, id int) error {
+	return c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id)+"/shrink/upscale-backfill", nil, nil)
 }

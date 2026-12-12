@@ -70,13 +70,25 @@ type Probe struct {
 	Streams  []Stream          `json:"streams"`
 	Chapters []json.RawMessage `json:"chapters"`
 	Format   struct {
-		Duration string `json:"duration"`
+		Duration string            `json:"duration"`
+		Tags     map[string]string `json:"tags,omitempty"`
 	} `json:"format"`
 	// FramesChecked says the first frames of a PQ source were decoded to look
 	// for HDR10+, which FFprobe only shows per frame. Iglo-OS sets both
 	// fields; FFprobe's own output has no such keys.
 	FramesChecked bool `json:"iglo_frames_checked,omitempty"`
 	HDR10Plus     bool `json:"iglo_hdr10_plus,omitempty"`
+}
+
+const upscaleProfileTag = "IGLO_PROFILE"
+
+func (p Probe) hasUpscaleTag() bool {
+	for key, value := range p.Format.Tags {
+		if strings.EqualFold(key, upscaleProfileTag) && value == Upscale {
+			return true
+		}
+	}
+	return false
 }
 
 const hdr10Plus = "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"
@@ -554,6 +566,11 @@ func argumentsFor(p Probe, kind, profile, input, output string, encoder VideoEnc
 		a = append(a, "-map", fmt.Sprintf("0:%d", s.Index))
 	}
 	a = append(a, "-map", "0:s?", "-map", "0:t?", "-map_metadata", "0", "-map_chapters", "0", "-c:v", "copy", "-c:a", "copy", "-c:s", "copy", "-c:t", "copy")
+	// Jellyfin FFmpeg v7.1.4-3, checked 2026-12-12. matroskaenc.c writes
+	// global metadata as tags. FFprobe reports it under format.tags.
+	if profile == Upscale {
+		a = append(a, "-metadata:g", upscaleProfileTag+"="+Upscale)
+	}
 	switch encoder {
 	case NVENC:
 		// Settings from 4K HLG samples of Blue Planet III on an RTX 4070,

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,8 @@ type shrinkManagerAgent struct {
 	worker        *shrink.Service
 	mu            sync.Mutex
 	rescans, acks int
+	protects      []agent.MediaLibraryRequest
+	backfillReads int
 }
 
 func (a *shrinkManagerAgent) call(ctx context.Context, method, path string, in, out any) error {
@@ -109,6 +112,25 @@ func (a *shrinkManagerAgent) RescanLibrary(ctx context.Context, in agent.MediaLi
 	err := a.call(ctx, "POST", "/v1/apps/media/rescan", in, &v)
 	a.mu.Lock()
 	a.rescans++
+	a.mu.Unlock()
+	return v, err
+}
+func (a *shrinkManagerAgent) UpscaleBackfill(ctx context.Context, id int) (shrink.UpscaleBackfill, error) {
+	var v shrink.UpscaleBackfill
+	err := a.call(ctx, "POST", fmt.Sprintf("/v1/inbox/%d/shrink/upscale-backfill/prepare", id), nil, &v)
+	a.mu.Lock()
+	a.backfillReads++
+	a.mu.Unlock()
+	return v, err
+}
+func (a *shrinkManagerAgent) CompleteUpscaleBackfill(ctx context.Context, id int) error {
+	return a.call(ctx, "POST", fmt.Sprintf("/v1/inbox/%d/shrink/upscale-backfill", id), nil, nil)
+}
+func (a *shrinkManagerAgent) ProtectUpscale(ctx context.Context, in agent.MediaLibraryRequest) ([]arr.UpscaleProtectionResult, error) {
+	var v []arr.UpscaleProtectionResult
+	err := a.call(ctx, "POST", "/v1/apps/media/protect-upscale", in, &v)
+	a.mu.Lock()
+	a.protects = append(a.protects, in)
 	a.mu.Unlock()
 	return v, err
 }
@@ -269,12 +291,246 @@ func TestLibraryShrinkThroughManager(t *testing.T) {
 		return done && small
 	})
 	a.mu.Lock()
-	rescans, acks := a.rescans, a.acks
+	rescans, acks, protects := a.rescans, a.acks, len(a.protects)
 	a.mu.Unlock()
 	j.mu.Lock()
 	refreshes := j.refreshes
 	j.mu.Unlock()
-	if rescans != 1 || acks != 1 || refreshes != 1 {
-		t.Fatal(rescans, acks, refreshes)
+	if rescans != 1 || acks != 1 || refreshes != 1 || protects != 0 {
+		t.Fatal(rescans, acks, refreshes, protects)
+	}
+}
+
+func TestLegacyUpscaleBackfillThroughManager(t *testing.T) {
+	t.Chdir(t.TempDir())
+	paths := []string{
+		"anime-movies/My Neighbor Totoro (1988) [tmdbid-8392]/film.mkv",
+		"anime-movies/Spirited Away (2001) [tmdbid-129]/film.mkv",
+	}
+	sizes := []int64{9927076076, 12727934740}
+	modified := []time.Time{
+		time.Date(2026, 12, 8, 21, 37, 43, 0, time.UTC),
+		time.Date(2026, 12, 8, 21, 48, 17, 0, time.UTC),
+	}
+	probe := shrink.Probe{Streams: []shrink.Stream{
+		{Type: "video", Codec: "hevc", Profile: "Main 10", Pixel: "yuv420p10le", Width: 3840, Height: 2160,
+			Tags: map[string]string{"ENCODER": "Lavc61.19.101 hevc_nvenc"}},
+		{Type: "audio", Codec: "flac"},
+	}}
+	cache := map[string]any{}
+	jobs := []shrink.Job{}
+	for index, rel := range paths {
+		file := statePath(filepath.Join("shrink-videos", rel))
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(mockUHDMarker), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(file, sizes[index]); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, modified[index], modified[index]); err != nil {
+			t.Fatal(err)
+		}
+		cache[rel] = map[string]any{"done": false, "probe": probe, "bytes": sizes[index], "modified": modified[index]}
+		jobs = append(jobs, shrink.Job{ID: fmt.Sprintf("%032x", index+1), Path: rel, Profile: shrink.Upscale,
+			Encoder: "remote", State: "done", Rescanned: true, ResultBytes: 10850073074 + int64(index),
+			FinishedAt: time.Date(2026, 12, 8, 18, 50, 8+index, 0, time.UTC)})
+	}
+	prior, err := json.Marshal(map[string]any{"paused": true, "autoAnime": "high", "jobs": jobs, "cache": cache,
+		"upscaleBackfilled": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := statePath("shrink-worker")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "queue.json"), prior, 0600); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	worker, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &shrinkManagerAgent{h: mux, worker: worker}
+	run := func(ready func() bool) {
+		t.Helper()
+		service := apps.New(apps.Options{Agent: a, Proxmox: shrinkManagerProxmox{}, Logger: slog.New(slog.DiscardHandler)})
+		ctx, cancel := context.WithCancel(t.Context())
+		var wg sync.WaitGroup
+		wg.Go(func() { service.WatchInbox(ctx) })
+		defer func() { cancel(); wg.Wait() }()
+		deadline := time.Now().Add(5 * time.Second)
+		for !ready() {
+			if time.Now().After(deadline) {
+				t.Fatal("automatic upscale backfill timed out")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	var saved struct {
+		Version int `json:"upscaleBackfillVersion"`
+		Cache   map[string]struct {
+			Done     bool
+			Profile  string
+			Bytes    int64
+			Inode    uint64
+			Modified time.Time
+		}
+	}
+	run(func() bool {
+		data, err := os.ReadFile(filepath.Join(dir, "queue.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(data, &saved); err != nil {
+			t.Fatal(err)
+		}
+		return saved.Version > 0
+	})
+	for i, rel := range paths {
+		entry := saved.Cache[rel]
+		if !entry.Done || entry.Profile != shrink.Upscale || entry.Bytes != sizes[i] || entry.Inode == 0 || !entry.Modified.Equal(modified[i]) {
+			t.Fatal(rel, entry)
+		}
+	}
+	run(func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.backfillReads == 2
+	})
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.protects) != 1 || a.protects[0].VMID != 130 || !reflect.DeepEqual(a.protects[0].Paths, paths) {
+		t.Fatal(a.protects)
+	}
+}
+
+func TestUntaggedUpscaleThroughManager(t *testing.T) {
+	t.Chdir(t.TempDir())
+	mux := http.NewServeMux()
+	worker, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.CompleteUpscaleBackfill(); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := worker.StartPairing()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := worker.Pair(pair.Code, "Older PC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Scan(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	a := &shrinkManagerAgent{h: mux, worker: worker}
+	service := apps.New(apps.Options{Agent: a, Proxmox: shrinkManagerProxmox{}, Logger: slog.New(slog.DiscardHandler)})
+	service.SetLibraryRefresh(func(context.Context) error { return nil })
+	const rel = "anime-movies/Film to upscale (1988)/film.mkv"
+	input := shrink.Input{Paths: []string{rel}, Profile: shrink.Upscale, Confirm: "replace-originals"}
+	submitted, err := service.SubmitShrink(t.Context(), input)
+	if err != nil || len(submitted.Jobs) != 1 {
+		t.Fatal(submitted, err)
+	}
+	job := submitted.Jobs[0]
+	if err := worker.Settings(false); err != nil {
+		t.Fatal(err)
+	}
+	handler := worker.RemoteHandler()
+	remote := func(method, path, body string, status int) {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != status {
+			t.Fatalf("%s %s: %d %s", method, path, res.Code, res.Body)
+		}
+	}
+	remote("POST", "/remote/lease", "", 200)
+	remote("PUT", "/remote/jobs/"+job.ID+"/result", mockUHDMarker, 204)
+
+	// Wait for the worker scan after replacement before the manager reads its
+	// first queue snapshot. This also checks the file shown in Shrink.
+	var result shrink.File
+	var findFile func(shrink.Folder)
+	findFile = func(folder shrink.Folder) {
+		for _, file := range folder.Files {
+			if file.Path == rel {
+				result = file
+			}
+		}
+		for _, child := range folder.Folders {
+			findFile(child)
+		}
+	}
+	wait := func(ready func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for !ready() {
+			if time.Now().After(deadline) {
+				t.Fatal("untagged upscale did not finish", worker.Status().Jobs)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	wait(func() bool {
+		for _, kind := range worker.Library().Kinds {
+			findFile(kind)
+		}
+		return result.Status == "done"
+	})
+	if !result.Upscaled || result.Upscalable {
+		t.Fatal(result)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	wg.Go(func() { service.WatchInbox(ctx) })
+	defer func() { cancel(); wg.Wait() }()
+	wait(func() bool { return worker.Status().Jobs[0].Rescanned })
+	a.mu.Lock()
+	protects := append([]agent.MediaLibraryRequest(nil), a.protects...)
+	a.mu.Unlock()
+	if !reflect.DeepEqual(protects, []agent.MediaLibraryRequest{{VMID: 130, Paths: []string{rel}}}) {
+		t.Fatal(protects)
+	}
+
+	if cleared, err := worker.Clear(); err != nil || cleared != 1 {
+		t.Fatal(cleared, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(statePath("shrink-worker"), "queue.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Cache map[string]struct {
+			Done    bool
+			Profile string
+			Probe   shrink.Probe
+		}
+	}
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	entry := saved.Cache[rel]
+	if !entry.Done || entry.Profile != shrink.Upscale || len(entry.Probe.Format.Tags) != 0 {
+		t.Fatal(entry)
+	}
+	input.Profile = "high"
+	for _, auto := range []bool{false, true} {
+		input.Auto = auto
+		rejected, err := service.SubmitShrink(t.Context(), input)
+		if err != nil || len(rejected.Jobs) != 0 {
+			t.Fatal(rejected, err)
+		}
 	}
 }

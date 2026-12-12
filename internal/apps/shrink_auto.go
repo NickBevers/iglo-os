@@ -38,7 +38,7 @@ func autoShrinkCandidates(lib shrink.Library, profile string, refused map[string
 	var walk func(shrink.Folder)
 	walk = func(f shrink.Folder) {
 		for _, file := range f.Files {
-			if file.Status != "ready" || file.AutoTried || file.Bytes <= 0 {
+			if file.Status != "ready" || file.Upscaled || file.AutoTried || file.Bytes <= 0 {
 				continue
 			}
 			if r, ok := refused[file.Path]; ok && r.bytes == file.Bytes && r.modified.Equal(file.Modified) {

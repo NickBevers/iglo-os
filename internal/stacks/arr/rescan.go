@@ -104,6 +104,13 @@ func rescanApps(cfg RescanConfig) map[string]*servarr {
 	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return map[string]*servarr{"sonarr": newServarr("sonarr", cfg.Endpoints.Sonarr, "v3", cfg.SonarrAPIKey, &copyClient), "radarr": newServarr("radarr", cfg.Endpoints.Radarr, "v3", cfg.RadarrAPIKey, &copyClient)}
 }
+func libraryApp(p string) string {
+	if strings.HasPrefix(p, "movies/") || strings.HasPrefix(p, "anime-movies/") {
+		return "radarr"
+	}
+	return "sonarr"
+}
+
 func lookupLibrary(ctx context.Context, paths []string, apps map[string]*servarr) ([]ShrinkCheckResult, error) {
 	if err := ValidateLibraryPaths(paths); err != nil {
 		return nil, err
@@ -119,8 +126,7 @@ func lookupLibrary(ctx context.Context, paths []string, apps map[string]*servarr
 		call := &calls[index]
 		needed := false
 		for _, p := range paths {
-			film := strings.HasPrefix(p, "movies/") || strings.HasPrefix(p, "anime-movies/")
-			if film == (call.name == "radarr") {
+			if libraryApp(p) == call.name {
 				needed = true
 			}
 		}
@@ -147,10 +153,7 @@ func lookupLibrary(ctx context.Context, paths []string, apps map[string]*servarr
 	seen := map[string]int{}
 	for _, p := range paths {
 		media, _ := MediaPath(p)
-		name := "sonarr"
-		if strings.HasPrefix(p, "movies/") || strings.HasPrefix(p, "anime-movies/") {
-			name = "radarr"
-		}
+		name := libraryApp(p)
 		var best *libraryTitle
 		matches := []libraryTitle{}
 		for i := range lists[name] {

@@ -40,7 +40,7 @@ import (
 )
 
 func main() {
-	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "shrink-check": shrinkCheck, "requests": requestCommand, "video-webhook": videoWebhook}
+	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "protect-upscale": protectUpscale, "shrink-check": shrinkCheck, "requests": requestCommand, "video-webhook": videoWebhook}
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
 		if len(os.Args) >= 2 {
 			fmt.Fprintln(os.Stderr, arr.UnknownCommandMarker)
@@ -49,7 +49,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "       iglo-arr vpn [--env FILE] [--gluetun-dir DIR] < settings")
 		fmt.Fprintln(os.Stderr, "       iglo-arr flaresolverr [--env FILE] on|off")
 		fmt.Fprintln(os.Stderr, "       iglo-arr media get|set [--env FILE]")
-		fmt.Fprintln(os.Stderr, "       iglo-arr rescan|shrink-check [--env FILE] PATH...")
+		fmt.Fprintln(os.Stderr, "       iglo-arr rescan|shrink-check|protect-upscale [--env FILE] PATH...")
 		fmt.Fprintln(os.Stderr, "       iglo-arr requests search|add|list")
 		fmt.Fprintln(os.Stderr, "       iglo-arr video-webhook connect VIDEO_IP < token")
 		fmt.Fprintln(os.Stderr, "       iglo-arr video-webhook disconnect")

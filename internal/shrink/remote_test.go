@@ -528,3 +528,70 @@ func TestSlowSmallBodyIsCutOff(t *testing.T) {
 		t.Fatalf("trickled pairing: %d", code)
 	}
 }
+
+func TestRemoteCompletionDuringLibraryScan(t *testing.T) {
+	f := newRemoteFixture(t)
+	job := submit(t, f.s, f.p)
+	f.s.Settings(false)
+	verified, install := make(chan struct{}), make(chan struct{})
+	scanning, publish := make(chan struct{}), make(chan struct{})
+	unblockInstall := sync.OnceFunc(func() { close(install) })
+	unblockPublish := sync.OnceFunc(func() { close(publish) })
+	defer unblockInstall()
+	defer unblockPublish()
+	f.s.checkpoint = func(point string) {
+		if point == "result-verified" {
+			close(verified)
+			<-install
+		}
+	}
+	// The scan visits the original before probing a later library entry.
+	const extra = "series/Later/episode.mkv"
+	writeSource(t, f.s.Root, extra)
+	originalInspect := f.s.Inspect
+	var once sync.Once
+	f.s.Inspect = func(ctx context.Context, file *os.File) (Probe, error) {
+		if file.Name() == extra {
+			once.Do(func() {
+				close(scanning)
+				<-publish
+			})
+		}
+		return originalInspect(ctx, file)
+	}
+	wait := func(ch <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for overlap")
+		}
+	}
+	f.lease(t)
+	payload := io.LimitReader(zeros{}, 40000000)
+	if code := f.call(t, "PUT", "/remote/jobs/"+job.ID+"/result", payload, nil); code != 204 {
+		t.Fatalf("upload: %d", code)
+	}
+	wait(verified)
+	scanned := make(chan error, 1)
+	go func() { scanned <- f.s.Scan(t.Context()) }()
+	wait(scanning)
+	unblockInstall()
+	done := f.waitState(t, "done")
+	unblockPublish()
+	if err := <-scanned; err != nil {
+		t.Fatal(err)
+	}
+	restart, err := New(f.s.Dir, f.s.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(f.s.Root, f.p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := restart.state.Cache[f.p]
+	if !entry.Done || entry.Profile != job.Profile || !entry.identity().same(identifyFile(info)) || done.ResultBytes != info.Size() {
+		t.Fatal(entry, done, info)
+	}
+}

@@ -103,10 +103,16 @@ After successful replacement, the manager groups completed files by title and
 asks Sonarr or Radarr to rescan it. This updates size and media info while
 keeping the existing file record, quality and release identity. Stored audio
 language labels are kept too. The command is accepted asynchronously, so the
-media app may still be scanning after the job is acknowledged. Unmanaged titles
-need no media rescan. Once no queued or running jobs remain, the manager asks
-the connected Jellyfin to refresh once for the completed batch, then
-acknowledges those jobs. A failed rescan, refresh or acknowledgement is retried.
+media app may still be scanning after the job is acknowledged. Before
+acknowledging an upscale, the manager also unmonitors the movie in Radarr or
+the episodes linked to the file in Sonarr. It adds the `iglo-upscaled` tag
+to the movie or series. Sonarr keeps the series monitoring setting so a
+monitored series can still download new episodes. Shrink results stay eligible
+for upgrades. Unmanaged titles need no media rescan or protection.
+
+Once no queued or running jobs remain, the manager asks the connected Jellyfin
+to refresh once for the completed batch, then acknowledges those jobs. A failed
+rescan, upscale protection, refresh or acknowledgement is retried.
 Progress updates do not start rescan rounds. An unreachable worker uses retry
 intervals of 1, 2, 4, 8, 16 and then 30 minutes. Availability changes are logged
 once. There is no repeated queue poll while idle.
@@ -286,7 +292,11 @@ command per managed title. Unmanaged paths need no rescan. JSON output lists
 commands accepted by the apps, not completed scans. After the manager has told
 the media apps, it acknowledges the worker's done jobs through `rescanned`.
 The manager retries failed notifications. Jobs stay unacknowledged until the
-rescan request and the Jellyfin refresh succeed.
+rescan request and the Jellyfin refresh succeed. The manager also attempts
+upscale protection before acknowledging the job. It retries Arr errors and
+logs files with no Arr title or file record. Those files do not hold up the
+queue. If a movie's folder matches exactly, Radarr unmonitors the movie even
+when it has no file record. Sonarr only unmonitors episodes it can link.
 
 ## Manager and worker contract
 
@@ -318,6 +328,8 @@ Worker routes on **127.0.0.1:8789**:
 | `PUT /shrink/settings` | `Settings` body, 204 |
 | `POST /shrink/cancel/{id}` | Cancel pending or running job, 204 |
 | `POST /shrink/rescanned/{id}` | Acknowledge done job, 204 |
+| `POST /shrink/upscale-backfill/prepare` | Repair saved results and return paths and completion state, 200 |
+| `POST /shrink/upscale-backfill` | Record completed backfill, 204 |
 | `GET /events` | Existing stream; new `library` and `shrink` event names, empty data |
 
 Invalid requests return 400. Files which are not ready are left out of an
@@ -346,16 +358,20 @@ Media agent routes:
 | --- | --- | --- |
 | `POST /v1/apps/media/shrink-check` | `agent.MediaLibraryRequest { vmid, paths }` | `arr.ShrinkCheckResult[]`, 200 |
 | `POST /v1/apps/media/rescan` | Same | `arr.RescanResult[]`, 200 |
+| `POST /v1/apps/media/protect-upscale` | Same with explicit `.mkv` paths | `arr.UpscaleProtectionResult[]`, 200 |
 
 `ShrinkCheckResult { path, paths, title, app?, id?, profileId?, state, reason? }`
 groups inputs by managed title. State is `ok`, `refused` or `ok-unmanaged`.
-`RescanResult { app, id, path }` identifies each accepted command. The same
-commands are available as `iglo-arr shrink-check [--env FILE] PATH...` and
-`iglo-arr rescan [--env FILE] PATH...`. API keys stay inside the media guest.
+`RescanResult { app, id, path }` identifies each title submitted for rescan.
+`UpscaleProtectionResult { app?, id?, path?, paths, missingPaths?, error? }`
+reports protection by title. An empty app means the files are unmanaged.
+Missing paths have no registered file or episode link. An error is retried
+for the affected files. The commands are available in the media guest as
+`iglo-arr shrink-check PATH...`, `iglo-arr rescan PATH...` and
+`iglo-arr protect-upscale PATH...`. API keys stay inside the media guest.
 
-Agent client helpers: `Library`, `ScanLibrary`, `ShrinkJobs`, `SubmitShrink`,
-`ShrinkSettings`, `CancelShrink`, `ShrinkRescanned`, `ShrinkCheck` and
-`RescanLibrary`. `InboxEvents` follows the shared event stream.
+The agent client exposes the same operations. `InboxEvents` follows the shared
+event stream.
 
 ## HDR
 
@@ -450,6 +466,37 @@ encoder then fails the job instead of trying again. An upscale result is
 marked done, so it is never shrunk or upscaled again. The PC needs free space
 for the source and a result of twice its size.
 
+The upscale keeps the release quality that Sonarr or Radarr originally
+recorded. Unmonitoring keeps automatic downloads from replacing the file based
+on that older quality. The app also skips automatic downloads if the file is
+deleted. To allow automatic downloads or upgrades again, monitor the movie or
+episode in its app. A download already in progress, an explicit search or a
+manual import can still replace the file.
+
+The worker records the `upscale` profile in its done cache after replacement.
+This protects results from older encoders too. New encoders also write the
+global Matroska tag `IGLO_PROFILE=upscale`, which stays with the file if the
+worker cache is lost. Verification accepts results with or without the tag.
+The Inbox guest does not install `mkvpropedit`, so the tag is written by the
+encoder. Shrink skips known upscales during scans, at selection and before
+encoding. The automatic anime pass also skips them.
+
+The manager runs a one time backfill when Video tools and the media stack are
+running. It uses the global tag, the saved profile or a completed upscale job
+whose current file still has the expected frame size, HEVC Main10 and SDR.
+A match based on job history also requires the file time to be at or after the
+job finished. The worker records the current size, file identity and profile
+in its done cache before the manager protects the title or episodes in Arr.
+The backfill runs alongside normal queue monitoring.
+
+Without the tag or job history, the backfill requires a matching 4K done
+record with lossless audio. Shrink converts those tracks to Opus. The done
+record survives clearing job history. Older 4K done files with lossy audio
+and no profile can be either a shrink or an upscale. The backfill leaves
+those files alone and logs their paths. For a confirmed older upscale, run
+`iglo-arr protect-upscale PATH` in the media guest with the path relative to
+the Videos share.
+
 HDR sources are not offered: libplacebo would have to carry their metadata
 through the scale, which is untested.
 
@@ -518,7 +565,7 @@ cleanup and metadata retention without using library media. Other tests cover
 stream and chapter verification, file selection, limits, history protection,
 progress event rate, profile guards and rescan command bodies.
 
-The development fixture simulates conversion and media rescans. Real QSV
+The development fixture simulates conversion, media rescans and upscale protection. Real QSV
 output quality and the complete install and recovery flow still need testing
 on the target host and CIFS share. Check samples on the playback devices before
 processing a library.
