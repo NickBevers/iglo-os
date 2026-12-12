@@ -21,6 +21,8 @@ export type VideoStatus = {
     error?: string
 }
 
+export type VideoArrStatus = { state: 'connected' | 'not_connected' | 'media_stack_missing' }
+
 export type VideoPairing = { pairing_id: string; device_label: string; source_ip: string; age_seconds: number }
 export type VideoViewer = { id: string; label: string; library_ids: string[] }
 type VideoDeviceGrant = { id: string; label: string; viewer_id: string; library_ids: string[] | null }
@@ -76,6 +78,8 @@ export const videoKey = ['video'] as const
 export const videoApi = {
     install: (video: VideoAnswers) => request<void>('POST', '/apps/video/install', { video }),
     status: () => request<VideoStatus>('GET', '/video/status'),
+    arrStatus: () => request<VideoArrStatus>('GET', '/video/arr'),
+    setArr: (connect: boolean) => request<VideoArrStatus>(connect ? 'PUT' : 'DELETE', '/video/arr'),
     pairings: () => request<Items<VideoPairing>>('GET', '/video/pairings'),
     approve: (input: ApprovePairing) =>
         request<{ status: 'approved'; pairing_id: string; device: VideoDeviceGrant; viewer: VideoViewer }>(

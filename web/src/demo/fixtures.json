@@ -3172,6 +3172,9 @@
     "weekday": 0
    }
   },
+  "/video/arr": {
+   "state": "not_connected"
+  },
   "/video/devices": {
    "items": [
     {
