@@ -94,12 +94,23 @@ let hookIndex = 0
 let renderedButtons = []
 let renderedSelects = []
 let renderedInputs = []
-const formReact = {
-    ...React,
-    createElement(tag, props, ...children) {
-        if (tag === 'select') renderedSelects.push(props)
-        return React.createElement(tag, props, ...children)
-    },
+const SelectContext = React.createContext(null)
+function Select({ value, items, onValueChange, children }) {
+    const select = { value, items, onValueChange, options: [] }
+    if (hookState !== null) renderedSelects.push(select)
+    return React.createElement(SelectContext.Provider, { value: select }, children)
+}
+function SelectTrigger({ children, ...props }) {
+    React.useContext(SelectContext).trigger = props
+    return React.createElement('button', { ...props, type: 'button', role: 'combobox' }, children)
+}
+function SelectValue() {
+    const { items, value } = React.useContext(SelectContext)
+    return items.find((item) => item.value === value)?.label
+}
+function SelectItem({ value, children }) {
+    React.useContext(SelectContext).options.push({ value, label: children })
+    return null
 }
 function formUseState(initial) {
     if (hookState === null) return React.useState(initial)
@@ -121,6 +132,11 @@ new Function(
     'useMutation',
     'useQueryClient',
     'Button',
+    'Select',
+    'SelectTrigger',
+    'SelectValue',
+    'SelectContent',
+    'SelectItem',
     'Switch',
     'appsQuery',
     'mediaSettingsQuery',
@@ -132,13 +148,18 @@ new Function(
     compiled,
 )(
     components.exports,
-    formReact,
+    React,
     React.useId,
     formUseState,
     () => ({ error: queryError }),
     () => ({ isPending: false }),
     () => ({}),
     Button,
+    Select,
+    SelectTrigger,
+    SelectValue,
+    React.Fragment,
+    SelectItem,
     (props) => {
         renderedInputs.push({ ...props, role: 'switch' })
         return React.createElement('span', { role: 'switch', 'aria-checked': props.checked })
@@ -198,8 +219,12 @@ test('language buttons keep their order and mark picked languages', () => {
 
 test('fieldset owns the help description and ordinary subtitle copy describes downloading', () => {
     const html = formMarkup(['en'])
-    assert.equal((html.match(/<fieldset[^>]*aria-describedby=/g) ?? []).length, 4)
-    assert.doesNotMatch(html, /<button[^>]*aria-describedby=/)
+    const fields = html.match(/<fieldset[\s\S]*?<\/fieldset>/g)
+    assert.equal(fields.length, 4)
+    for (const field of fields) {
+        assert.match(field, /^<fieldset[^>]*aria-describedby=/)
+        assert.doesNotMatch(field, /<button[^>]*aria-describedby=/)
+    }
     const help = 'Bazarr downloads them for every title of this kind. Your player decides when to show them.'
     assert.equal(html.split(help).length - 1, 2)
 })
@@ -313,6 +338,7 @@ test('only Anime and Dutch offer None and Series and Films keep the last button 
 
 test('saved custom download sizes stay available after choosing another size', () => {
     hookState = []
+    const saved = [42, 67, 209]
     const render = () => {
         hookIndex = 0
         renderedSelects = []
@@ -320,21 +346,29 @@ test('saved custom download sizes stay available after choosing another size', (
     }
     try {
         render()
-        renderedSelects[0].onChange({ target: { value: '41' } })
-        renderedSelects[1].onChange({ target: { value: '33' } })
-        renderedSelects[2].onChange({ target: { value: '208' } })
-        const html = render()
-        assert.match(html, /value="42">Custom \(42 MB per minute\)/)
-        assert.match(html, /value="67">Custom \(67 MB per minute\)/)
-        assert.match(html, /value="209">Custom \(209 MB per minute\)/)
-        renderedSelects[0].onChange({ target: { value: '42' } })
+        for (const [index, preset] of [41, 33, 208].entries()) renderedSelects[index].onValueChange(preset)
         render()
-        renderedSelects[1].onChange({ target: { value: '67' } })
-        renderedSelects[2].onChange({ target: { value: '209' } })
+        assert.deepEqual(
+            renderedSelects.map(({ value }) => value),
+            [41, 33, 208],
+        )
+        for (const [index, value] of saved.entries()) {
+            const select = renderedSelects[index]
+            assert.deepEqual(
+                select.options.find((item) => item.value === value),
+                {
+                    value,
+                    label: `Custom (${value} MB per minute)`,
+                },
+            )
+            select.onValueChange(value)
+        }
         const restored = render()
-        assert.match(restored, /value="42" selected="">Custom \(42 MB per minute\)/)
-        assert.match(restored, /value="67" selected="">Custom \(67 MB per minute\)/)
-        assert.match(restored, /value="209" selected="">Custom \(209 MB per minute\)/)
+        assert.deepEqual(
+            renderedSelects.map(({ value }) => value),
+            saved,
+        )
+        for (const value of saved) assert.ok(restored.includes(`>Custom (${value} MB per minute)</button>`))
     } finally {
         hookState = null
     }
@@ -354,18 +388,19 @@ test('4K presets use per-film sizes, retain other limits and enable Save', () =>
         assert.ok(html.includes('Films in HD (1080p and lower), per 2-hour film'))
         assert.ok(html.includes('Films in 4K, per 2-hour film'))
         assert.ok(html.includes('4K films are only downloaded when the media settings allow 4K.'))
-        const select = html.match(/<select[\s\S]*?<\/select>/g)[2]
+        const select = renderedSelects[2]
         assert.deepEqual(
-            [...select.matchAll(/value="(\d+)"/g)].map((match) => Number(match[1])),
+            select.options.map(({ value }) => value),
             [0, 333, 208, 166, 125],
         )
-        assert.match(select, /aria-describedby="[^"]*-sizes-4k-help/)
+        assert.deepEqual(select.items, select.options)
+        assert.match(select.trigger['aria-describedby'], /-sizes-4k-help$/)
         assert.equal(renderedButtons.find((button) => button.type === 'submit').disabled, true)
-        for (const limit of ['333', '208', '166', '125', '0']) {
-            renderedSelects[2].onChange({ target: { value: limit } })
+        for (const limit of [333, 208, 166, 125, 0]) {
+            renderedSelects[2].onValueChange(limit)
             render()
-            assert.deepEqual(hookState[0].sizes, { series: 0, films: 0, films4k: Number(limit) })
-            assert.equal(renderedButtons.find((button) => button.type === 'submit').disabled, limit === '0')
+            assert.deepEqual(hookState[0].sizes, { series: 0, films: 0, films4k: limit })
+            assert.equal(renderedButtons.find((button) => button.type === 'submit').disabled, limit === 0)
         }
     } finally {
         hookState = null
@@ -377,13 +412,34 @@ test('older settings without a 4K size show No limit and preserve HD size', () =
     try {
         hookIndex = 0
         renderedSelects = []
-        formMarkup(['en'], { series: 41, films: 33 })
+        const html = formMarkup(['en'], { series: 41, films: 33 })
         assert.deepEqual(
             renderedSelects.map((select) => select.value),
             [41, 33, 0],
         )
-        renderedSelects[2].onChange({ target: { value: '208' } })
+        assert.match(html, />No limit<\/button>/)
+        renderedSelects[2].onValueChange(208)
         assert.deepEqual(hookState[0].sizes, { series: 41, films: 33, films4k: 208 })
+    } finally {
+        hookState = null
+    }
+})
+
+test('choosing the current size leaves the form state and Save button alone', () => {
+    hookState = []
+    const render = () => {
+        hookIndex = 0
+        renderedSelects = []
+        renderedButtons = []
+        return formMarkup(['en'], { series: 0, films: 67, films4k: 208 })
+    }
+    try {
+        render()
+        const initial = hookState[0]
+        for (const { value, onValueChange } of renderedSelects) onValueChange(value)
+        assert.equal(hookState[0], initial)
+        render()
+        assert.equal(renderedButtons.find((button) => button.type === 'submit').disabled, true)
     } finally {
         hookState = null
     }

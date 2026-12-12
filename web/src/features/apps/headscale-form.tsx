@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { api, type Apps, type HeadscaleAnswers, type SavedAnswers } from '@/lib/api'
 import { Field } from './form-parts'
@@ -42,6 +43,8 @@ export function HeadscaleForm({
         event.preventDefault()
         install.mutate()
     }
+    const storageItems = defaults.storages.map((value) => ({ value, label: value }))
+    const storage = defaults.storages.includes(answers.storage) ? answers.storage : (defaults.storages[0] ?? null)
     return (
         <form onSubmit={submit} className="flex flex-col gap-4">
             <p className="text-sm">
@@ -106,16 +109,25 @@ export function HeadscaleForm({
                 />
             </Field>
             <Field id="controller-storage" label="Local container storage">
-                <select
-                    id="controller-storage"
-                    className="rounded-md border bg-background p-2 text-sm"
-                    value={answers.storage}
-                    onChange={(e) => set({ ...answers, storage: e.target.value })}
+                <Select
+                    items={storageItems}
+                    value={storage}
+                    onValueChange={(value) => {
+                        if (value === null || value === storage) return
+                        set({ ...answers, storage: value })
+                    }}
                 >
-                    {defaults.storages.map((s) => (
-                        <option key={s}>{s}</option>
-                    ))}
-                </select>
+                    <SelectTrigger id="controller-storage" className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {storageItems.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                                {label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </Field>
             <Field id="controller-rate" label="Network limit (MiB/s)">
                 <Input

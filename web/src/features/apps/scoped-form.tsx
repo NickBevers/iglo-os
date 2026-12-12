@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { api, type Apps, type ImmichAdmin, type SavedAnswers, type ScopedAnswers } from '@/lib/api'
@@ -87,6 +88,9 @@ export function ScopedForm({
                       ['libraryBinding', 'inbox', false],
                       ['outputBinding', 'videos', true],
                   ] as const)
+    const storageItems = defaults.storages.map((value) => ({ value, label: value }))
+    const storage = defaults.storages.includes(answers.storage) ? answers.storage : (defaults.storages[0] ?? null)
+    // Base UI 1.8.0 anchors named validation inputs in the relative field. Checked 2026-12-12.
     return (
         <form onSubmit={submit} className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
@@ -98,42 +102,67 @@ export function ScopedForm({
                     Development simulation: installation does not create a real container.
                 </p>
             )}
-            {roles.map(([key, role, write]) => (
-                <Field
-                    key={key}
-                    id={key}
-                    label={`${role[0].toUpperCase() + role.slice(1)} share${write ? ' (write access)' : ' (read only)'}`}
-                >
-                    <select
+            {roles.map(([key, role, write]) => {
+                const items = [
+                    { value: '', label: 'Select a connected share' },
+                    ...(bindings.data?.bindings ?? [])
+                        .filter((b) => b.role === role && b.mounted && (!write || !b.readOnly))
+                        .map((b) => ({ value: b.id, label: `${b.id} · ${b.source}` })),
+                ]
+                const binding = items.some(({ value }) => value === answers[key]) ? answers[key] : ''
+                return (
+                    <Field
+                        key={key}
                         id={key}
-                        className="h-9 rounded-md border bg-background px-3 text-sm"
-                        required
-                        value={answers[key]}
-                        onChange={(e) => set({ ...answers, [key]: e.target.value })}
+                        label={`${role[0].toUpperCase() + role.slice(1)} share${write ? ' (write access)' : ' (read only)'}`}
+                        className="relative"
                     >
-                        <option value="">Select a connected share</option>
-                        {bindings.data?.bindings
-                            .filter((b) => b.role === role && b.mounted && (!write || !b.readOnly))
-                            .map((b) => (
-                                <option key={b.id} value={b.id}>
-                                    {b.id} · {b.source}
-                                </option>
-                            ))}
-                    </select>
-                </Field>
-            ))}
-            <Field id="scoped-storage" label="Local container storage">
-                <select
-                    id="scoped-storage"
-                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                        <Select
+                            items={items}
+                            name={key}
+                            required
+                            value={binding}
+                            onValueChange={(value) => {
+                                if (value === null || value === binding) return
+                                set({ ...answers, [key]: value })
+                            }}
+                        >
+                            <SelectTrigger id={key} className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {items.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                )
+            })}
+            <Field id="scoped-storage" label="Local container storage" className="relative">
+                <Select
+                    items={storageItems}
+                    name="storage"
                     required
-                    value={answers.storage}
-                    onChange={(e) => set({ ...answers, storage: e.target.value })}
+                    value={storage}
+                    onValueChange={(value) => {
+                        if (value === null || value === storage) return
+                        set({ ...answers, storage: value })
+                    }}
                 >
-                    {defaults.storages.map((s) => (
-                        <option key={s}>{s}</option>
-                    ))}
-                </select>
+                    <SelectTrigger id="scoped-storage" className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {storageItems.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                                {label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </Field>
             <div className="grid gap-4 sm:grid-cols-3">
                 {(['cores', 'memoryMiB', 'diskGB'] as const).map((key) => (

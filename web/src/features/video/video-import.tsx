@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { videoApi, videoKey, type VideoImportPreview, type VideoImportRequest, type VideoViewer } from '@/lib/video'
 
@@ -9,10 +10,8 @@ import { VideoError } from './video-error'
 import { VideoImportHistory } from './video-import-history'
 import { VideoImportPreviewList } from './video-import-preview'
 
-const selectStyle =
-    'h-9 min-w-0 rounded-md border bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring'
-
 export function VideoImport({ viewers }: { viewers: VideoViewer[] }) {
+    const id = useId()
     const client = useQueryClient()
     const [open, setOpen] = useState(false)
     const [user, setUser] = useState('')
@@ -27,6 +26,16 @@ export function VideoImport({ viewers }: { viewers: VideoViewer[] }) {
     })
     const userID = user || (users.data?.items?.length === 1 ? users.data.items[0].id : '')
     const viewerID = viewer || (viewers.length === 1 ? viewers[0].id : '')
+    const userItems = [
+        { value: '', label: users.isPending ? 'Loading Jellyfin users…' : 'Choose a Jellyfin user' },
+        ...(users.data?.items ?? []).map(({ id, name }) => ({ value: id, label: name })),
+    ]
+    const viewerItems = [
+        { value: '', label: 'Choose a Video viewer' },
+        ...viewers.map(({ id, label }) => ({ value: id, label })),
+    ]
+    const userSelection = userItems.some(({ value }) => value === userID) ? userID : ''
+    const viewerSelection = viewerItems.some(({ value }) => value === viewerID) ? viewerID : ''
     const preview = useMutation({
         mutationFn: () => videoApi.previewImport(userID, viewerID),
         onSuccess: (result) => {
@@ -79,46 +88,54 @@ export function VideoImport({ viewers }: { viewers: VideoViewer[] }) {
                                 preview.mutate()
                             }}
                         >
-                            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
-                                Jellyfin user
-                                <select
-                                    className={selectStyle}
-                                    value={userID}
+                            <div className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                                <label htmlFor={`${id}-jellyfin-user`}>Jellyfin user</label>
+                                <Select
+                                    items={userItems}
+                                    value={userSelection}
                                     disabled={busy || !users.data?.items?.length}
-                                    onChange={(event) => {
-                                        setUser(event.target.value)
+                                    onValueChange={(value) => {
+                                        if (value === null || value === userSelection) return
+                                        setUser(value)
                                         resetPreview()
                                     }}
                                 >
-                                    <option value="">
-                                        {users.isPending ? 'Loading Jellyfin users…' : 'Choose a Jellyfin user'}
-                                    </option>
-                                    {users.data?.items?.map(({ id, name }) => (
-                                        <option key={id} value={id}>
-                                            {name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
-                                Video viewer
-                                <select
-                                    className={selectStyle}
-                                    value={viewerID}
+                                    <SelectTrigger id={`${id}-jellyfin-user`} className="w-full min-w-0">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {userItems.map(({ value, label }) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                                <label htmlFor={`${id}-video-viewer`}>Video viewer</label>
+                                <Select
+                                    items={viewerItems}
+                                    value={viewerSelection}
                                     disabled={busy || viewers.length === 0}
-                                    onChange={(event) => {
-                                        setViewer(event.target.value)
+                                    onValueChange={(value) => {
+                                        if (value === null || value === viewerSelection) return
+                                        setViewer(value)
                                         resetPreview()
                                     }}
                                 >
-                                    <option value="">Choose a Video viewer</option>
-                                    {viewers.map(({ id, label }) => (
-                                        <option key={id} value={id}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                                    <SelectTrigger id={`${id}-video-viewer`} className="w-full min-w-0">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {viewerItems.map(({ value, label }) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
                             <Button type="submit" variant="outline" disabled={busy || !userID || !viewerID}>
                                 {preview.isPending ? 'Checking progress…' : 'Preview import'}
                             </Button>

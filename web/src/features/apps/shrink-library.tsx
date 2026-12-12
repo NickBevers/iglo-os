@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRightIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card } from '@/components/ui/card'
 import {
@@ -60,6 +61,18 @@ type TreeProps = {
     select: (files: LibraryFile[]) => void
     stats: Map<string, ReturnType<typeof folderStats>>
 }
+const shrinkProfiles = [
+    { value: 'standard', label: 'Standard (about 0.27 GB per 24-minute episode)' },
+    { value: 'high', label: 'High (about 0.37 GB per 24-minute episode)' },
+] satisfies { value: ShrinkProfile; label: string }[]
+
+type AutoShrinkSelection = Exclude<AutoShrinkProfile, ''> | 'off'
+const autoShrinkProfiles = [
+    { value: 'off', label: 'Off' },
+    { value: 'standard', label: 'Standard' },
+    { value: 'high', label: 'High' },
+] satisfies { value: AutoShrinkSelection; label: string }[]
+
 function FileCheckbox({
     name,
     files,
@@ -179,6 +192,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
         queryFn: api.shrinkJobs,
         refetchInterval: (q) => shrinkInterval(q.state.data?.jobs),
     })
+    const autoShrinkProfile: AutoShrinkSelection = queue.data?.autoAnime || 'off'
     const waiting = Boolean(queue.data && !queue.data.paused && !queue.data.admitted)
     const workloads = useQuery({ ...workloadsQuery, enabled: waiting })
     const terminalChanges = queue.data?.jobs
@@ -394,19 +408,27 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                     {!libraryLoading && mode === 'shrink' && (
                         <div className="flex w-full min-w-0 items-center gap-2 text-sm sm:w-auto">
                             <label htmlFor="shrink-profile">Profile</label>
-                            <select
-                                id="shrink-profile"
+                            <Select
+                                items={shrinkProfiles}
                                 value={profile}
-                                onChange={(e) => {
-                                    setProfile(e.target.value as ShrinkProfile)
+                                onValueChange={(value) => {
+                                    if (value === null || value === profile) return
+                                    setProfile(value)
                                     // Shrinkable and upscalable files differ.
                                     setSelected(new Set())
                                 }}
-                                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
                             >
-                                <option value="standard">Standard (about 0.27 GB per 24-minute episode)</option>
-                                <option value="high">High (about 0.37 GB per 24-minute episode)</option>
-                            </select>
+                                <SelectTrigger id="shrink-profile" className="min-w-0 flex-1">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {shrinkProfiles.map(({ value, label }) => (
+                                        <SelectItem key={value} value={value}>
+                                            {label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                     )}
                     {!libraryLoading && (
@@ -526,20 +548,26 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                             <label htmlFor="shrink-auto" className="font-medium">
                                 Shrink new anime automatically
                             </label>
-                            <select
-                                id="shrink-auto"
-                                aria-describedby="shrink-auto-help"
-                                value={queue.data.autoAnime ?? ''}
+                            <Select
+                                items={autoShrinkProfiles}
+                                value={autoShrinkProfile}
                                 disabled={change.isPending}
-                                onChange={(e) =>
-                                    change.mutate(() => api.autoShrink(e.target.value as AutoShrinkProfile))
-                                }
-                                className="h-8 rounded-md border bg-background px-2 text-sm"
+                                onValueChange={(value) => {
+                                    if (value === null || value === autoShrinkProfile) return
+                                    change.mutate(() => api.autoShrink(value === 'off' ? '' : value))
+                                }}
                             >
-                                <option value="">Off</option>
-                                <option value="standard">Standard</option>
-                                <option value="high">High</option>
-                            </select>
+                                <SelectTrigger id="shrink-auto" aria-describedby="shrink-auto-help">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {autoShrinkProfiles.map(({ value, label }) => (
+                                        <SelectItem key={value} value={value}>
+                                            {label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <p id="shrink-auto-help" className="text-sm text-muted-foreground">
                             Every 30 minutes while no shrink job is waiting, ready anime files that would save at least

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Field, Section } from './form-parts'
 import type { useVideosShares } from './use-videos-shares'
 
@@ -17,7 +18,12 @@ type VideosShareFieldsProps = {
 
 export function VideosShareFields({ id, shares, value, onChange, write, help, children }: VideosShareFieldsProps) {
     const share = shares.shares.find((share) => share.id === value)
+    const selection = share ? value : ''
 
+    const items = [
+        { value: '', label: 'Select a connected share' },
+        ...shares.shares.map(({ id, source }) => ({ value: id, label: `${id} · ${source}` })),
+    ]
     return (
         <Section title="Media" help={help}>
             {shares.error && <p role="alert">{shares.error.message}</p>}
@@ -30,21 +36,28 @@ export function VideosShareFields({ id, shares, value, onChange, write, help, ch
                     first.
                 </p>
             ) : (
-                <Field id={`${id}-videos`} label={`Videos share${write ? ' (write access)' : ''}`}>
-                    <select
-                        id={`${id}-videos`}
-                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                <Field id={`${id}-videos`} label={`Videos share${write ? ' (write access)' : ''}`} className="relative">
+                    <Select
+                        items={items}
+                        name="videosBinding"
                         required
-                        value={value}
-                        onChange={(event) => onChange(event.target.value)}
+                        value={selection}
+                        onValueChange={(value) => {
+                            if (value === null || value === selection) return
+                            onChange(value)
+                        }}
                     >
-                        <option value="">Select a connected share</option>
-                        {shares.shares.map((share) => (
-                            <option key={share.id} value={share.id}>
-                                {share.id} · {share.source}
-                            </option>
-                        ))}
-                    </select>
+                        <SelectTrigger id={`${id}-videos`} className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {items.map(({ value, label }) => (
+                                <SelectItem key={value} value={value}>
+                                    {label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </Field>
             )}
             {children(share?.source ?? '//NAS/Videos')}
