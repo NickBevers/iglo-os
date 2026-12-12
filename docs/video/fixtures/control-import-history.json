@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "import_id": "import_winter",
+      "viewer_id": "vw_household",
+      "created_at": "2026-12-11T19:20:00Z",
+      "applied": 2,
+      "unmatched": 1,
+      "rollback": { "restored": 1, "kept": 1 }
+    }
+  ]
+}

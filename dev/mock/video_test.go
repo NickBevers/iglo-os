@@ -33,7 +33,10 @@ func TestVideoInstallThroughManager(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fake.server.Close()
+	defer func() {
+		_ = fake.server.Close()
+		fake.imports.close()
+	}()
 	installer, err := newAppInstaller(fake)
 	if err != nil {
 		t.Fatal(err)

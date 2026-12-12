@@ -354,8 +354,10 @@ func (f *fakeInstalls) playOnContainer(stack, action, answers, logPath, exitPath
 		write("==> Shutting down the container")
 		write("==> Removing the container with its disks and snapshots. Its backups stay")
 		os.Remove(statePath(installed))
-		if stack == agent.VideoApp {
-			f.video.reset()
+		if stack == agent.VideoApp && f.video.reset() != nil {
+			write("Could not reset the fake Video catalogue")
+			finish(1)
+			return
 		}
 		write("==> Done")
 		finish(0)

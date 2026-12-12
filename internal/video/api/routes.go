@@ -26,6 +26,10 @@ func (s *Server) routes() {
 	s.route("GET", "/control/viewers", control, "", s.viewers)
 	s.route("PUT", "/control/viewers", control, "", s.saveViewer)
 	s.route("POST", "/control/rescan", control, "", s.rescan)
+	s.route("POST", "/control/import/preview", control, "", s.previewImport)
+	s.route("POST", "/control/import", control, "", s.applyImport)
+	s.route("GET", "/control/imports", control, "before", s.imports)
+	s.route("DELETE", "/control/imports/{import_id}", control, "", s.rollbackImport)
 	s.route("GET", "/control/status", control, "", s.status)
 
 	s.route("GET", "/libraries", device, "", s.libraries)

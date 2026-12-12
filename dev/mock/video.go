@@ -35,11 +35,7 @@ type fakeVideo struct {
 	last     *videosvc.ScanResult
 	share    string
 	approval *videosvc.Approval
-}
-
-var mockVideoLibraries = []video.Library{
-	{ID: "lb_movies", Label: "Movies", Kind: "films", ItemCount: 24},
-	{ID: "lb_series", Label: "Series", Kind: "series", ItemCount: 12},
+	imports  *mockVideoImports
 }
 
 func newFakeVideo() (*fakeVideo, error) {
@@ -48,7 +44,10 @@ func newFakeVideo() (*fakeVideo, error) {
 		return nil, err
 	}
 	f := &fakeVideo{port: listener.Addr().(*net.TCPAddr).Port}
-	f.reset()
+	if err := f.reset(); err != nil {
+		listener.Close()
+		return nil, err
+	}
 	f.share, _ = mockVideoInstall()
 	f.server = &http.Server{
 		Handler: http.HandlerFunc(f.control), ReadHeaderTimeout: 4 * time.Second,
@@ -65,19 +64,29 @@ func newFakeVideo() (*fakeVideo, error) {
 	return f, nil
 }
 
-func (f *fakeVideo) reset() {
+func (f *fakeVideo) reset() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var secret [32]byte
 	rand.Read(secret[:])
-	f.secret, f.manager, f.share = hex.EncodeToString(secret[:]), "", ""
+	credential := hex.EncodeToString(secret[:])
+	imports, viewer, err := newMockVideoImports(credential)
+	if err != nil {
+		return err
+	}
+	if f.imports != nil {
+		f.imports.close()
+	}
+	f.imports = imports
+	f.secret, f.manager, f.share = credential, "", ""
 	f.cert, f.pem, f.scan, f.last, f.approval = nil, nil, nil, nil, nil
 	f.pairing = &videosvc.Pairing{ID: "pg_living_room", Code: "184362", Label: "Living Room TV", SourceIP: "192.168.1.25", AgeSeconds: 30}
-	f.viewers = []videosvc.Viewer{{ID: "vw_household", Label: "Household", LibraryIDs: []string{"lb_movies", "lb_series"}}}
+	f.viewers = []videosvc.Viewer{viewer}
 	f.devices = []videosvc.Device{{
-		DeviceGrant: videosvc.DeviceGrant{ID: "dv_kitchen", Label: "Kitchen TV", ViewerID: "vw_household", LibraryIDs: []string{"lb_movies"}},
+		DeviceGrant: videosvc.DeviceGrant{ID: "dv_kitchen", Label: "Kitchen TV", ViewerID: viewer.ID, LibraryIDs: []string{imports.libraries[0].ID}},
 		PairedAt:    time.Now().UTC().Add(-time.Hour),
 	}}
+	return nil
 }
 
 func videoSwitch(name string) bool {
@@ -116,7 +125,10 @@ func (f *fakeInstalls) installVideo(answers string, write func(string)) int {
 	if err := bindVideos(220, answers); err != nil {
 		return 1
 	}
-	f.video.reset()
+	if err := f.video.reset(); err != nil {
+		write("Could not start the fake Video catalogue")
+		return 1
+	}
 	f.video.mu.Lock()
 	f.video.share = binding
 	f.video.mu.Unlock()
@@ -193,6 +205,10 @@ func (f *fakeVideo) control(w http.ResponseWriter, r *http.Request) {
 		mockVideoError(w, 401, "unauthorized", "")
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/v1/control/import") {
+		f.imports.control.ServeHTTP(w, r)
+		return
+	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/v1/control/status":
 		writeJSON(w, f.status())
@@ -245,7 +261,7 @@ func (f *fakeVideo) status() videosvc.Status {
 	}
 	snapshot := "cs_example"
 	status := videosvc.Status{State: state, Share: videosvc.Share{ID: f.share, Label: f.share, Access: "read_only"}, Snapshot: &snapshot,
-		Libraries: mockVideoLibraries, ActiveScan: f.scan, LastScan: f.last}
+		Libraries: f.imports.libraries, ActiveScan: f.scan, LastScan: f.last}
 	if videoSwitch("video-share-unavailable") {
 		reason := "mount_missing"
 		status.State, status.Reason = "unavailable", &reason
@@ -302,17 +318,28 @@ func (f *fakeVideo) saveViewer(w http.ResponseWriter, r *http.Request) {
 		mockVideoError(w, 400, "invalid_request", "")
 		return
 	}
-	status := 200
-	if viewer.ID == "" {
-		viewer.ID = video.NewID("vw")
-		f.viewers = append(f.viewers, viewer)
-	} else if i := slices.IndexFunc(f.viewers, func(row videosvc.Viewer) bool { return row.ID == viewer.ID }); i >= 0 {
-		f.viewers[i] = viewer
-	} else {
-		mockVideoError(w, 404, "not_found", "")
+	for _, id := range viewer.LibraryIDs {
+		if !slices.ContainsFunc(f.imports.libraries, func(lib video.Library) bool { return lib.ID == id }) {
+			mockVideoError(w, 400, "invalid_request", "")
+			return
+		}
+	}
+	saved, err := f.imports.store.SaveViewer(r.Context(), viewer.ID, viewer.Label, viewer.LibraryIDs)
+	if err != nil {
+		if errors.Is(err, video.ErrNotFound) {
+			mockVideoError(w, 404, "not_found", "")
+		} else {
+			mockVideoError(w, 500, "internal_error", "")
+		}
 		return
 	}
-	writeMockVideo(w, status, videosvc.ViewerResult{Viewer: viewer})
+	viewer = videosvc.Viewer{ID: saved.ID, Label: saved.Label, LibraryIDs: saved.LibraryIDs}
+	if i := slices.IndexFunc(f.viewers, func(row videosvc.Viewer) bool { return row.ID == viewer.ID }); i >= 0 {
+		f.viewers[i] = viewer
+	} else {
+		f.viewers = append(f.viewers, viewer)
+	}
+	writeMockVideo(w, 200, videosvc.ViewerResult{Viewer: viewer})
 }
 
 func writeMockVideo(w http.ResponseWriter, status int, value any) {

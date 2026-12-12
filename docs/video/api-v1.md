@@ -265,6 +265,46 @@ published catalogue intact.
 | `POST /control/rescan` | Control | None | `202` [scan](fixtures/control-rescan.json) | `library_unavailable` |
 | `GET /control/status` | Control | None | `200` [ready](fixtures/control-status.json), [empty](fixtures/control-status-empty.json), [scanning](fixtures/control-status-scanning.json), [unavailable](fixtures/control-status-unavailable.json) | None |
 
+## Progress import
+
+The manager can preview and apply Jellyfin progress on the control listener.
+Preview takes `viewer_id` and `entries`. Each entry has a unique
+`source_item_id`, a share-relative `path`, `played`, `position_ms`
+and `last_played_at`. An empty path represents a source file outside the
+share. Use an RFC 3339 timestamp or null for unknown activity.
+Optional fields are `title`, `season`, `episode` and `episode_end`.
+Position is a nonnegative offset in the source file. An unplayed entry
+must have a positive position. The batch limit is 5,000 entries,
+10,000 matched rows and 8 MiB of request JSON. A file with more than 100
+indexed items is ambiguous.
+
+`matched` lists the `source_item_id` and `item_id` for each action.
+Use the source title from the request when displaying the row.
+Actions are `mark_watched`, `set_resume`, `skip_local_newer` and
+`skip_duplicate_source`. `unmatched` lists source IDs and reasons.
+Reasons are `path_unmappable`, `file_not_indexed`,
+`library_not_allowed`, `episode_ambiguous` and
+`resume_boundary_unknown`. Preview reads the index and viewer state
+without writing. See [matching rules](import.md#matching-and-local-progress).
+
+Apply takes the same fields and a client-generated `import_id` of 1 to 128
+ASCII letters, digits, underscores or hyphens. It checks the current state
+and commits the batch atomically. An exact retry returns the saved result.
+List returns imports in reverse creation order. Pass the returned
+`next_before` as `before` to fetch the next page. Rollback restores only untouched rows
+from the batch and returns `kept` item IDs for later changes.
+
+| Method and path | Auth | Query | Response example | Additional errors |
+| --- | --- | --- | --- | --- |
+| `POST /control/import/preview` | Control | None | `200` [preview](fixtures/control-import-preview.json) | `not_found`, `import_too_large` |
+| `POST /control/import` | Control | None | `200` [import result](fixtures/control-import-result.json) | `not_found`, `import_conflict`, `import_too_large` |
+| `GET /control/imports` | Control | `before` | `200` [import history](fixtures/control-import-history.json) | None |
+| `DELETE /control/imports/{import_id}` | Control | None | `200` [undo result](fixtures/control-import-rollback.json) | `import_not_found` |
+
+`import_conflict` is HTTP 409, `import_not_found` is HTTP 404, and
+`import_too_large` is HTTP 413.
+[Preview request](fixtures/control-import-request.json)
+
 ## Browse, search and artwork
 
 In the table, `page` means the `limit` and `cursor` query parameters.
@@ -554,7 +594,8 @@ revocation requires pairing again.
   the candidate is already resumable or unplayable. A viewer with no watched
   regular episode in a series has no Next Up entry for that series.
 - Watch state belongs to the viewer. Devices paired to the same viewer
-  share it. Other viewers and the control routes cannot read it.
+  share it. Device routes expose it only to the scoped viewer. The control
+  import previews only report match actions.
   `last_played_at` records playback activity. Record watched activity when an episode
   becomes watched. Use the most recent such time among the series' watched
   regular episodes for Next Up ordering.

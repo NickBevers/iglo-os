@@ -2,10 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 
+	"iglo/internal/jellyfin"
+	"iglo/internal/video"
 	"iglo/internal/videosvc"
 )
 
@@ -90,5 +94,107 @@ func TestVideoNotInstalled(t *testing.T) {
 	body, _ := io.ReadAll(got.Body)
 	if got.StatusCode != 404 || !strings.Contains(string(body), `"code":"not_installed"`) {
 		t.Fatalf("status %d body %s", got.StatusCode, body)
+	}
+}
+
+func (fakeVideoRoutes) PreviewImport(_ context.Context, in video.ImportInput) (video.ImportPreview, error) {
+	if in.ViewerID != "viewer" || len(in.Entries) != 1 || in.Entries[0].Path != "movies/film.mkv" {
+		return video.ImportPreview{}, errors.New("unexpected import preview")
+	}
+	return video.ImportPreview{Unmatched: []video.ImportMiss{{SourceItemID: "source", Reason: "file_not_indexed"}}}, nil
+}
+
+func (fakeVideoRoutes) ApplyImport(_ context.Context, in video.ImportRequest) (video.ImportResult, error) {
+	return video.ImportResult{ImportID: in.ImportID}, nil
+}
+
+func (fakeVideoRoutes) Imports(_ context.Context, before int64) (video.ImportHistory, error) {
+	return video.ImportHistory{Items: []video.ImportSummary{{ImportID: "batch"}}, NextBefore: before}, nil
+}
+
+func (fakeVideoRoutes) RollbackImport(_ context.Context, id string) (video.ImportRollback, error) {
+	return video.ImportRollback{ImportID: id, Restored: 1}, nil
+}
+
+type fakeJellyfinImport struct {
+	Jellyfin
+	err error
+}
+
+func (f fakeJellyfinImport) ImportUsers(context.Context) ([]jellyfin.ImportUser, error) {
+	return []jellyfin.ImportUser{{ID: "source-user", Name: "Source user"}}, f.err
+}
+
+func (f fakeJellyfinImport) ImportEntries(_ context.Context, id string) ([]video.ImportEntry, error) {
+	if id != "source-user" {
+		return nil, errors.New("wrong Jellyfin user")
+	}
+	return []video.ImportEntry{{SourceItemID: "source", Path: "movies/film.mkv", Played: true}}, f.err
+}
+
+func TestVideoImportManagerRoutes(t *testing.T) {
+	s, _ := newTestServerWithOptions(t, func(o *Options) {
+		o.Video = fakeVideoRoutes{}
+		o.Jellyfin = fakeJellyfinImport{}
+	})
+	cookie := login(t, s)
+	const preview = `{"user_id":"source-user","viewer_id":"viewer"}`
+	for _, test := range []struct{ method, suffix, body, want string }{
+		{"GET", "/users", "", `"name":"Source user"`},
+		{"POST", "/preview", preview, `"reason":"file_not_indexed"`},
+		{"POST", "", `{"import_id":"batch","viewer_id":"viewer","entries":[]}`, `"import_id":"batch"`},
+		{"GET", "?before=42", "", `"next_before":42`},
+		{"DELETE", "/batch", "", `"restored":1`},
+	} {
+		u := s.URL + "/api/video/import" + test.suffix
+		if response := request(t, test.method, u, test.body, nil); response.StatusCode != 401 {
+			t.Fatalf("%s %s without login: %d", test.method, test.suffix, response.StatusCode)
+		}
+		if test.method != "GET" {
+			r, err := http.NewRequest(test.method, u, strings.NewReader(test.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.AddCookie(cookie)
+			response, err := s.Client().Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response.Body.Close()
+			if response.StatusCode != 403 {
+				t.Fatalf("%s %s without request header: %d", test.method, test.suffix, response.StatusCode)
+			}
+		}
+		response := request(t, test.method, u, test.body, cookie)
+		body, err := io.ReadAll(response.Body)
+		if err != nil || response.StatusCode != 200 || !strings.Contains(string(body), test.want) {
+			t.Fatalf("%s %s response: %d %s %v", test.method, test.suffix, response.StatusCode, body, err)
+		}
+	}
+}
+
+func TestJellyfinImportConnectionErrors(t *testing.T) {
+	for _, test := range []struct {
+		err    error
+		code   string
+		status int
+	}{
+		{jellyfin.ErrNotConfigured, "jellyfin_not_connected", 409},
+		{errors.New("private upstream error"), "jellyfin_unavailable", 502},
+		{jellyfin.ErrImportTooLarge, "import_too_large", 413},
+	} {
+		t.Run(test.code, func(t *testing.T) {
+			s, _ := newTestServerWithOptions(t, func(o *Options) {
+				o.Video = fakeVideoRoutes{}
+				o.Jellyfin = fakeJellyfinImport{err: test.err}
+			})
+			response := request(t, "POST", s.URL+"/api/video/import/preview",
+				`{"user_id":"source-user","viewer_id":"viewer"}`, login(t, s))
+			body, err := io.ReadAll(response.Body)
+			if err != nil || response.StatusCode != test.status || !strings.Contains(string(body), test.code) ||
+				strings.Contains(string(body), "private upstream error") {
+				t.Fatalf("response: %d %s %v", response.StatusCode, body, err)
+			}
+		})
 	}
 }

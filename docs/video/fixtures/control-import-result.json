@@ -1,0 +1,22 @@
+{
+  "import_id": "import_winter",
+  "matched": [
+    {
+      "source_item_id": "jf_episode",
+      "item_id": "it_T4q2",
+      "action": "mark_watched"
+    },
+    {
+      "source_item_id": "jf_film",
+      "item_id": "it_P6w4",
+      "action": "set_resume"
+    }
+  ],
+  "unmatched": [
+    {
+      "source_item_id": "jf_unknown",
+      "reason": "path_unmappable"
+    }
+  ],
+  "applied": 2
+}
