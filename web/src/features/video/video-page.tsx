@@ -4,6 +4,7 @@ import { isLive } from '@/lib/live'
 import { videoApi, videoKey } from '@/lib/video'
 
 import { VideoDevices } from './video-devices'
+import { VideoImport } from './video-import'
 import { VideoError } from './video-error'
 import { VideoPairings } from './video-pairings'
 import { VideoStatusCard } from './video-status'
@@ -55,6 +56,7 @@ export function VideoPage() {
                     <VideoPairings pairings={pairings} viewers={viewers.data?.items ?? []} />
                     <VideoDevices devices={devices} viewers={viewers.data?.items ?? []} />
                     <VideoViewers viewers={viewers} libraries={status.data.libraries ?? []} />
+                    <VideoImport viewers={viewers.data?.items ?? []} />
                 </>
             )}
         </div>
