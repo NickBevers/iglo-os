@@ -2850,6 +2850,56 @@
     }
    ]
   },
+  "/requests": [
+   {
+    "added": "2026-10-30T09:38:32Z",
+    "anime": false,
+    "id": 2841,
+    "kind": "film",
+    "language": "Dutch",
+    "profile": "Dutch 4K (Iglo-OS)",
+    "progress": 12,
+    "status": "downloading",
+    "title": "A Dutch Film",
+    "year": 2020
+   },
+   {
+    "added": "2026-10-30T09:38:31Z",
+    "anime": false,
+    "id": 76885,
+    "kind": "series",
+    "language": "Japanese",
+    "profile": "WEB-1080p",
+    "progress": 12,
+    "status": "downloading",
+    "title": "Cowboy Bebop",
+    "year": 1998
+   },
+   {
+    "added": "2026-10-30T09:38:31Z",
+    "anime": false,
+    "id": 157336,
+    "kind": "film",
+    "language": "English",
+    "profile": "4K when available (Iglo-OS)",
+    "progress": 12,
+    "status": "downloading",
+    "title": "Interstellar",
+    "year": 2014
+   },
+   {
+    "added": "2026-10-30T09:38:25Z",
+    "anime": true,
+    "id": 129,
+    "kind": "film",
+    "language": "Japanese",
+    "profile": "[Anime] Remux-1080p",
+    "progress": 12,
+    "status": "downloading",
+    "title": "Spirited Away",
+    "year": 2001
+   }
+  ],
   "/self-update": {
    "upgrade": null,
    "version": "dev"
