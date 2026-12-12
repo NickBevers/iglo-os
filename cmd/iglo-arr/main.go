@@ -40,13 +40,14 @@ import (
 )
 
 func main() {
-	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "shrink-check": shrinkCheck}
+	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "shrink-check": shrinkCheck, "requests": requestCommand}
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
 		fmt.Fprintln(os.Stderr, "usage: iglo-arr configure [--env FILE] [--data-dir DIR] [--bazarr-config FILE] < passwords")
 		fmt.Fprintln(os.Stderr, "       iglo-arr vpn [--env FILE] [--gluetun-dir DIR] < settings")
 		fmt.Fprintln(os.Stderr, "       iglo-arr flaresolverr [--env FILE] on|off")
 		fmt.Fprintln(os.Stderr, "       iglo-arr media get|set [--env FILE]")
 		fmt.Fprintln(os.Stderr, "       iglo-arr rescan|shrink-check [--env FILE] PATH...")
+		fmt.Fprintln(os.Stderr, "       iglo-arr requests search|add|list")
 		os.Exit(2)
 	}
 
@@ -232,8 +233,8 @@ func configure(args []string) error {
 	return nil
 }
 
-// readEnv parses the simple KEY=VALUE lines Docker Compose reads too.
-func readEnv(path string, required ...string) (map[string]string, error) {
+// readStackEnv parses the simple KEY=VALUE lines Docker Compose reads too.
+func readStackEnv(path string) (map[string]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -248,6 +249,15 @@ func readEnv(path string, required ...string) (map[string]string, error) {
 		if key, value, found := strings.Cut(line, "="); found {
 			env[key] = value
 		}
+	}
+
+	return env, nil
+}
+
+func readEnv(path string, required ...string) (map[string]string, error) {
+	env, err := readStackEnv(path)
+	if err != nil {
+		return nil, err
 	}
 
 	if len(required) == 0 {
