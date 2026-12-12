@@ -121,6 +121,9 @@ var Catalog = []App{{
 		{Name: "qBittorrent", Description: "Downloads", Port: 8080},
 	},
 }, {
+	ID: agent.VideoApp, Name: "Video", Description: "Serve movies and series from your Videos share to paired devices.", Tag: agent.VideoApp, Stack: true,
+	Links: []Link{{Name: "Video API", Description: "Device health", Port: agent.VideoLANPort}},
+}, {
 	ID:          "music",
 	Name:        "Music",
 	Description: "Downloads songs from YouTube Music with their cover art, for Jellyfin and Finamp. Music videos only when you ask.",
@@ -243,7 +246,8 @@ type Options struct {
 	// PollInterval is how often a running install is checked. Tests shorten it.
 	PollInterval time.Duration
 	// Changed tells the open pages that a topic changed, like events.Apps.
-	Changed func(topic string)
+	Changed      func(topic string)
+	VideoChanged func()
 }
 
 // recentOperation is how long the Apps page shows an operation that worked.
@@ -352,6 +356,7 @@ func (s *Service) appView(ctx context.Context, app App, resources []proxmox.Reso
 
 	if guest, found := findGuest(resources, app); found {
 		appView.Installed, appView.VMID, appView.Status = true, guest.VMID, guest.Status
+		var videoAddress netip.Addr
 		if app.Stack {
 			description, err := s.descriptions.get(fmt.Sprint(guest.VMID), time.Minute, func() (string, error) {
 				return s.Proxmox.ContainerDescription(ctx, guest.Node, guest.VMID)
@@ -359,6 +364,9 @@ func (s *Service) appView(ctx context.Context, app App, resources []proxmox.Reso
 			if err == nil {
 				if app.ID == agent.HeadscaleApp {
 					appView.ControllerHost = agent.HeadscaleHostname(description)
+				}
+				if app.ID == agent.VideoApp {
+					videoAddress = agent.VideoAddress(description).Addr()
 				}
 				if match := versionPattern.FindStringSubmatch(description); match != nil {
 					appView.Version = match[1]
@@ -371,7 +379,13 @@ func (s *Service) appView(ctx context.Context, app App, resources []proxmox.Reso
 		}
 		if ip := s.guestIP(ctx, guest); ip != "" {
 			for i, link := range appView.Links {
-				appView.Links[i].URL = fmt.Sprintf("http://%s:%d", ip, link.Port)
+				if app.ID == agent.VideoApp {
+					if ip == videoAddress.String() {
+						appView.Links[i].URL = fmt.Sprintf("https://%s:%d/api/v1/health", ip, link.Port)
+					}
+				} else {
+					appView.Links[i].URL = fmt.Sprintf("http://%s:%d", ip, link.Port)
+				}
 			}
 		}
 	}
@@ -597,6 +611,12 @@ func (s *Service) InstallThen(ctx context.Context, background context.Context, i
 	if index := slices.IndexFunc(Catalog, func(app App) bool { return app.ID == id }); index >= 0 && Catalog[index].Planned {
 		return ErrPlanned
 	}
+	if id == agent.VideoApp {
+		if err := s.checkVideoAnswers(ctx, &request.Video); err != nil {
+			return err
+		}
+		return s.start(ctx, background, id, then, func(app App) error { return s.Agent.InstallApp(ctx, app.ID, request) })
+	}
 	if agent.ScopedApp(id) {
 		if err := request.Scoped.ValidateFor(id); err != nil {
 			return err
@@ -625,6 +645,16 @@ func (s *Service) Retry(ctx context.Context, background context.Context, id stri
 		if err := s.headscaleBudget(ctx); err != nil {
 			return err
 		}
+	}
+	if id == agent.VideoApp {
+		saved, err := s.Agent.SavedAppAnswers(ctx, id)
+		if err != nil {
+			return err
+		}
+		if saved == nil {
+			return agent.ErrNoSavedAnswers
+		}
+		return s.Install(ctx, background, id, agent.InstallRequest{Video: saved.Video})
 	}
 	return s.start(ctx, background, id, nil, func(app App) error {
 		return s.Agent.RetryApp(ctx, app.ID)
@@ -948,6 +978,9 @@ func (s *Service) watch(background context.Context, op operation) {
 	delete(s.rollbacks, op.app.ID)
 	go s.monitor(background, op, s.generation)
 	s.Changed(events.Apps)
+	if op.app.ID == agent.VideoApp {
+		s.videoChanged()
+	}
 }
 
 // Wake makes the monitor look at a running operation now, for example when
@@ -972,6 +1005,9 @@ func (s *Service) monitor(ctx context.Context, op operation, generation int) {
 		s.mu.Unlock()
 		s.holdStatus.forget()
 		s.Changed(events.Apps)
+		if op.app.ID == agent.VideoApp {
+			s.videoChanged()
+		}
 	}()
 
 	for {

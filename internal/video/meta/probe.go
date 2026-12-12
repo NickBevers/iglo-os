@@ -20,10 +20,27 @@ import (
 )
 
 type ProbeResult struct {
-	Media *video.Media
-	Tags  video.Metadata
+	Media        *video.Media
+	Tags         video.Metadata
+	VideoDisplay *VideoDisplay `json:"-"`
 	// Boundaries must come from reliable per episode intervals in source order.
 	Boundaries []video.Boundary
+}
+
+type FrameRate struct {
+	Num int `json:"num"`
+	Den int `json:"den"`
+}
+
+type VideoDisplay struct {
+	Width          *int       `json:"width"`
+	Height         *int       `json:"height"`
+	FrameRate      *FrameRate `json:"frame_rate"`
+	ColorRange     *string    `json:"color_range"`
+	ColorPrimaries *string    `json:"color_primaries"`
+	ColorTransfer  *string    `json:"color_transfer"`
+	ColorSpace     *string    `json:"color_space"`
+	PixelFormat    *string    `json:"pix_fmt"`
 }
 
 type Prober interface {
@@ -135,18 +152,26 @@ type disposition struct {
 	AttachedPic int `json:"attached_pic"`
 }
 
+// Stream fields checked against FFprobe 9.0.1 on 2026-12-11.
 type probeStream struct {
-	Index         int
-	Type          string `json:"codec_type"`
-	Codec         string `json:"codec_name"`
-	Profile       string
-	PixelFormat   string `json:"pix_fmt"`
-	RawBits       string `json:"bits_per_raw_sample"`
-	ColorTransfer string `json:"color_transfer"`
-	Channels      int
-	Tags          map[string]string
-	Disposition   disposition
-	SideData      []sideData `json:"side_data_list"`
+	Index          int
+	Type           string `json:"codec_type"`
+	Codec          string `json:"codec_name"`
+	Profile        string
+	PixelFormat    string `json:"pix_fmt"`
+	Width          int
+	Height         int
+	RawBits        string `json:"bits_per_raw_sample"`
+	AvgFrameRate   string `json:"avg_frame_rate"`
+	RealFrameRate  string `json:"r_frame_rate"`
+	ColorRange     string `json:"color_range"`
+	ColorPrimaries string `json:"color_primaries"`
+	ColorTransfer  string `json:"color_transfer"`
+	ColorSpace     string `json:"color_space"`
+	Channels       int
+	Tags           map[string]string
+	Disposition    disposition
+	SideData       []sideData `json:"side_data_list"`
 }
 
 func parseProbe(data []byte, name string) (ProbeResult, error) {
@@ -169,11 +194,13 @@ func parseProbe(data []byte, name string) (ProbeResult, error) {
 			m.DurationMS = nil
 		}
 	}
+	var display *VideoDisplay
 	for _, s := range raw.Streams {
 		switch s.Type {
 		case "video":
 			if m.Video == nil && s.Disposition.AttachedPic == 0 {
 				m.Video = videoInfo(s)
+				display = videoDisplay(s)
 			}
 		case "audio":
 			m.AudioTracks = append(m.AudioTracks, embeddedTrack(s, len(m.AudioTracks)))
@@ -183,7 +210,7 @@ func parseProbe(data []byte, name string) (ProbeResult, error) {
 	}
 	tags := tagMetadata(raw.Format.Tags)
 	tags.DurationMS = m.DurationMS
-	return ProbeResult{Media: m, Tags: tags}, nil
+	return ProbeResult{Media: m, Tags: tags, VideoDisplay: display}, nil
 }
 
 func container(format, name string) string {
@@ -222,6 +249,48 @@ func embeddedTrack(s probeStream, index int) video.Track {
 }
 
 var pixelDepth = regexp.MustCompile(`(?:p0?|gray|rgb|bgr)(9|10|12|14|16)(?:le|be)?$`)
+
+func videoDisplay(s probeStream) *VideoDisplay {
+	display := &VideoDisplay{
+		FrameRate:      parseFrameRate(s.AvgFrameRate),
+		ColorPrimaries: knownProbeValue(s.ColorPrimaries),
+		ColorTransfer:  knownProbeValue(s.ColorTransfer),
+		ColorSpace:     knownProbeValue(s.ColorSpace),
+		PixelFormat:    knownProbeValue(s.PixelFormat),
+	}
+	if display.FrameRate == nil {
+		display.FrameRate = parseFrameRate(s.RealFrameRate)
+	}
+	if s.Width > 0 && s.Height > 0 {
+		display.Width, display.Height = &s.Width, &s.Height
+	}
+	if s.ColorRange == "tv" || s.ColorRange == "pc" {
+		display.ColorRange = &s.ColorRange
+	}
+	return display
+}
+
+func parseFrameRate(value string) *FrameRate {
+	num, den, ok := strings.Cut(value, "/")
+	if !ok {
+		return nil
+	}
+	n, numErr := strconv.Atoi(num)
+	d, denErr := strconv.Atoi(den)
+	if numErr != nil || denErr != nil || n <= 0 || d <= 0 {
+		return nil
+	}
+	return &FrameRate{Num: n, Den: d}
+}
+
+func knownProbeValue(value string) *string {
+	switch value {
+	case "", "unknown", "unspecified", "reserved", "N/A":
+		return nil
+	default:
+		return &value
+	}
+}
 
 func videoInfo(s probeStream) *video.Video {
 	v := &video.Video{Codec: s.Codec, Profile: s.Profile}

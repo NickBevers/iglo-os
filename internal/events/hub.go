@@ -14,6 +14,7 @@ const (
 	Gaming    = "gaming"
 	Workloads = "workloads"
 	Music     = "music"
+	Video     = "video"
 	Inbox     = "inbox"
 	Library   = "library"
 	Shrink    = "shrink"

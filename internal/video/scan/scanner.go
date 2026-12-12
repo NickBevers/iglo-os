@@ -531,14 +531,19 @@ func (s *Scanner) probe(ctx context.Context, b binding, root *os.Root, c candida
 		return record, errEntry
 	}
 	probed.Add(1)
-	record, err = s.prober.Probe(ctx, f)
+	fresh, err := s.prober.Probe(ctx, f)
 	if ctx.Err() != nil {
 		return meta.ProbeResult{}, ctx.Err()
 	}
-	attemptFailed := err != nil || record.Media == nil
+	attemptFailed := err != nil || fresh.Media == nil
 	if attemptFailed {
 		failed.Add(1)
-		record = meta.ProbeResult{}
+	} else {
+		record = fresh
+		// An empty result records that the stream was checked for display fields.
+		if record.Media.Video != nil && record.VideoDisplay == nil {
+			record.VideoDisplay = &meta.VideoDisplay{}
+		}
 	}
 	if attemptFailed || hadFailure {
 		return record, s.store.RecordProbeAttempt(ctx, b.id, c.path, fp, time.Now(), attemptFailed)

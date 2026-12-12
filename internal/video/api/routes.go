@@ -24,6 +24,7 @@ func (s *Server) routes() {
 	s.route("GET", "/control/devices", control, "", s.devices)
 	s.route("DELETE", "/control/devices/{device_id}", control, "", s.revoke)
 	s.route("GET", "/control/viewers", control, "", s.viewers)
+	s.route("PUT", "/control/viewers", control, "", s.saveViewer)
 	s.route("POST", "/control/rescan", control, "", s.rescan)
 	s.route("GET", "/control/status", control, "", s.status)
 

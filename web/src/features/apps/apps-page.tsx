@@ -26,6 +26,7 @@ const actionClass =
 // sidebar. Folded to icons, the sidebar hides them, so the card links there.
 const appPages: Record<string, string> = {
     jellyfin: '/apps/jellyfin',
+    video: '/apps/video',
     music: '/apps/music',
     inbox: '/apps/video-tools',
     gaming: '/gaming',
@@ -105,6 +106,7 @@ function AppCard({ app, defaults }: { app: CatalogApp; defaults: Apps['defaults'
                 </CardTitle>
                 <CardDescription className="flex flex-col gap-1">
                     <span>{app.description}</span>
+                    {app.id === 'video' && <span>Optional. Jellyfin stays installed.</span>}
                     {app.hostUrl && (
                         <a
                             href={app.hostUrl}

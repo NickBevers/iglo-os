@@ -1,0 +1,29 @@
+[Unit]
+Description=Iglo Video
+After=network-online.target nftables.service
+Wants=network-online.target
+BindsTo=nftables.service
+PartOf=nftables.service
+RequiresMountsFor=/data/media /mnt/iglo-secrets
+
+[Service]
+User=iglo-video
+Group=iglo-video
+ExecStartPre=+/opt/iglo-video/guest.sh runtime
+ExecStart=/usr/local/bin/iglo-video -library-config /etc/iglo-video/libraries.json -cert /run/iglo-video/tls/cert.pem -key /run/iglo-video/tls/key.pem -control-credential-file /run/iglo-video/control
+ExecReload=/bin/kill -HUP $MAINPID
+StateDirectory=iglo-video
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3s
+MemoryMax=896M
+Environment=GOMEMLIMIT=640MiB
+TasksMax=128
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, type CatalogApp } from '@/lib/api'
+import { videoKey } from '@/lib/video'
 import { appsQuery } from '@/lib/queries'
 import { FlareSolverrDialog } from './flaresolverr-dialog'
 import { MediaSettingsDialog } from './media-settings-dialog'
@@ -25,6 +26,7 @@ import { VpnDialog } from './vpn-dialog'
 const updateText: Record<string, string> = {
     headscale:
         'The controller and relay pause briefly. Iglo keeps a checked local database backup and preserves device identities, certificates and policy. Unsupported version changes are refused. An interrupted upgrade can lose registrations made after its backup.',
+    video: 'Video restarts during the update. Viewers and paired devices stay.',
     music: 'Iglo-OS updates the worker and its pinned download tools. An active job can be interrupted and will need resubmission; queued jobs and published NAS files stay.',
     inbox: 'Iglo-OS updates Video tools and FFmpeg. An Inbox import can be interrupted and need a retry. Interrupted shrink jobs are queued again. Settings, queues and NAS files stay.',
     photos: 'Iglo-OS backs up the database and the originals with restic first, like the nightly backup, then installs the Immich version bundled with this Iglo-OS release. Photos restarts, so it is offline for a few minutes.',
@@ -36,6 +38,7 @@ const updateText: Record<string, string> = {
 const removeText: Record<string, string> = {
     headscale:
         'The controller database, device identities and TLS certificates are deleted. Every device must join again unless you restore a backup. If Iglo uses this controller, its remote access will stop. Keep LAN access available. Repeated reinstalls may hit certificate issuance limits.',
+    video: 'Video viewers, paired devices and viewing progress are deleted. The Videos share and Jellyfin stay.',
     music: 'The queue and any unfinished staging files are deleted. Published music on the NAS stays.',
     inbox: 'Worker settings and history on the local disk are deleted. NAS sources and completed outputs stay.',
     photos: 'The local database is deleted with the container. Back up Photos and run Verify recovery first. Originals, the backups on the NAS and off it, and their password on the host stay.',
@@ -60,7 +63,10 @@ export function AppActions({ app }: { app: CatalogApp }) {
         !!expected &&
         (app.id === 'headscale' ? typed.trim() === expected : typed.trim().toLowerCase() === expected.toLowerCase())
 
-    const refresh = () => queryClient.invalidateQueries({ queryKey: appsQuery.queryKey })
+    const refresh = () => {
+        if (app.id === 'video') void queryClient.invalidateQueries({ queryKey: videoKey })
+        return queryClient.invalidateQueries({ queryKey: appsQuery.queryKey })
+    }
     const update = useMutation({
         mutationFn: () => api.updateApp(app.id),
         onSuccess: refresh,
@@ -162,9 +168,11 @@ export function AppActions({ app }: { app: CatalogApp }) {
                                 </span>
                             )}
                             <span>
-                                {['photos', 'music', 'inbox'].includes(app.id)
-                                    ? 'Automatic disk rollback is disabled because NAS data is outside the guest. Inspect the operation and application backup before recovering.'
-                                    : 'If the update fails, Iglo-OS rolls the container back to the snapshot.'}
+                                {app.id === 'video'
+                                    ? 'Iglo-OS tries to restore the snapshot if the update fails and the storage supports snapshots.'
+                                    : ['photos', 'music', 'inbox'].includes(app.id)
+                                      ? 'Automatic disk rollback is disabled because NAS data is outside the guest. Inspect the operation and application backup before recovering.'
+                                      : 'If the update fails, Iglo-OS rolls the container back to the snapshot.'}
                             </span>
                         </AlertDialogDescription>
                     </AlertDialogHeader>

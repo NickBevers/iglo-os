@@ -93,6 +93,9 @@ func (p *fakeProxmox) resources(w http.ResponseWriter, r *http.Request) {
 		for _, app := range scopedApps {
 			if _, err := os.Stat(statePath(app["name"].(string) + "-installed")); err == nil {
 				resource := maps.Clone(app)
+				if app["name"] == "video" && videoSwitch("video-stopped") {
+					resource["status"] = "stopped"
+				}
 				// Play and Stop on the Gaming page start and stop the fake container.
 				if _, err := os.Stat(statePath("gaming-running")); err == nil && app["name"] == "gaming" {
 					resource["status"], resource["cpu"], resource["mem"], resource["uptime"] = "running", 0.35, 2_200_000_000, 600
@@ -140,6 +143,7 @@ var guestDisks = map[string][2]int64{
 	"190": {0, 68_719_476_736},
 	"200": {0, 85_899_345_920},
 	"210": {900_000_000, 4_294_967_296},
+	"220": {1_000_000_000, 8_589_934_592},
 }
 
 // backupJobs shows the job that the fake agent saved.
@@ -241,6 +245,12 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 		if parts[1] == "210" {
 			description += "iglo-headscale-hostname: " + mockHeadscaleHost() + "\n"
 		}
+		if parts[1] == "220" {
+			_, address := mockVideoInstall()
+			if address.IsValid() {
+				description += "iglo-video-address: " + address.String() + "\n"
+			}
+		}
 		writeData(w, map[string]any{
 			"rootfs":      "local-lvm:vm-" + parts[1] + "-disk-0,size=8G",
 			"description": description,
@@ -248,6 +258,11 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 	case len(parts) == 3 && parts[0] == "lxc" && parts[2] == "interfaces":
 		var vmid int
 		fmt.Sscan(parts[1], &vmid)
+		if vmid == 220 {
+			_, address := mockVideoInstall()
+			writeData(w, []map[string]any{{"name": "eth0", "inet": address.String()}})
+			return
+		}
 		writeData(w, []map[string]any{{"name": "lo", "inet": "127.0.0.1/8"}, {"name": "eth0", "inet": fmt.Sprintf("192.168.1.%d/24", vmid%200+20)}})
 	case len(parts) >= 3 && parts[0] == "lxc" && parts[2] == "feature":
 		writeData(w, map[string]any{"hasFeature": 1})
@@ -264,6 +279,10 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 			os.WriteFile(statePath("gaming-running"), nil, 0o600)
 			// Every start brings the PC session back.
 			os.Remove(statePath("gaming-pc-ended"))
+		} else if strings.HasSuffix(path, "lxc/220/status/start") {
+			os.Remove(statePath("video-stopped"))
+		} else if strings.Contains(path, "lxc/220/status/") && !strings.HasSuffix(path, "/reboot") {
+			os.WriteFile(statePath("video-stopped"), nil, 0600)
 		} else if strings.Contains(path, "lxc/190/status/") {
 			os.Remove(statePath("gaming-running"))
 		}

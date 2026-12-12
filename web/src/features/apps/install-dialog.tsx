@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch'
 import { api, type Apps, type CatalogApp, type MediaStackAnswers, type SavedAnswers } from '@/lib/api'
 import { appsQuery } from '@/lib/queries'
 import { Field, Section } from './form-parts'
+import { VideoInstallForm } from './video-install-form'
 import { JellyfinForm } from './jellyfin-form'
 import { ScopedForm } from './scoped-form'
 import { HeadscaleForm } from './headscale-form'
@@ -43,6 +44,7 @@ const descriptions: Record<string, string> = {
     music: 'Install a music worker with local staging and write access to your Music share.',
     inbox: 'Install Video tools to import Inbox videos and shrink selected library files. The Videos share is writable.',
     gaming: 'Experimental. Install Wolf with ES-DE in a privileged container, with read access to your Games share. It only runs while you play.',
+    video: 'Install Video in its own container. Jellyfin stays installed.',
     jellyfin: 'Iglo-OS makes a new container for Jellyfin on this host, with read access to your movies and series.',
     media: 'Iglo-OS makes a new container for it on this host. Nothing else changes, except that Jellyfin gets read access to the Videos share, if it has none yet.',
 }
@@ -85,6 +87,8 @@ export function InstallDialog({ app, defaults, saved, open, onOpenChange }: Inst
                         <HeadscaleForm defaults={defaults} saved={saved} onDone={() => onOpenChange(false)} />
                     ) : app.id === 'jellyfin' ? (
                         <JellyfinForm defaults={defaults} saved={saved} onDone={() => onOpenChange(false)} />
+                    ) : app.id === 'video' ? (
+                        <VideoInstallForm defaults={defaults} saved={saved} onDone={() => onOpenChange(false)} />
                     ) : ['photos', 'music', 'inbox', 'gaming'].includes(app.id) ? (
                         <ScopedForm id={app.id} defaults={defaults} saved={saved} onDone={() => onOpenChange(false)} />
                     ) : app.id === 'media' ? (

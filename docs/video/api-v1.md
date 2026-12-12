@@ -8,10 +8,11 @@ by default. Seerr continues to use Jellyfin.
 
 ## Transport and access
 
-The pairing setup gives the Pi the guest's LAN IP, HTTPS port and public
-Iglo root CA before it calls `/pairing/start`.
-Nick deploys the expected root SHA-256 fingerprint out of band from his
-laptop in Iglo Home's config. During pairing, the Pi checks the root
+Iglo Home's config gives the Pi the guest's LAN IP, HTTPS port, the
+public Iglo root CA as a PEM file and its expected SHA-256 fingerprint
+before it calls `/pairing/start`. Nick deploys this config out of band
+from his laptop. The service presents only its leaf certificate, so the
+root always comes from config. During pairing, the Pi checks the root
 against that fingerprint and validates the presented chain against the
 matched root before sending any pairing request. It pins the root PEM
 for later connections. A root change requires an updated fingerprint and
@@ -233,6 +234,13 @@ The device ID is reserved at approval and becomes active at exchange.
 Repeating approval for the same challenge and viewer returns the same
 assignment within the deadline. Devices lists active and revoked devices. Revoke
 is idempotent. Viewers lists profiles and their current library grants.
+Saving a viewer takes `label` and `library_ids`. Omit `id` to create a
+viewer, or supply an existing viewer ID to replace its label and grants.
+The label must contain 1 to 64 Unicode characters after trimming.
+`library_ids` must be an array of distinct configured library IDs.
+An empty array clears all grants. Paired devices use the updated grants
+on their next request, within the scope granted at pairing.
+
 Status includes the share's opaque ID, label and access, last scan result,
 scan times and per-library counts from the last published snapshot.
 A first scan has null `last_scan` until a result exists. Last scan outcome
@@ -253,6 +261,7 @@ published catalogue intact.
 | `GET /control/devices` | Control | None | `200` [devices](fixtures/control-devices.json) | None |
 | `DELETE /control/devices/{device_id}` | Control | None | `200` [revoked](fixtures/control-device-revoked.json) | `not_found` |
 | `GET /control/viewers` | Control | None | `200` [viewers](fixtures/control-viewers.json) | None |
+| `PUT /control/viewers` | Control | None | `200` [saved viewer](fixtures/control-viewer-saved.json) | `not_found` for an unknown viewer ID |
 | `POST /control/rescan` | Control | None | `202` [scan](fixtures/control-rescan.json) | `library_unavailable` |
 | `GET /control/status` | Control | None | `200` [ready](fixtures/control-status.json), [empty](fixtures/control-status-empty.json), [scanning](fixtures/control-status-scanning.json), [unavailable](fixtures/control-status-unavailable.json) | None |
 
@@ -373,7 +382,20 @@ codec, codec profile, bit depth and HDR hint. The media object can be null
 if probing failed. Technical values and the video object can be null
 when unknown. Container, codec and subtitle format values are lowercase.
 The HDR hint is `sdr`, `hdr10`, `hdr10_plus`, `hlg`, `dolby_vision`
-or null. Audio tracks have integer index, codec, channel count, language,
+or null.
+
+The video object includes `frame_rate` as `{"num":24000,"den":1001}` for
+23.976 frames per second. Both values are positive integers. The service
+uses ffprobe's `avg_frame_rate` when valid and falls back to
+`r_frame_rate`. It returns null when neither rate is valid, including
+when both are `0/0`. The video object also includes `width` and `height` in coded pixels
+from ffprobe, null unless both are positive, and `color_range`
+(`tv` or `pc`), `color_primaries`, `color_transfer`, `color_space`
+and `pix_fmt` from ffprobe. Each unknown value is null. A catalogue
+created before these fields were added returns null until the file is
+probed again during a scan.
+
+Audio tracks have integer index, codec, channel count, language,
 title and a default flag. Subtitle tracks have index, source, format,
 language, title, default and forced flags and `url`. Use BCP 47 language
 tags when known. Unknown language and title are null. Indexes are zero-based
@@ -568,3 +590,5 @@ Read item detail to get current state.
 - Match embedded tracks by order and external subtitles by mpv track ID.
 - Expose local provider IDs and document Jellyfin matching by title and year.
 - Align empty states, split approval and poll fixtures, and ignore malformed ranges.
+- Let the manager create and edit viewers and apply changed library grants on the next device request.
+- Include frame rate, colour information and pixel format in playback info for display mode selection.

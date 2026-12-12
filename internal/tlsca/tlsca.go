@@ -12,8 +12,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -88,8 +92,8 @@ func (a *Authority) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, erro
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	if a.leaf == nil || time.Until(a.leaf.Leaf.NotAfter) < renewBefore {
-		leaf, err := a.issueLeaf()
+	if a.leaf == nil || LeafNeedsRenewal(a.leaf.Leaf, time.Now()) {
+		leaf, err := a.issueLeaf(a.names, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -99,7 +103,34 @@ func (a *Authority) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, erro
 	return a.leaf, nil
 }
 
-func (a *Authority) issueLeaf() (*tls.Certificate, error) {
+// LeafNeedsRenewal is shared by the manager and app certificate schedules.
+func LeafNeedsRenewal(leaf *x509.Certificate, now time.Time) bool {
+	return leaf == nil || leaf.NotAfter.Sub(now) <= renewBefore
+}
+
+var guestLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+
+// IssueGuest issues a separate leaf for a guest under the manager hostname.
+func (a *Authority) IssueGuest(hostname string, ip net.IP) (certPEM, keyPEM []byte, err error) {
+	label, below := strings.CutSuffix(strings.ToLower(hostname), "."+strings.ToLower(a.hostname))
+	if !below || !guestLabel.MatchString(label) || ip.To16() == nil || slices.ContainsFunc(a.names, func(name string) bool {
+		return strings.EqualFold(name, hostname)
+	}) {
+		return nil, nil, errors.New("guest certificate requires a separate name below the manager hostname and an IP")
+	}
+	leaf, err := a.issueLeaf([]string{hostname}, ip)
+	if err != nil {
+		return nil, nil, err
+	}
+	keyDER, err := x509.MarshalECPrivateKey(leaf.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		return nil, nil, err
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Certificate[0]}),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), nil
+}
+
+func (a *Authority) issueLeaf(names []string, ip net.IP) (*tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -107,14 +138,17 @@ func (a *Authority) issueLeaf() (*tls.Certificate, error) {
 
 	template := &x509.Certificate{
 		SerialNumber: randomSerial(),
-		Subject:      pkix.Name{CommonName: a.hostname},
-		DNSNames:     a.names,
+		Subject:      pkix.Name{CommonName: names[0]},
+		DNSNames:     names,
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(leafValidity),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 
+	if ip != nil {
+		template.IPAddresses = []net.IP{ip}
+	}
 	der, err := x509.CreateCertificate(rand.Reader, template, a.cert, &key.PublicKey, a.key)
 	if err != nil {
 		return nil, err

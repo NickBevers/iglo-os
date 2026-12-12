@@ -13,6 +13,7 @@ import {
     ScrollTextIcon,
     ShrinkIcon,
     SlidersHorizontalIcon,
+    TvIcon,
     WandSparklesIcon,
     type LucideIcon,
 } from 'lucide-react'
@@ -41,6 +42,7 @@ export const navigation: { label: string; items: NavItem[] }[] = [
                 icon: BlocksIcon,
                 children: [
                     { to: '/apps/jellyfin', label: 'Jellyfin', icon: FilmIcon },
+                    { to: '/apps/video', label: 'Video', icon: TvIcon },
                     { to: '/apps/music', label: 'Music', icon: MusicIcon },
                     { to: '/apps/video-tools', label: 'Video tools', icon: InboxIcon },
                 ],
