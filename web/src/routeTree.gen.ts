@@ -19,6 +19,7 @@ import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppJellyfinRouteImport } from './routes/_app/jellyfin'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppMusicRouteImport } from './routes/_app/music'
+import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSetupRouteImport } from './routes/_app/setup'
 import { Route as AppShrinkRouteImport } from './routes/_app/shrink'
@@ -81,6 +82,11 @@ const AppLogsRoute = AppLogsRouteImport.update({
 const AppMusicRoute = AppMusicRouteImport.update({
   id: '/music',
   path: '/music',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRequestsRoute = AppRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -164,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/jellyfin': typeof AppJellyfinRoute
   '/logs': typeof AppLogsRoute
   '/music': typeof AppMusicRoute
+  '/requests': typeof AppRequestsRoute
   '/settings': typeof AppSettingsRoute
   '/setup': typeof AppSetupRoute
   '/shrink': typeof AppShrinkRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByTo {
   '/jellyfin': typeof AppJellyfinRoute
   '/logs': typeof AppLogsRoute
   '/music': typeof AppMusicRoute
+  '/requests': typeof AppRequestsRoute
   '/settings': typeof AppSettingsRoute
   '/setup': typeof AppSetupRoute
   '/shrink': typeof AppShrinkRoute
@@ -215,6 +223,7 @@ export interface FileRoutesById {
   '/_app/jellyfin': typeof AppJellyfinRoute
   '/_app/logs': typeof AppLogsRoute
   '/_app/music': typeof AppMusicRoute
+  '/_app/requests': typeof AppRequestsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/setup': typeof AppSetupRoute
   '/_app/shrink': typeof AppShrinkRoute
@@ -243,6 +252,7 @@ export interface FileRouteTypes {
     | '/jellyfin'
     | '/logs'
     | '/music'
+    | '/requests'
     | '/settings'
     | '/setup'
     | '/shrink'
@@ -267,6 +277,7 @@ export interface FileRouteTypes {
     | '/jellyfin'
     | '/logs'
     | '/music'
+    | '/requests'
     | '/settings'
     | '/setup'
     | '/shrink'
@@ -293,6 +304,7 @@ export interface FileRouteTypes {
     | '/_app/jellyfin'
     | '/_app/logs'
     | '/_app/music'
+    | '/_app/requests'
     | '/_app/settings'
     | '/_app/setup'
     | '/_app/shrink'
@@ -385,6 +397,13 @@ declare module '@tanstack/react-router' {
       path: '/music'
       fullPath: '/music'
       preLoaderRoute: typeof AppMusicRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/requests': {
+      id: '/_app/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof AppRequestsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -496,6 +515,7 @@ interface AppRouteChildren {
   AppJellyfinRoute: typeof AppJellyfinRoute
   AppLogsRoute: typeof AppLogsRoute
   AppMusicRoute: typeof AppMusicRoute
+  AppRequestsRoute: typeof AppRequestsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppSetupRoute: typeof AppSetupRoute
   AppShrinkRoute: typeof AppShrinkRoute
@@ -521,6 +541,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppJellyfinRoute: AppJellyfinRoute,
   AppLogsRoute: AppLogsRoute,
   AppMusicRoute: AppMusicRoute,
+  AppRequestsRoute: AppRequestsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppSetupRoute: AppSetupRoute,
   AppShrinkRoute: AppShrinkRoute,

@@ -182,10 +182,12 @@ type Options struct {
 
 type server struct {
 	Options
+	requests       requestCache
+	requestPosters *posterProxy
 }
 
 func New(options Options) http.Handler {
-	s := &server{Options: options}
+	s := &server{Options: options, requestPosters: newPosterProxy()}
 	s.configureVideo()
 	if a, ok := options.Apps.(interface {
 		SetLibraryRefresh(func(context.Context) error)
@@ -255,6 +257,7 @@ func New(options Options) http.Handler {
 	mux.Handle("GET /api/logs/tasks", s.requireSession(http.HandlerFunc(s.logsTasks)))
 	mux.Handle("GET /api/logs/tasks/{node}/log", s.requireSession(http.HandlerFunc(s.logsTaskLog)))
 	mux.Handle("GET /api/guests/{vmid}/console", s.requireSession(http.HandlerFunc(s.console)))
+	s.registerRequests(mux)
 	mux.Handle("GET /api/apps", s.requireSession(http.HandlerFunc(s.appsStatus)))
 	mux.Handle("POST /api/photos/recovery/{action}", s.requireSession(http.HandlerFunc(s.photosRecovery)))
 	mux.Handle("PUT /api/photos/backups", s.requireSession(http.HandlerFunc(s.photosBackups)))

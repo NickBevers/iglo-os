@@ -55,6 +55,7 @@ func serveAgent(socket string) error {
 	bindings.Register(mux)
 	video.register(mux)
 	registerGaming(mux)
+	agent.RegisterMediaRequests(mux, newFakeRequests().run)
 	if err := addInboxRoutes(mux); err != nil {
 		return err
 	}

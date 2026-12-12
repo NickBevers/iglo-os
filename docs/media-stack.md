@@ -2,6 +2,8 @@
 
 Prowlarr, Radarr, Sonarr, Bazarr, qBittorrent, Seerr, Recyclarr and FlareSolverr in one LXC with Docker. qBittorrent, Prowlarr and FlareSolverr go through ProtonVPN or Private Internet Access (PIA) via Gluetun.
 
+Use the manager’s [Requests page](requests.md) in place of Seerr to request films and series. Seerr is still installed.
+
 ## Before you start
 
 Install Jellyfin first, from the Apps page or in another way: the installer of the media stack finds a container named `jellyfin` and connects it. See [jellyfin.md](jellyfin.md).

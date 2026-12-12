@@ -952,7 +952,38 @@ export type EncoderPairing = { command: string; url: string; expiresAt: string }
 export type ShrinkRefusal = { path: string; paths: string[]; title: string; state: 'refused'; reason?: string }
 export type ShrinkSubmission = { jobs: ShrinkJob[]; refused: ShrinkRefusal[] }
 
+export type RequestKind = 'film' | 'series'
+export type RequestStatus = 'not-in-library' | 'missing' | 'downloading' | 'available' | 'unmonitored'
+export type RequestTitle = {
+    kind: RequestKind
+    id: number
+    title: string
+    year: number
+    overview?: string
+    poster?: string
+    language?: string
+    anime: boolean
+    status: RequestStatus
+    progress?: number
+    added?: string
+    profile?: string
+    routing?: {
+        normalProfile: string
+        animeProfile: string
+        animeRoot: boolean
+        fourKProfile?: string
+        fourKDefault?: boolean
+    }
+}
+export type AddMediaRequest =
+    | { kind: 'film'; id: number; anime: boolean; fourK: boolean }
+    | { kind: 'series'; id: number; anime: boolean; seasons: 'first' | 'all' }
+
 export const api = {
+    searchRequests: (kind: RequestKind, q: string) =>
+        request<RequestTitle[]>('GET', '/requests/search?' + new URLSearchParams({ kind, q })),
+    addMediaRequest: (input: AddMediaRequest) => request<RequestTitle>('POST', '/requests', input),
+    listMediaRequests: () => request<RequestTitle[]>('GET', '/requests'),
     library: () => request<ShrinkLibrary>('GET', '/inbox/library'),
     scanLibrary: () => request<void>('POST', '/inbox/library/scan'),
     shrinkJobs: () => request<ShrinkQueue>('GET', '/inbox/shrink'),
