@@ -53,7 +53,9 @@ come from `poster` or `folder`. For a film, a matching
 `<filename>-thumb`. A season can use its own folder poster or
 `season01-poster` in the show folder. Backdrops use `fanart` or
 `backdrop`, with matching filename art preferred for individual media.
-Missing art leaves an empty artwork list.
+Missing art leaves an empty artwork list. Images can be up to 4096 by
+4096 pixels, and at most 8192 pixels on a side. Larger files are refused
+as missing art.
 
 **Connect Sonarr and Radarr** lets the two apps write Kodi sidecars beside
 the media using their existing metadata. Radarr writes `poster.jpg`,

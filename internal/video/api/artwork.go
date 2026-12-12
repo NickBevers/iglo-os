@@ -116,7 +116,10 @@ func encodeArtwork(file *os.File, width int) ([]byte, error) {
 	}
 	cfg, _, err := image.DecodeConfig(file)
 	// Bound progressive JPEG coefficients, interlaced PNG pixels and row buffers.
-	const maxPixels, maxDimension = 2_500_000, 8192
+	// Radarr and Sonarr copy original TMDB art: posters of 2000x3000 and
+	// backdrops of 3840x2160 are common. At 4096x4096 a decode stays under
+	// about 80 MB, and artworkSlots allows two at once in the 896 MB service.
+	const maxPixels, maxDimension = 4096 * 4096, 8192
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxDimension ||
 		cfg.Height > maxDimension || cfg.Width > maxPixels/cfg.Height {
 		return nil, video.ErrArtworkMissing
