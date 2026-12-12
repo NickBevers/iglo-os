@@ -21,7 +21,10 @@ export type VideoStatus = {
     error?: string
 }
 
-export type VideoArrStatus = { state: 'connected' | 'not_connected' | 'media_stack_missing' }
+export type VideoArrStatus = {
+    state: 'connected' | 'not_connected' | 'media_stack_missing'
+    artworkMetadata: 'on' | 'unconfirmed' | 'needs_attention'
+}
 
 export type VideoPairing = { pairing_id: string; device_label: string; source_ip: string; age_seconds: number }
 export type VideoViewer = { id: string; label: string; library_ids: string[] }

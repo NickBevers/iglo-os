@@ -15,6 +15,12 @@ const labels: Record<VideoArrStatus['state'], string> = {
     media_stack_missing: 'Media stack missing',
 }
 
+const artworkLabels: Record<VideoArrStatus['artworkMetadata'], string> = {
+    on: 'Artwork metadata is on',
+    unconfirmed: 'Artwork metadata is unconfirmed',
+    needs_attention: 'Artwork metadata needs attention',
+}
+
 export function VideoArr() {
     const client = useQueryClient()
     const status = useQuery({
@@ -29,6 +35,7 @@ export function VideoArr() {
         onSettled: () => client.invalidateQueries({ queryKey }),
     })
     const state = status.data?.state
+    const artwork = status.data?.artworkMetadata
 
     return (
         <Card>
@@ -43,16 +50,22 @@ export function VideoArr() {
                 {status.error && <VideoError error={status.error} title="Could not check notifications" />}
                 {change.error && <VideoError error={change.error} title="Could not change notifications" />}
                 {state && state !== 'media_stack_missing' && (
-                    <div className="flex flex-wrap gap-2">
-                        {state !== 'connected' && (
-                            <Button disabled={change.isPending} onClick={() => change.mutate(true)}>
-                                {change.isPending && change.variables ? 'Connecting…' : 'Connect Sonarr and Radarr'}
+                    <>
+                        <div className="text-sm text-muted-foreground">
+                            <p>{artworkLabels[artwork ?? 'unconfirmed']}</p>
+                            {artwork === 'needs_attention' && <p>Update the media stack, then choose Connect again.</p>}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {(state !== 'connected' || artwork !== 'on') && (
+                                <Button disabled={change.isPending} onClick={() => change.mutate(true)}>
+                                    {change.isPending && change.variables ? 'Connecting…' : 'Connect Sonarr and Radarr'}
+                                </Button>
+                            )}
+                            <Button variant="outline" disabled={change.isPending} onClick={() => change.mutate(false)}>
+                                {change.isPending && !change.variables ? 'Disconnecting…' : 'Disconnect'}
                             </Button>
-                        )}
-                        <Button variant="outline" disabled={change.isPending} onClick={() => change.mutate(false)}>
-                            {change.isPending && !change.variables ? 'Disconnecting…' : 'Disconnect'}
-                        </Button>
-                    </div>
+                        </div>
+                    </>
                 )}
             </CardContent>
         </Card>
