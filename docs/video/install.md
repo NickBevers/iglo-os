@@ -129,10 +129,32 @@ Sonarr and Radarr** and choose **Connect Sonarr and Radarr** once. Automatic
 connection runs only on a fresh install. The Video page shows the current
 connection status and lets you disconnect. Each app has a separate Connect
 entry called **Iglo Video** for imports, upgrades, renames and deletes.
-Disconnect closes the webhook port and removes both entries. Removing
-Video also asks the media stack to remove its entries. If you replace the
-media stack, connect it again even if it gets the same container ID. The periodic
-reconcile still covers missed changes.
+
+Choosing **Connect Sonarr and Radarr** also enables the **Kodi (XBMC) /
+Emby** metadata provider in both apps. The first enable queues a library
+rescan in each app to write artwork and NFO files for existing titles.
+Sonarr and Radarr keep images already at the target path. Sonarr can write
+`clearlogo.png` when a series logo is available. The apps rewrite
+`tvshow.nfo`, `<filename>.nfo` and `movie.nfo` when the generated content
+differs from what they last wrote. A first write can replace a hand-made NFO.
+See [artwork and NFO files](metadata.md#artwork-tracks-and-duration) for
+naming and overwrite details.
+[Sonarr NFO and image writes](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Extras/Metadata/MetadataService.cs#L246-L355)
+[Radarr NFO and image writes](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Extras/Metadata/MetadataService.cs#L210-L274)
+[Sonarr cover extensions](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/MediaCover/MediaCoverService.cs#L221-L230)
+
+A media stack update or automatic notification connection leaves this setting
+alone. The card reports the outcome of the last artwork setup seen by the host
+agent. After an agent restart, choose Connect again to confirm it. A metadata
+setup failure leaves notifications connected. If a rescan failed to queue,
+choosing Connect again retries it for the affected app.
+
+Disconnect closes the webhook port and removes both notification entries.
+The metadata providers stay enabled and Jellyfin can also use their
+[sidecar files](metadata.md#artwork-tracks-and-duration). Removing Video
+also asks the media stack to remove its notification entries. If you replace
+the media stack, connect it again even if it gets the same container ID.
+The periodic reconcile still covers missed changes and new sidecars.
 
 The Video guest binds a dedicated HTTP listener to its static IPv4 address
 on port 8793. The guest firewall admits only the media stack guest's current

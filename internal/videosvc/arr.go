@@ -31,7 +31,8 @@ type arrRemovalAgent interface {
 }
 
 type ArrStatus struct {
-	State string `json:"state"`
+	State           string `json:"state"`
+	ArtworkMetadata string `json:"artworkMetadata"`
 }
 
 const (
@@ -185,7 +186,7 @@ func (s *Service) setArr(ctx context.Context, action string, installVMID int) (A
 	if installVMID != 0 && installVMID != targets.VideoVMID {
 		return ArrStatus{}, errors.New("the installed Video guest has changed")
 	}
-	state := ArrStatus{State: arrDisconnected}
+	state := ArrStatus{State: arrDisconnected, ArtworkMetadata: "unconfirmed"}
 	if targets.MediaVMID == 0 {
 		state.State = arrMissing
 		if !s.arrResetPending && s.arrLast.vmid == targets.VideoVMID && s.arrLast.sourceVMID == 0 && s.arrGeneration == s.generation.Load() {
@@ -199,7 +200,10 @@ func (s *Service) setArr(ctx context.Context, action string, installVMID int) (A
 			return state, arrError(err)
 		}
 	}
-	request := agent.VideoArrRequest{Action: action, MediaVMID: targets.MediaVMID}
+	request := agent.VideoArrRequest{
+		Action: action, MediaVMID: targets.MediaVMID,
+		EnableArtwork: action == agent.VideoArrConnect && installVMID == 0,
+	}
 	if action != agent.VideoArrDisconnect {
 		request.MediaAddress = targets.MediaAddress
 	}
@@ -207,8 +211,13 @@ func (s *Service) setArr(ctx context.Context, action string, installVMID int) (A
 		return state, &Error{Status: 409, Code: "media_stack_unavailable", Message: "Start the media stack and check its LAN address."}
 	}
 	result, err := s.requestArr(ctx, targets.VideoVMID, request)
-	if err == nil && result.Connected {
-		state.State = arrConnected
+	if err == nil {
+		if result.Connected {
+			state.State = arrConnected
+		}
+		if result.ArtworkMetadata != "" {
+			state.ArtworkMetadata = result.ArtworkMetadata
+		}
 	}
 	return state, arrError(err)
 }

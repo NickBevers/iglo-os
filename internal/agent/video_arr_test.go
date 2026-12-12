@@ -71,6 +71,22 @@ case "$*" in
             exit 2
         fi
         ;;
+    "exec 722002 -- /usr/bin/env IGLO_VIDEO_ARTWORK=1 /usr/local/bin/iglo-arr video-webhook connect 192.168.1.220")
+        read -r token || [[ -n "$token" ]]
+        [[ "$token" == "$(printf '%064d' 1)" ]]
+        touch "$dir/arr-entry"
+        if [[ -f "$dir/backfill-fail" ]]; then
+            printf '{"enabled":false,"warning":true,"retry":{"sonarr":true}}\n'
+        elif [[ ! -f "$dir/legacy-artwork" ]]; then
+            printf '{"enabled":true,"warning":false}\n'
+        fi
+        ;;
+    "exec 722002 -- /usr/bin/env IGLO_VIDEO_ARTWORK=1 IGLO_VIDEO_ARTWORK_RETRY_SONARR=1 /usr/local/bin/iglo-arr video-webhook connect 192.168.1.220")
+        read -r token || [[ -n "$token" ]]
+        [[ "$token" == "$(printf '%064d' 1)" ]]
+        printf '{"enabled":true,"warning":false}\n'
+        touch "$dir/backfill-retried"
+        ;;
     "exec 722002 -- /usr/local/bin/iglo-arr video-webhook disconnect")
         printf 'cleanup\n' >> "$dir/cleanup"
         if [[ -f "$dir/old-media" ]]; then
@@ -128,6 +144,43 @@ printf '%s %s %s\n' "$4" "$5" "$6" > "$IGLO_VIDEO_ARR_TEST/source"
 	run(VideoArrSync, "192.168.1.199", false, "722002 - 1\n")
 	run(VideoArrSync, "192.168.1.151", true, "722002 192.168.1.151 1\n")
 	run(VideoArrDisconnect, "", false, "0 - 0\n")
+
+	explicit := VideoArrRequest{Action: VideoArrConnect, MediaVMID: 722002, MediaAddress: "192.168.1.151", EnableArtwork: true}
+	write("legacy-artwork", "")
+	result, err := operations.videoArr(t.Context(), 722001, explicit)
+	if err != nil || !result.Connected || result.ArtworkMetadata != VideoArrArtworkAttention {
+		t.Fatalf("older iglo-arr should connect without confirming artwork: %+v, %v", result, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "legacy-artwork")); err != nil {
+		t.Fatal(err)
+	}
+	write("backfill-fail", "")
+	result, err = operations.videoArr(t.Context(), 722001, explicit)
+	if err != nil || !result.Connected || result.ArtworkMetadata != VideoArrArtworkAttention {
+		t.Fatalf("failed backfill should leave notifications connected: %+v, %v", result, err)
+	}
+	result, err = operations.videoArr(t.Context(), 722001, explicit)
+	if _, statErr := os.Stat(filepath.Join(dir, "backfill-retried")); statErr != nil {
+		t.Fatal("explicit connect did not retry the Sonarr backfill")
+	}
+	if err != nil || !result.Connected || result.ArtworkMetadata != VideoArrArtworkOn {
+		t.Fatalf("explicit connect did not report enabled artwork: %+v, %v", result, err)
+	}
+	calls, err = os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = operations.videoArr(t.Context(), 722001, VideoArrRequest{Action: VideoArrSync, MediaVMID: 722002, MediaAddress: "192.168.1.151"})
+	if err != nil || !result.Connected || result.ArtworkMetadata != VideoArrArtworkOn {
+		t.Fatalf("sync did not keep the artwork result: %+v, %v", result, err)
+	}
+	if after, err := os.ReadFile(filepath.Join(dir, "calls")); err != nil || string(after) != string(calls) {
+		t.Fatalf("artwork status ran pct: %v", err)
+	}
+	result, err = operations.videoArr(t.Context(), 722001, VideoArrRequest{Action: VideoArrDisconnect, MediaVMID: 722002})
+	if err != nil || result.Connected || result.ArtworkMetadata != VideoArrArtworkOn {
+		t.Fatalf("disconnect did not keep the artwork result: %+v, %v", result, err)
+	}
 
 	req := VideoArrRequest{Action: VideoArrSync, MediaVMID: 722002, MediaAddress: "192.168.1.151", Refresh: true}
 	post := func(request VideoArrRequest, wantCode error) {

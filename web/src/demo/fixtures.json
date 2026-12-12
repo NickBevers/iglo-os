@@ -3173,6 +3173,7 @@
    }
   },
   "/video/arr": {
+   "artworkMetadata": "unconfirmed",
    "state": "not_connected"
   },
   "/video/devices": {
