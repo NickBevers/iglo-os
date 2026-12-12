@@ -1,0 +1,30 @@
+{
+  "viewer_id": "vw_household",
+  "entries": [
+    {
+      "source_item_id": "jf_film",
+      "path": "movies/A Light Below (2024).mkv",
+      "title": "A Light Below",
+      "played": false,
+      "position_ms": 780000,
+      "last_played_at": "2026-11-02T18:00:00Z"
+    },
+    {
+      "source_item_id": "jf_episode",
+      "path": "anime/Kite Observatory/Kite Observatory - 12.mkv",
+      "title": "Kite Observatory: First Signal",
+      "played": true,
+      "position_ms": 0,
+      "last_played_at": "2026-11-02T19:00:00Z",
+      "episode": 12
+    },
+    {
+      "source_item_id": "jf_unknown",
+      "path": "",
+      "title": "Across the Water",
+      "played": true,
+      "position_ms": 0,
+      "last_played_at": null
+    }
+  ]
+}

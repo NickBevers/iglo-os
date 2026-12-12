@@ -226,6 +226,32 @@ BEGIN
 END;
 `, `
 ALTER TABLE files ADD COLUMN video_display TEXT;
+`, `
+ALTER TABLE progress ADD COLUMN local_changed INTEGER;
+ALTER TABLE progress ADD COLUMN import_id TEXT;
+-- A legacy row with no resume may have been cleared or marked manually.
+-- Those writes did not record their time. Protect them as of the upgrade.
+UPDATE progress SET local_changed=(unixepoch()+1)*1000000000 WHERE resume=0;
+CREATE TABLE progress_imports (
+ sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+ viewer_id TEXT NOT NULL REFERENCES viewers(id),
+ created INTEGER NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL,
+ applied INTEGER NOT NULL, unmatched INTEGER NOT NULL, rollback TEXT
+);
+CREATE TABLE progress_import_prior (
+ import_id TEXT NOT NULL REFERENCES progress_imports(id),
+ item_id TEXT NOT NULL REFERENCES items(id),
+ existed INTEGER NOT NULL, watched INTEGER NOT NULL, resume INTEGER NOT NULL,
+ last_played INTEGER, watched_at INTEGER, local_changed INTEGER,
+ prior_import_id TEXT REFERENCES progress_imports(id),
+ PRIMARY KEY(import_id,item_id)
+);
+CREATE TRIGGER progress_history_delete BEFORE DELETE ON progress
+BEGIN
+ UPDATE catalogue_version SET version=version+1;
+ INSERT INTO progress_history SELECT old.viewer_id,old.item_id,version,unixepoch(),
+  old.watched,old.resume,old.last_played FROM catalogue_version;
+END;
 `}
 
 func (s *Store) migrate(ctx context.Context) error {

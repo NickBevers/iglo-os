@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 )
 
@@ -68,7 +69,14 @@ func newJellyfin() http.Handler {
 			"AlbumCount": 97, "SongCount": 1534, "MusicVideoCount": 12,
 		})
 	})
+	mux.HandleFunc("GET /Users", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, []map[string]string{{"Id": mockJellyfinUser, "Name": "nick"}})
+	})
 	mux.HandleFunc("GET /Items", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("userId") {
+			mockJellyfinProgress(w, r)
+			return
+		}
 		writeJSON(w, map[string]any{"Items": []map[string]any{
 			{"Id": "frieren", "Name": "Frieren: Beyond Journey's End", "Type": "Series", "ProductionYear": 2023},
 			{"Id": "spirited", "Name": "Spirited Away", "Type": "Movie", "ProductionYear": 2001},
@@ -116,4 +124,42 @@ func ensureJellyfin() error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o600)
+}
+
+const mockJellyfinUser = "df71280c15f24ad886540337bdcee93c"
+
+func mockJellyfinProgress(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	if query.Get("userId") != mockJellyfinUser {
+		http.NotFound(w, r)
+		return
+	}
+	played := map[string]any{"Played": true, "LastPlayedDate": "2026-10-12T19:00:00Z"}
+	var items []map[string]any
+	switch query.Get("filters") {
+	case "IsPlayed":
+		items = []map[string]any{
+			{"Id": "53cfb814f45c49daaa86baec5f660a61", "Name": "Dune: Part Two", "Type": "Movie", "Path": "/data/media/movies/" + mockImportFilm, "UserData": played},
+			{"Id": "7ffae075cbe94ead91a557bd55559e1a", "Name": "An unindexed film", "Type": "Movie", "Path": "/data/media/movies/unindexed.mkv", "UserData": played},
+			{"Id": "86ffee59a5f44bf5a842aef82a551948", "Name": "A film outside the share", "Type": "Movie", "Path": "/other/film.mkv", "UserData": played},
+		}
+	case "IsResumable":
+		items = []map[string]any{{
+			"Id": "6994d935ebef4fc29101a5c0767273c0", "Name": "The Arrival", "Type": "Episode",
+			"Path": "/data/media/series/" + mockImportEpisode, "ParentIndexNumber": 1, "IndexNumber": 1,
+			"UserData": map[string]any{"PlaybackPositionTicks": 4_200_000_000, "LastPlayedDate": "2026-11-02T18:00:00Z"},
+		}}
+	default:
+		http.Error(w, "unknown progress filter", http.StatusBadRequest)
+		return
+	}
+	offset, _ := strconv.Atoi(query.Get("startIndex"))
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	if offset < 0 || limit < 1 {
+		http.Error(w, "invalid progress page", http.StatusBadRequest)
+		return
+	}
+	offset = min(offset, len(items))
+	end := offset + min(limit, len(items)-offset)
+	writeJSON(w, map[string]any{"Items": items[offset:end], "TotalRecordCount": len(items)})
 }

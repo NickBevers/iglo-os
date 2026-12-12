@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"iglo/internal/agent"
@@ -101,6 +102,9 @@ func (c *Client) call(ctx context.Context, guest agent.VideoConnection, method, 
 		if err != nil {
 			return &Error{Status: 400, Code: "invalid_request", Message: "Check the Video request fields."}
 		}
+		if len(data) > video.ImportMaxBytes {
+			return &Error{Status: 413, Code: "import_too_large", Message: "This Jellyfin import exceeds the batch limit."}
+		}
 		body = bytes.NewReader(data)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "https://"+net.JoinHostPort(ip.String(), strconv.Itoa(port))+"/api/v1/control/"+path, body)
@@ -121,7 +125,11 @@ func (c *Client) call(ctx context.Context, guest agent.VideoConnection, method, 
 		return serviceDown()
 	}
 	defer res.Body.Close()
-	data := io.LimitReader(res.Body, 1<<20)
+	var limit int64 = 1 << 20
+	if strings.HasPrefix(path, "import") {
+		limit = 12 << 20
+	}
+	data := io.LimitReader(res.Body, limit)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return controlError(res, data)
 	}
@@ -146,6 +154,12 @@ func controlError(res *http.Response, data io.Reader) *Error {
 		return &Error{Status: 400, Code: code, Message: "Check the Video request fields."}
 	case "not_found":
 		return &Error{Status: 404, Code: code, Message: "The selected viewer or device no longer exists."}
+	case "import_conflict":
+		return &Error{Status: 409, Code: code, Message: "This import ID already has another request. Run a new preview."}
+	case "import_not_found":
+		return &Error{Status: 404, Code: code, Message: "This import was not found."}
+	case "import_too_large":
+		return &Error{Status: 413, Code: code, Message: "This Jellyfin import exceeds the batch limit."}
 	case "pairing_not_found", "pairing_expired", "pairing_conflict":
 		status := map[string]int{"pairing_not_found": 404, "pairing_expired": 410, "pairing_conflict": 409}[code]
 		return &Error{Status: status, Code: code, Message: "Check the pairing code or start a new pairing on the device."}

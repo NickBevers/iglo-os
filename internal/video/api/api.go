@@ -151,7 +151,7 @@ func (s *Server) route(method, path string, auth access, keys string, fn handler
 			req.fail(err)
 			return
 		}
-		for _, name := range []string{"item_id", "series_id", "season_id", "library_id", "device_id", "stream_id"} {
+		for _, name := range []string{"item_id", "series_id", "season_id", "library_id", "device_id", "stream_id", "import_id"} {
 			if value := r.PathValue(name); value != "" && !validID(value) {
 				req.fail(video.ErrNotFound)
 				return
@@ -328,11 +328,15 @@ func (s *Server) authorize(r *request) error {
 }
 
 func readBody(r *request, dst any) error {
+	return readBodyLimit(r, dst, 8192)
+}
+
+func readBodyLimit(r *request, dst any, limit int64) error {
 	mediaType, _, err := mime.ParseMediaType(r.Request.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		return video.ErrInvalidRequest
 	}
-	body := http.MaxBytesReader(r.ResponseWriter, r.Body, 8192)
+	body := http.MaxBytesReader(r.ResponseWriter, r.Body, limit)
 	defer body.Close()
 	d := json.NewDecoder(body)
 	first, err := d.Token()
@@ -402,6 +406,9 @@ var errorDetails = map[error]apiError{
 	video.ErrArtworkMissing:  {404, "This item has no artwork of that kind.", ""},
 	video.ErrPairingPending:  {409, "Wait for pairing approval.", "pairing_pending"},
 	video.ErrPairingConflict: {409, "This pairing conflicts with an earlier approval.", ""},
+	video.ErrImportConflict:  {409, "This import ID already has another request.", ""},
+	video.ErrImportNotFound:  {404, "This import was not found.", ""},
+	video.ErrImportTooLarge:  {413, "This import has too many entries or matches.", ""},
 	video.ErrEventConflict:   {409, "This event conflicts with an earlier event.", ""},
 	video.ErrSessionClosed:   {409, "Request fresh playback information.", ""},
 	video.ErrStartRequired:   {409, "Send the start event first.", ""},

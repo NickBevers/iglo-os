@@ -79,17 +79,20 @@ func (state playState) expiresAt() time.Time {
 
 type savedProgress struct {
 	video.ViewerState
-	watchedAt sql.NullInt64
+	watchedAt, localChanged sql.NullInt64
+	importID                sql.NullString
+	exists                  bool
 }
 
 func readProgress(ctx context.Context, tx *sql.Tx, viewer, item string) (savedProgress, error) {
 	var p savedProgress
 	var activity sql.NullInt64
-	err := tx.QueryRowContext(ctx, "SELECT watched,resume,last_played,watched_at FROM progress WHERE viewer_id=? AND item_id=?",
-		viewer, item).Scan(&p.Watched, &p.ResumeMS, &activity, &p.watchedAt)
+	err := tx.QueryRowContext(ctx, "SELECT watched,resume,last_played,watched_at,local_changed,import_id FROM progress WHERE viewer_id=? AND item_id=?",
+		viewer, item).Scan(&p.Watched, &p.ResumeMS, &activity, &p.watchedAt, &p.localChanged, &p.importID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
+	p.exists = err == nil
 	p.LastPlayedAt = timePtr(activity)
 	return p, dbError(err)
 }
@@ -100,11 +103,17 @@ func saveProgress(ctx context.Context, tx *sql.Tx, viewer, item string, p savedP
 		activity = new(stamp(*p.LastPlayedAt))
 	}
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO progress(viewer_id,item_id,watched,resume,last_played,watched_at)
-		VALUES(?,?,?,?,?,?) ON CONFLICT(viewer_id,item_id) DO UPDATE SET
-		watched=excluded.watched,resume=excluded.resume,last_played=excluded.last_played,watched_at=excluded.watched_at
-	`, viewer, item, p.Watched, p.ResumeMS, activity, p.watchedAt)
+		INSERT INTO progress(viewer_id,item_id,watched,resume,last_played,watched_at,local_changed,import_id)
+		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(viewer_id,item_id) DO UPDATE SET
+		watched=excluded.watched,resume=excluded.resume,last_played=excluded.last_played,watched_at=excluded.watched_at,
+		local_changed=excluded.local_changed,import_id=excluded.import_id
+	`, viewer, item, p.Watched, p.ResumeMS, activity, p.watchedAt, p.localChanged, p.importID)
 	return dbError(err)
+}
+
+func (p *savedProgress) touch(now time.Time) {
+	p.localChanged = sql.NullInt64{Int64: stamp(now), Valid: true}
+	p.importID = sql.NullString{}
 }
 
 func replayEvent(ctx context.Context, tx *sql.Tx, device, event, fingerprint string, dst any) (bool, error) {
@@ -204,6 +213,7 @@ func (s *Store) ApplyProgress(ctx context.Context, scope Scope, item string, eve
 		}
 		watched, changed := advance(&session, &p, event, now)
 		if changed {
+			p.touch(now)
 			if err := saveProgress(ctx, tx, scope.ViewerID, item, p); err != nil {
 				return err
 			}
@@ -306,11 +316,12 @@ func advance(s *playState, p *savedProgress, e ProgressEvent, now time.Time) (wa
 
 func markSiblings(ctx context.Context, tx *sql.Tx, viewer, item, session string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO progress(viewer_id,item_id,watched,resume,last_played,watched_at)
-		SELECT ?,item_id,1,0,?,? FROM session_items WHERE session_id=? AND item_id<>?
+		INSERT INTO progress(viewer_id,item_id,watched,resume,last_played,watched_at,local_changed)
+		SELECT ?,item_id,1,0,?,?,? FROM session_items WHERE session_id=? AND item_id<>?
 		ON CONFLICT(viewer_id,item_id) DO UPDATE SET watched=1,resume=0,last_played=excluded.last_played,
+			local_changed=excluded.local_changed,import_id=NULL,
 			watched_at=CASE WHEN progress.watched THEN progress.watched_at ELSE excluded.watched_at END
-	`, viewer, stamp(now), stamp(now), session, item)
+	`, viewer, stamp(now), stamp(now), stamp(now), session, item)
 	return dbError(err)
 }
 
@@ -354,6 +365,7 @@ func (s *Store) MarkWatched(ctx context.Context, scope Scope, item, eventID stri
 			p.watchedAt = sql.NullInt64{}
 		}
 		p.Watched, p.ResumeMS = watched, 0
+		p.touch(now)
 		if err := saveProgress(ctx, tx, scope.ViewerID, item, p); err != nil {
 			return err
 		}

@@ -120,6 +120,8 @@ Video is a later step.
 Seerr keeps using Jellyfin for sign-in, library availability and its
 existing integration. Its requests still go to Sonarr and Radarr.
 Video hosts its own catalogue, devices and viewer progress.
+Use [Import from Jellyfin](import.md) on the Video page to preview and
+copy a Jellyfin user's progress to a Video viewer.
 Keep Jellyfin for Seerr and existing clients during coexistence.
 
 The integration inventory records the pinned media stack versions checked
