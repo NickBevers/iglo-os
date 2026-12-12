@@ -192,10 +192,13 @@ func (s *Service) completeSwapLocked(j Job, parent, stage *os.File, intent swapI
 	done := intent.Result
 	// Record the installed file's actual attributes after a CIFS rename rather
 	// than carrying the staging timestamp into the completed-file cache.
+	done.Bytes = info.Size()
 	done.Modified = info.ModTime()
 	done.Inode = fileInode(info)
 	done.Done = true
+	done.Profile = job.Profile
 	s.state.Cache[j.Path] = done
+	s.cacheRevision++
 	intent.Result = done
 	s.state.Swaps[j.ID] = intent
 	if err = s.saveDurable(); err != nil {
@@ -221,6 +224,9 @@ func (s *Service) completeSwapLocked(j Job, parent, stage *os.File, intent swapI
 		return s.recoveryErrorLocked(j, err)
 	}
 	s.checkpointAt("backup-removed")
+	// Keep any delayed timestamp observed before backup cleanup.
+	done.Modified = info.ModTime()
+	s.state.Cache[j.Path] = done
 	delete(s.state.Swaps, j.ID)
 	if err = s.saveDurable(); err != nil {
 		s.state.Swaps[j.ID] = intent

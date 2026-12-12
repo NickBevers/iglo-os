@@ -18,11 +18,14 @@ func TestMediaLibraryCommands(t *testing.T) {
 		return []byte(`[]`), nil
 	}
 	in := MediaLibraryRequest{VMID: 130, Paths: []string{"anime/Show/Season 01/a.mkv", "movies/Film/a.mkv"}}
-	for _, command := range []string{"rescan", "shrink-check"} {
+	for _, command := range []string{"rescan", "shrink-check", "protect-upscale"} {
 		var err error
-		if command == "rescan" {
+		switch command {
+		case "protect-upscale":
+			_, err = i.ProtectUpscale(context.Background(), in)
+		case "rescan":
 			_, err = i.RescanLibrary(context.Background(), in)
-		} else {
+		default:
 			_, err = i.ShrinkCheck(context.Background(), in)
 		}
 		if err != nil {
@@ -34,6 +37,9 @@ func TestMediaLibraryCommands(t *testing.T) {
 		}
 	}
 	got = nil
+	if _, err := i.ProtectUpscale(context.Background(), MediaLibraryRequest{VMID: 130, Paths: []string{"anime/Show"}}); err == nil {
+		t.Fatal("accepted a folder")
+	}
 	for _, p := range []string{"../anime/a.mkv", "home-videos/a.mkv", "anime/../x.mkv"} {
 		bad := in
 		bad.Paths = []string{p}
@@ -54,7 +60,7 @@ func TestMediaLibraryRoutes(t *testing.T) {
 	i.output = func(context.Context, string, ...string) ([]byte, error) { return []byte(`[]`), nil }
 	mux := http.NewServeMux()
 	RegisterMediaLibrary(mux, i)
-	for _, command := range []string{"rescan", "shrink-check"} {
+	for _, command := range []string{"rescan", "shrink-check", "protect-upscale"} {
 		for _, tc := range []struct {
 			body string
 			code int

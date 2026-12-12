@@ -27,6 +27,7 @@ type shrinkAgent interface {
 	RunShrinkLocal(context.Context, int, string) error
 	ShrinkRescanned(context.Context, int, string) error
 	ShrinkCheck(context.Context, agent.MediaLibraryRequest) ([]arr.ShrinkCheckResult, error)
+	ProtectUpscale(context.Context, agent.MediaLibraryRequest) ([]arr.UpscaleProtectionResult, error)
 	RescanLibrary(context.Context, agent.MediaLibraryRequest) ([]arr.RescanResult, error)
 }
 
@@ -223,8 +224,8 @@ func shrinkPending(view shrink.View) bool {
 	return false
 }
 
-// rescanShrink only handles final jobs. Successful media rescans wait in
-// memory until the queue drains. Their durable jobs remain unacknowledged so
+// rescanShrink only handles final jobs. Successful media rescans and upscale
+// protection wait in memory until the queue drains. Their jobs stay unacknowledged so
 // a restart safely repeats the work. The bool records a successful Jellyfin
 // refresh, so a failed acknowledgement does not refresh Jellyfin again.
 func (s *Service) rescanShrink(ctx context.Context, a shrinkAgent, id int, view shrink.View) (bool, error) {
@@ -262,17 +263,35 @@ func (s *Service) rescanShrink(ctx context.Context, a shrinkAgent, id int, view 
 		}
 		for _, jobs := range groups {
 			paths := make([]string, 0, len(jobs))
+			var upscales []string
 			for _, j := range jobs {
 				paths = append(paths, j.Path)
+				if j.Profile == shrink.Upscale {
+					upscales = append(upscales, j.Path)
+				}
 			}
+			var failed map[string]bool
 			if err == nil {
 				if _, e := a.RescanLibrary(ctx, agent.MediaLibraryRequest{VMID: media.VMID, Paths: paths}); e != nil {
 					roundErr = e
 					continue
 				}
+				if len(upscales) > 0 {
+					results, commandErr := a.ProtectUpscale(ctx, agent.MediaLibraryRequest{VMID: media.VMID, Paths: upscales})
+					var protectErr error
+					failed, protectErr = failedUpscaleProtection(upscales, results, commandErr)
+					if protectErr != nil {
+						roundErr = fmt.Errorf("protect completed upscale: %w", protectErr)
+					}
+					s.logUpscaleProtection(results)
+				}
+			} else if len(upscales) > 0 {
+				s.logUpscaleProtection([]arr.UpscaleProtectionResult{{Paths: upscales}})
 			}
 			for _, j := range jobs {
-				s.shrinkRescans[j.ID] = false
+				if j.Profile != shrink.Upscale || !failed[j.Path] {
+					s.shrinkRescans[j.ID] = false
+				}
 			}
 		}
 	}

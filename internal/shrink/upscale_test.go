@@ -26,6 +26,7 @@ func upscaled() Probe {
 	p.Streams = slices.Delete(slices.Clone(p.Streams), 2, 3)
 	p.Streams[0].Codec, p.Streams[0].Pixel = "hevc", "yuv420p10le"
 	p.Streams[0].Width, p.Streams[0].Height = 3840, 2160
+	p.Format.Tags = map[string]string{upscaleProfileTag: Upscale}
 	return p
 }
 
@@ -35,6 +36,7 @@ func shortSource4K() Probe {
 	p.Streams = slices.Clone(p.Streams)
 	p.Streams[0].Codec, p.Streams[0].Pixel = "hevc", "yuv420p10le"
 	p.Streams[0].Width, p.Streams[0].Height = 3840, 2160
+	p.Format.Tags = map[string]string{upscaleProfileTag: Upscale}
 	return p
 }
 
@@ -78,7 +80,7 @@ func TestUpscaleArgumentsKeepAudioAndUseLibplacebo(t *testing.T) {
 		// The filter gets its Vulkan device from FFmpeg.
 		"-init_hw_device vulkan=vk -filter_hw_device vk",
 		"-filter:v:0 libplacebo=w=3840:h=2072:upscaler=ewa_lanczossharp:format=p010le:custom_shader_path=/work/job/anime4k-mode-a.glsl",
-		"-c:v:0 hevc_nvenc", "-cq:v:0 26",
+		"-c:v:0 hevc_nvenc", "-cq:v:0 26", "-metadata:g IGLO_PROFILE=upscale",
 		// The Japanese FLAC track copied as it is, without the dub.
 		"-map 0:1 -map 0:s?", "-c:a copy",
 	} {
@@ -98,7 +100,7 @@ func TestUpscaleArgumentsKeepAudioAndUseLibplacebo(t *testing.T) {
 	}
 	// A shrink of the same anime still turns FLAC into Opus and drops the dub.
 	args = strings.Join(ArgumentsFor(p, "anime-movies", "high", "in.mkv", "out.mkv", NVENC), " ")
-	if !strings.Contains(args, "libopus") || strings.Contains(args, "-map 0:2") {
+	if !strings.Contains(args, "libopus") || strings.Contains(args, "-map 0:2") || strings.Contains(args, upscaleProfileTag) {
 		t.Fatalf("shrink: %s", args)
 	}
 }
@@ -107,6 +109,11 @@ func TestVerifyUpscale(t *testing.T) {
 	src := shortSource()
 	if err := VerifyFor(src, upscaled(), "anime", Upscale); err != nil {
 		t.Fatal(err)
+	}
+	untagged := upscaled()
+	untagged.Format.Tags = nil
+	if err := VerifyFor(src, untagged, "anime", Upscale); err != nil {
+		t.Fatalf("older encoder result without the tag: %v", err)
 	}
 	// An anime result that kept the dub is wrong.
 	if VerifyFor(src, shortSource4K(), "anime", Upscale) == nil {

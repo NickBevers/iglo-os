@@ -16,12 +16,15 @@ func TestAutoShrinkCandidates(t *testing.T) {
 	}
 	tried := file("anime/Tried/S1/e.mkv", 3000, 400, "ready")
 	tried.AutoTried = true
+	upscaled := file("anime/Show/Season 01/upscaled.mkv", 3000, 400, "ready")
+	upscaled.Upscaled = true
 	lib := shrink.Library{Kinds: []shrink.Folder{
 		{Path: "anime", Folders: []shrink.Folder{{Path: "anime/Show", Folders: []shrink.Folder{{Path: "anime/Show/Season 01", Files: []shrink.File{
 			file("anime/Show/Season 01/big.mkv", 3000, 400, "ready"),
 			file("anime/Show/Season 01/edge.mkv", 1000, 400, "ready"),
 			file("anime/Show/Season 01/little.mkv", 1000, 401, "ready"),
 			file("anime/Show/Season 01/done.mkv", 3000, 400, "done"),
+			upscaled,
 			file("anime/Show/Season 01/fresh.mkv", 3000, 400, "skipped"),
 		}}}}, {Path: "anime/Tried", Files: []shrink.File{tried}}, {Path: "anime/Refused", Files: []shrink.File{file("anime/Refused/e.mkv", 3000, 400, "ready")}}}},
 		{Path: "series", Folders: []shrink.Folder{{Path: "series/Show", Files: []shrink.File{file("series/Show/e.mkv", 3000, 400, "ready")}}}},

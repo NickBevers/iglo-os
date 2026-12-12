@@ -22,6 +22,21 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /library", func(w http.ResponseWriter, r *http.Request) { write(w, 200, s.Library()) })
 	mux.HandleFunc("POST /library/scan", func(w http.ResponseWriter, r *http.Request) { s.RequestScan(); w.WriteHeader(202) })
 	mux.HandleFunc("GET /shrink", func(w http.ResponseWriter, r *http.Request) { write(w, 200, s.Status()) })
+	mux.HandleFunc("POST /shrink/upscale-backfill/prepare", func(w http.ResponseWriter, r *http.Request) {
+		view, err := s.UpscaleBackfill(r.Context())
+		if err != nil {
+			http.Error(w, "could not inspect completed upscale files", 503)
+			return
+		}
+		write(w, 200, view)
+	})
+	mux.HandleFunc("POST /shrink/upscale-backfill", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.CompleteUpscaleBackfill(); err != nil {
+			http.Error(w, "could not save upscale backfill status", 500)
+			return
+		}
+		w.WriteHeader(204)
+	})
 	mux.HandleFunc("POST /shrink", func(w http.ResponseWriter, r *http.Request) {
 		var in Input
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10)).Decode(&in) != nil {

@@ -21,6 +21,7 @@ import (
 // mockUHDMarker marks a fake 4K result, so the fake probe sees its size like
 // the source's, as a real encode keeps it.
 const mockUHDMarker = "iglo-mock-uhd"
+const mockUpscaleMarker = "iglo-mock-uhd-upscale"
 
 // fakeEncoder plays the paired home PC: the real iglo-encoder loop against the
 // worker's real LAN handler, with a fake FFmpeg. A pairing code is used by it
@@ -93,7 +94,7 @@ func (f *fakeEncoder) pair(code string) {
 		},
 		GPUBusy: func(context.Context) (bool, string) { return false, "mock" },
 		Probe:   func(context.Context, string) (shrink.Probe, error) { return shrink.Probe{}, nil },
-		Encode: func(ctx context.Context, _ shrink.RemoteJob, _ shrink.Probe, _, out string, progress func(float64)) error {
+		Encode: func(ctx context.Context, job shrink.RemoteJob, _ shrink.Probe, _, out string, progress func(float64)) error {
 			for i := 1; i <= 8; i++ {
 				select {
 				case <-ctx.Done():
@@ -102,7 +103,11 @@ func (f *fakeEncoder) pair(code string) {
 					progress(float64(i) / 8)
 				}
 			}
-			if err := os.WriteFile(out, []byte(mockUHDMarker), 0o600); err != nil {
+			marker := mockUHDMarker
+			if job.Profile == shrink.Upscale {
+				marker = mockUpscaleMarker
+			}
+			if err := os.WriteFile(out, []byte(marker), 0o600); err != nil {
 				return err
 			}
 			return os.Truncate(out, 40000000)

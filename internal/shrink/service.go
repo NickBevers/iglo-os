@@ -33,6 +33,7 @@ type cached struct {
 	Modified time.Time `json:"modified"`
 	Probe    Probe     `json:"probe"`
 	Done     bool      `json:"done"`
+	Profile  string    `json:"profile,omitempty"`
 }
 type state struct {
 	Paused  bool                    `json:"paused"`
@@ -46,7 +47,8 @@ type state struct {
 	// only counts while the file keeps that identity.
 	AutoTried map[string]fileIdentity `json:"autoTried,omitempty"`
 	// Encoder is the paired remote encoder, with a hash of its token.
-	Encoder *pairedEncoder `json:"encoder,omitempty"`
+	Encoder                *pairedEncoder `json:"encoder,omitempty"`
+	UpscaleBackfillVersion int            `json:"upscaleBackfillVersion,omitempty"`
 }
 type Service struct {
 	Dir, Root, AdmissionDir string
@@ -70,6 +72,7 @@ type Service struct {
 	cancel         context.CancelFunc
 	active         string
 	scanMu         sync.Mutex
+	cacheRevision  uint64
 	// runCtx is the context of Run. A remote job finishes under it.
 	runCtx context.Context
 	// The paired encoder: a pending pairing code, when it last asked for
@@ -288,7 +291,11 @@ func (s *Service) openSource(p string) (parent, input *os.File, err error) {
 	rel := strings.Join(parts[1:], "/")
 	for i := 1; i < len(parts); i++ {
 		v, e := root.Lstat(strings.Join(parts[1:i+1], "/"))
-		if e != nil || v.Mode()&os.ModeSymlink != 0 {
+		if e != nil {
+			err = e
+			return
+		}
+		if v.Mode()&os.ModeSymlink != 0 {
 			err = ErrInvalid
 			return
 		}
@@ -313,30 +320,30 @@ func (s *Service) openSource(p string) (parent, input *os.File, err error) {
 	}
 	return
 }
-func (s *Service) checkSelection(p string) error {
+func (s *Service) checkSelection(p string) (fs.FileInfo, error) {
 	if ValidatePath(p) != nil {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 	root, err := os.OpenRoot(s.Root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer root.Close()
 	parts := strings.Split(p, "/")
 	for i := range parts {
 		v, err := root.Lstat(strings.Join(parts[:i+1], "/"))
 		if err != nil || v.Mode()&os.ModeSymlink != 0 {
-			return ErrInvalid
+			return nil, ErrInvalid
 		}
 	}
 	info, err := root.Stat(p)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() || strings.ToLower(filepath.Ext(p)) != ".mkv" {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
-	return nil
+	return info, nil
 }
 func (s *Service) Scan(ctx context.Context) error { return s.scan(ctx, "") }
 
@@ -351,9 +358,9 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 	cache := map[string]cached{}
 	s.mu.Lock()
 	paired := s.state.Encoder != nil
-	s.mu.Unlock()
+	revision := s.cacheRevision
+	completed := completedJobs(s.state.Jobs)
 	if prefix != "" {
-		s.mu.Lock()
 		for p, f := range s.files {
 			if p != prefix && !strings.HasPrefix(p, prefix+"/") {
 				files[p] = f
@@ -364,12 +371,18 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 				cache[p] = c
 			}
 		}
-		s.mu.Unlock()
 	}
+	s.mu.Unlock()
 	finish := func(err error) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.library.Scanning = false
+		if err == nil && revision != s.cacheRevision {
+			// A replacement or backfill recorded a newer file during the scan.
+			// Keep its cache and scan again before publishing a library view.
+			s.RequestScan()
+			return nil
+		}
 		s.library.ScannedAt = time.Now()
 		s.library.Error = ""
 		if err != nil {
@@ -382,6 +395,8 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 					s.state.Cache = old
 					err = saveErr
 					s.library.Error = saveErr.Error()
+				} else {
+					s.cacheRevision++
 				}
 			}
 			if err == nil {
@@ -451,12 +466,13 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 			s.mu.Lock()
 			c, ok := s.state.Cache[rel]
 			s.mu.Unlock()
-			matches := (fileIdentity{Bytes: c.Bytes, Inode: c.Inode, Modified: c.Modified}).matches(info)
-			if c.Done {
-				matches = (fileIdentity{Bytes: c.Bytes, Inode: c.Inode, Modified: c.Modified}).matchesResult(info)
+			matches := c.identity().matches(info)
+			durable := c.Done || c.Profile == Upscale || c.Probe.hasUpscaleTag()
+			if durable {
+				matches = c.identity().matchesResult(info)
 			}
 			// PQ probes cached before the HDR10+ check are probed once more.
-			if !ok || !matches || (!c.Done && !c.Modified.Equal(info.ModTime())) || (!c.Done && c.Probe.needsFrameCheck()) {
+			if !ok || !matches || (!durable && (!c.Modified.Equal(info.ModTime()) || c.Probe.needsFrameCheck())) {
 				s.probeMu.Lock()
 				probe, err := s.Inspect(ctx, f)
 				s.probeMu.Unlock()
@@ -479,9 +495,11 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 			if c.Inode == 0 {
 				c.Inode = fileInode(info)
 			}
-			if c.Done {
-				// Keep completed output marked done through CIFS attribute drift.
-				c.Modified = info.ModTime()
+			// Use the current mtime for history matches and CIFS result drift.
+			c.Modified = info.ModTime()
+			entry.Upscaled = ext == ".mkv" && c.knownUpscale(completed[rel])
+			if entry.Upscaled {
+				c.Done, c.Profile = true, Upscale
 			}
 			cache[rel] = c
 			v, err := c.Probe.Video()
@@ -599,27 +617,42 @@ func (s *Service) Submit(in Input) ([]Job, error) {
 	if !s.MountOK() {
 		return nil, errors.New("Videos share is unavailable")
 	}
+	selections := make(map[string]fs.FileInfo, len(in.Paths))
 	for _, p := range in.Paths {
-		if err := s.checkSelection(p); err != nil {
+		info, err := s.checkSelection(p)
+		if err != nil {
 			return nil, err
 		}
+		selections[p] = info
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.checkPendingPathsLocked(in.Paths); err != nil {
 		return nil, err
 	}
-	selected := map[string]bool{}
+	completed := completedJobs(s.state.Jobs)
+	paths := make([]string, 0, len(selections))
 	for _, p := range in.Paths {
-		for name, f := range s.files {
-			if name == p && ((in.Profile == Upscale && f.Upscalable) || (in.Profile != Upscale && f.Status == "ready")) {
-				selected[name] = true
-			}
+		info := selections[p]
+		if info == nil {
+			continue
 		}
-	}
-	paths := make([]string, 0, len(selected))
-	for p := range selected {
-		paths = append(paths, p)
+		delete(selections, p)
+		f := s.files[p]
+		c, cached := s.state.Cache[p]
+		eligible := (in.Profile == Upscale && f.Upscalable) || (in.Profile != Upscale && f.Status == "ready")
+		matches := c.identity().matches(info)
+		if c.Done || c.Profile == Upscale || c.Probe.hasUpscaleTag() {
+			matches = c.identity().matchesResult(info)
+		}
+		if !matches && (cached || eligible) {
+			s.RequestScan()
+			return nil, fmt.Errorf("refresh the library and select the files again. No files were queued because %q changed since the last scan", p)
+		}
+		c.Modified = info.ModTime()
+		if eligible && !f.Upscaled && !c.Done && !c.knownUpscale(completed[p]) {
+			paths = append(paths, p)
+		}
 	}
 	slices.Sort(paths)
 	paths = slices.DeleteFunc(paths, func(p string) bool {
@@ -898,11 +931,17 @@ func (s *Service) step(ctx context.Context) bool {
 func (s *Service) finish(ctx context.Context, job Job, result int64, err error) {
 	s.mu.Lock()
 	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.ID == job.ID })
-	job = s.state.Jobs[i]
 	if s.active == job.ID {
 		s.cancel = nil
 		s.active = ""
 	}
+	if i < 0 {
+		// The manager may already have acknowledged and cleared a done job.
+		s.mu.Unlock()
+		s.RequestScan()
+		return
+	}
+	job = s.state.Jobs[i]
 	if job.State != "cancelled" && job.State != "done" && !errors.Is(err, errSwapPending) {
 		switch {
 		case errors.Is(err, context.Canceled):
@@ -975,6 +1014,8 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 	}
 	s.mu.Lock()
 	sourceMatches := s.originalMatches(before, j)
+	entry := s.state.Cache[j.Path]
+	completed := completedJobs(s.state.Jobs)[j.Path]
 	s.mu.Unlock()
 	if !sourceMatches {
 		return fail(errChanged)
@@ -984,6 +1025,13 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 	s.probeMu.Unlock()
 	if err != nil {
 		return fail(err)
+	}
+	source := cached{Probe: probe, Modified: before.ModTime()}
+	if entry.identity().matchesResult(before) {
+		source.Profile = entry.Profile
+	}
+	if source.knownUpscale(completed) {
+		return fail(errors.New("source is already an upscale result"))
 	}
 	video, err := probe.Video()
 	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || (video.UHD() && j.Encoder == "") || (j.Profile == Upscale && (l == nil || !video.Upscalable())) || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {

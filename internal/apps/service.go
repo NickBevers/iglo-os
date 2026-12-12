@@ -276,12 +276,13 @@ type Service struct {
 	shrinkChanged chan struct{}
 	// autoShrinkWake starts an automatic pass after its setting changed, and
 	// autoLibrary tells a pass that the library changed during its scan.
-	autoShrinkWake chan struct{}
-	autoLibrary    chan struct{}
-	shrinkStatus   shrinkStatusCache
-	shrinkVMID     int
-	shrinkRescans  map[string]bool
-	libraryRefresh func(context.Context) error
+	autoShrinkWake  chan struct{}
+	autoLibrary     chan struct{}
+	shrinkStatus    shrinkStatusCache
+	shrinkVMID      int
+	shrinkRescans   map[string]bool
+	upscaleWarnings map[string]bool
+	libraryRefresh  func(context.Context) error
 
 	// descriptions, addresses and storages change rarely, so the Apps view
 	// keeps them for a minute. An operation that finishes forgets them.

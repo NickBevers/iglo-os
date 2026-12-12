@@ -20,11 +20,8 @@ func (i *AppInstaller) mediaLibrary(ctx context.Context, request MediaLibraryReq
 	if request.VMID < 100 || request.VMID > 999999999 {
 		return ErrInvalidContainer
 	}
-	if err := arr.ValidateLibraryPaths(request.Paths); err != nil {
+	if err := validateMediaLibraryPaths(command, request.Paths); err != nil {
 		return err
-	}
-	if command != "rescan" && command != "shrink-check" {
-		return errors.New("invalid library command")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -39,6 +36,21 @@ func (i *AppInstaller) mediaLibrary(ctx context.Context, request MediaLibraryReq
 	}
 	return nil
 }
+func validateMediaLibraryPaths(command string, paths []string) error {
+	switch command {
+	case "protect-upscale":
+		return arr.ValidateUpscalePaths(paths)
+	case "rescan", "shrink-check":
+		return arr.ValidateLibraryPaths(paths)
+	default:
+		return errors.New("invalid library command")
+	}
+}
+func (i *AppInstaller) ProtectUpscale(ctx context.Context, r MediaLibraryRequest) ([]arr.UpscaleProtectionResult, error) {
+	var out []arr.UpscaleProtectionResult
+	err := i.mediaLibrary(ctx, r, "protect-upscale", &out)
+	return out, err
+}
 func (i *AppInstaller) ShrinkCheck(ctx context.Context, r MediaLibraryRequest) ([]arr.ShrinkCheckResult, error) {
 	var out []arr.ShrinkCheckResult
 	err := i.mediaLibrary(ctx, r, "shrink-check", &out)
@@ -52,18 +64,21 @@ func (i *AppInstaller) RescanLibrary(ctx context.Context, r MediaLibraryRequest)
 func RegisterMediaLibrary(mux *http.ServeMux, i *AppInstaller) {
 	registerVideo(mux, i)
 	RegisterMediaRequests(mux, guestMediaRequest)
-	for _, command := range []string{"rescan", "shrink-check"} {
+	for _, command := range []string{"rescan", "shrink-check", "protect-upscale"} {
 		mux.HandleFunc("POST /v1/apps/media/"+command, func(w http.ResponseWriter, r *http.Request) {
 			var in MediaLibraryRequest
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10)).Decode(&in) != nil || in.VMID < 100 || in.VMID > 999999999 || arr.ValidateLibraryPaths(in.Paths) != nil {
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10)).Decode(&in) != nil || in.VMID < 100 || in.VMID > 999999999 || validateMediaLibraryPaths(command, in.Paths) != nil {
 				http.Error(w, "invalid media library request", 400)
 				return
 			}
 			var out any
 			var err error
-			if command == "rescan" {
+			switch command {
+			case "protect-upscale":
+				out, err = i.ProtectUpscale(r.Context(), in)
+			case "rescan":
 				out, err = i.RescanLibrary(r.Context(), in)
-			} else {
+			default:
 				out, err = i.ShrinkCheck(r.Context(), in)
 			}
 			if err != nil {
@@ -83,5 +98,11 @@ func (c *Client) ShrinkCheck(ctx context.Context, r MediaLibraryRequest) ([]arr.
 func (c *Client) RescanLibrary(ctx context.Context, r MediaLibraryRequest) ([]arr.RescanResult, error) {
 	var out []arr.RescanResult
 	err := c.do(ctx, "POST", "/v1/apps/media/rescan", r, &out)
+	return out, err
+}
+
+func (c *Client) ProtectUpscale(ctx context.Context, r MediaLibraryRequest) ([]arr.UpscaleProtectionResult, error) {
+	var out []arr.UpscaleProtectionResult
+	err := c.do(ctx, "POST", "/v1/apps/media/protect-upscale", r, &out)
 	return out, err
 }

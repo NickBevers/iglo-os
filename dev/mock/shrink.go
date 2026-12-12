@@ -120,6 +120,11 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		f.ReadAt(marker, 0)
 		uhd := make([]byte, len(mockUHDMarker))
 		f.ReadAt(uhd, 0)
+		upscale := make([]byte, len(mockUpscaleMarker))
+		f.ReadAt(upscale, 0)
+		if string(upscale) == mockUpscaleMarker {
+			p.Format.Tags = map[string]string{"IGLO_PROFILE": shrink.Upscale}
+		}
 		if strings.Contains(f.Name(), "uhd.mkv") || string(uhd) == mockUHDMarker {
 			video.Width, video.Height = 3840, 2160
 		}
@@ -167,7 +172,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 	h := s.Handler()
 	fake := newFakeEncoder(s)
 	mux.HandleFunc("POST /v1/inbox/{vmid}/remote/pairing", fake.pairingRoute)
-	for _, route := range []struct{ method, target string }{{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"}, {"POST", "/shrink/local/{id}"}, {"DELETE", "/remote"}} {
+	for _, route := range []struct{ method, target string }{{"GET", "/library"}, {"POST", "/library/scan"}, {"GET", "/shrink"}, {"POST", "/shrink"}, {"PUT", "/shrink/settings"}, {"POST", "/shrink/clear"}, {"POST", "/shrink/cancel/{id}"}, {"POST", "/shrink/rescanned/{id}"}, {"POST", "/shrink/upscale-backfill/prepare"}, {"POST", "/shrink/upscale-backfill"}, {"POST", "/shrink/local/{id}"}, {"DELETE", "/remote"}} {
 		mux.HandleFunc(route.method+" /v1/inbox/{vmid}"+route.target, func(w http.ResponseWriter, r *http.Request) {
 			clone := r.Clone(r.Context())
 			u := *r.URL
@@ -176,11 +181,15 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 			h.ServeHTTP(w, clone)
 		})
 	}
-	for _, command := range []string{"shrink-check", "rescan"} {
+	for _, command := range []string{"shrink-check", "rescan", "protect-upscale"} {
 		mux.HandleFunc("POST /v1/apps/media/"+command, func(w http.ResponseWriter, r *http.Request) {
 			var request agent.MediaLibraryRequest
 			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10)).Decode(&request) != nil || request.VMID < 100 || request.VMID > 999999999 || arr.ValidateLibraryPaths(request.Paths) != nil {
 				http.Error(w, "invalid library request", 400)
+				return
+			}
+			if command == "protect-upscale" && arr.ValidateUpscalePaths(request.Paths) != nil {
+				http.Error(w, "invalid upscale paths", 400)
 				return
 			}
 			if command == "shrink-check" {
@@ -213,6 +222,19 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 					}
 					rescans = append(rescans, arr.RescanResult{App: "sonarr", ID: 1, Path: title})
 				}
+				switch title {
+				case "anime-movies/Film to upscale (1988)", "anime-movies/My Neighbor Totoro (1988) [tmdbid-8392]",
+					"anime-movies/Spirited Away (2001) [tmdbid-129]":
+					check.State, check.Reason, check.App = "ok", "", "radarr"
+					check.ProfileID = 1
+					check.ID = 3
+					if title == "anime-movies/My Neighbor Totoro (1988) [tmdbid-8392]" {
+						check.ID = 8392
+					} else if title == "anime-movies/Spirited Away (2001) [tmdbid-129]" {
+						check.ID = 129
+					}
+					rescans = append(rescans, arr.RescanResult{App: "radarr", ID: check.ID, Path: title})
+				}
 				if title == "anime/Size scored title" {
 					check.State = "refused"
 					check.App = "sonarr"
@@ -222,9 +244,17 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 				}
 				checks = append(checks, check)
 			}
-			if command == "shrink-check" {
+			switch command {
+			case "shrink-check":
 				writeJSON(w, checks)
-			} else {
+			case "protect-upscale":
+				slog.Info("mock media protect upscale", "paths", request.Paths)
+				results := make([]arr.UpscaleProtectionResult, 0, len(checks))
+				for _, check := range checks {
+					results = append(results, arr.UpscaleProtectionResult{App: check.App, ID: check.ID, Path: check.Path, Paths: check.Paths})
+				}
+				writeJSON(w, results)
+			case "rescan":
 				slog.Info("mock media rescan", "paths", request.Paths)
 				writeJSON(w, rescans)
 			}

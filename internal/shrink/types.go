@@ -76,6 +76,8 @@ type File struct {
 	// Upscalable is set for an SDR file of at most 1080p that the paired
 	// encoder can upscale to 4K.
 	Upscalable bool `json:"upscalable,omitempty"`
+	// Upscaled marks a known upscale result even if the cached status is stale.
+	Upscaled bool `json:"upscaled,omitempty"`
 }
 type Folder struct {
 	Path    string   `json:"path"`

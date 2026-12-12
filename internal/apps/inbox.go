@@ -3,8 +3,11 @@ package apps
 import (
 	"context"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"iglo/internal/events"
@@ -196,13 +199,60 @@ func (s *Service) WatchInbox(ctx context.Context) {
 		}
 		schedule(delay)
 	}
+	backfill, canBackfill := s.Agent.(upscaleBackfillAgent)
+	var backfillVMID int
+	var backfillInFlight bool
+	var backfillRetry shrinkRetry
+	type backfillResult struct {
+		vmid      int
+		installed bool
+		err       error
+	}
+	backfillDone := make(chan backfillResult, 1)
+	var backfillWork sync.WaitGroup
+	defer backfillWork.Wait()
+	tryBackfill := func() {
+		if !canBackfill || backfillInFlight || guest.Status != "running" || guest.VMID == backfillVMID || backfillRetry.remaining() > 0 {
+			return
+		}
+		backfillInFlight = true
+		vmid := guest.VMID
+		backfillWork.Go(func() {
+			c, cancel := context.WithTimeout(ctx, 3*time.Minute)
+			defer cancel()
+			_, media, err := s.runningApp(c, "media", "media")
+			installed := !errors.Is(err, ErrNotInstalled)
+			if err == nil {
+				err = s.backfillUpscales(c, backfill, vmid, media.VMID)
+			}
+			backfillDone <- backfillResult{vmid: vmid, installed: installed, err: err}
+		})
+	}
 	update()
+	tryBackfill()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-look.C:
 			update()
+			tryBackfill()
+		case result := <-backfillDone:
+			backfillInFlight = false
+			if result.vmid != guest.VMID {
+				backfillRetry = shrinkRetry{}
+				tryBackfill()
+				continue
+			}
+			if !result.installed {
+				continue
+			}
+			if result.err != nil {
+				backfillRetry.failed(s.Logger, fmt.Errorf("upscale backfill: %w", result.err))
+				continue
+			}
+			backfillRetry.recovered(s.Logger)
+			backfillVMID = result.vmid
 		case <-s.shrinkWake:
 			inspect(true, false)
 		case <-s.shrinkChanged:

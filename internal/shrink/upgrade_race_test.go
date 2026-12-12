@@ -142,3 +142,14 @@ func TestRenameNoReplace(t *testing.T) {
 		t.Fatal("successful rename kept source", err)
 	}
 }
+
+func TestSubmitReportsSelectionChangedSinceScan(t *testing.T) {
+	s, rel := fixture(t)
+	if err := os.Truncate(filepath.Join(s.Root, rel), 500000000); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := s.Submit(Input{Paths: []string{rel}, Profile: "high", Confirm: "replace-originals"})
+	if err == nil || !strings.Contains(err.Error(), "refresh the library") || len(jobs) != 0 || len(s.Status().Jobs) != 0 {
+		t.Fatal(jobs, err, s.Status())
+	}
+}
