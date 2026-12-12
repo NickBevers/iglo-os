@@ -591,7 +591,7 @@ func TestRemoteCompletionDuringLibraryScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := restart.state.Cache[f.p]
-	if !entry.Done || entry.Profile != job.Profile || entry.identity() != identifyFile(info) || done.ResultBytes != info.Size() {
+	if !entry.Done || entry.Profile != job.Profile || !entry.identity().same(identifyFile(info)) || done.ResultBytes != info.Size() {
 		t.Fatal(entry, done, info)
 	}
 }

@@ -47,6 +47,13 @@ func (c cached) identity() fileIdentity {
 	return fileIdentity{Bytes: c.Bytes, Inode: c.Inode, Modified: c.Modified}
 }
 
+// same compares two identities by value. A time read back from JSON is in UTC
+// while one from stat is in the local zone, so == can differ for the same
+// instant.
+func (id fileIdentity) same(other fileIdentity) bool {
+	return id.Bytes == other.Bytes && id.Inode == other.Inode && id.Modified.Equal(other.Modified)
+}
+
 func (id fileIdentity) matches(info fs.FileInfo) bool {
 	if info == nil || info.Size() != id.Bytes || inodeChanged(id.Inode, fileInode(info)) {
 		return false

@@ -188,7 +188,7 @@ func (s *Service) recordBackfill(revision uint64, repairs map[string]cached) err
 	var updated map[string]cached
 	for rel, entry := range repairs {
 		existing := s.state.Cache[rel]
-		if existing.Done && existing.Profile == Upscale && existing.identity() == entry.identity() {
+		if existing.Done && existing.Profile == Upscale && existing.identity().same(entry.identity()) {
 			continue
 		}
 		if updated == nil {
