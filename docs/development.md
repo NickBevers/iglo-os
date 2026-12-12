@@ -97,9 +97,21 @@ to deploy without the library on purpose.
 After upgrading Iglo-OS with a bundle that includes the library, use **Update**
 on the Music app to install it in the existing Music container. New Music
 installs start it alongside the worker. Point the Pi player at the Music
-container on port 8790. The worker keeps its API on container loopback port
-8788. Keep the library port on a trusted network. If you configure a library
+container: port 8792 with the fingerprint below, or plain HTTP on port 8790.
+The worker keeps its API on container loopback port
+8788. Keep the library ports on a trusted network. If you configure a library
 token, give it to the Pi player.
+
+The library also serves HTTPS on port 8792 with its own key. The Android app
+only uses this port, and the Pi player uses it when it has a fingerprint. To
+read the fingerprint, run this in the Music container:
+
+```sh
+runuser -u iglo-music -- iglo-music-library -fingerprint -data /var/lib/iglo-music-library
+```
+
+The key lives in the service's state folder and survives updates. The service
+only accepts home network addresses, so a phone on Tailscale is refused.
 
 ## Deploy to your server
 

@@ -5,11 +5,13 @@ Wants=network-online.target
 RequiresMountsFor=/data/music
 
 [Service]
-ExecStart=/usr/local/bin/iglo-music-library -library /data/music/audio -playlists /data/music/playlists -data /var/lib/iglo-music-library -listen :8790
+ExecStart=/usr/local/bin/iglo-music-library -library /data/music/audio -playlists /data/music/playlists -data /var/lib/iglo-music-library -listen :8790 -listen-tls :8792
 User=iglo-music
 Group=iglo-music
 StateDirectory=iglo-music-library
 StateDirectoryMode=0700
+# The state folder holds the HTTPS key the phone and the Pi pin. systemd keeps it
+# across updates, so the key stays the same.
 Restart=on-failure
 RestartSec=3s
 CPUQuota=100%
