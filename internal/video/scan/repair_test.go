@@ -271,7 +271,7 @@ func TestArtworkRevisionUsesSourceFingerprint(t *testing.T) {
 		file, revision, err := f.store.OpenArtwork(t.Context(), f.scope, item.ID, "primary")
 		check(t, err)
 		check(t, file.Close())
-		return revision
+		return revision.Advertised
 	}
 	first := readRevision()
 	if first != item.Artwork[0].Revision {

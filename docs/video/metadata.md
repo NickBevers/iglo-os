@@ -53,9 +53,60 @@ come from `poster` or `folder`. For a film, a matching
 `<filename>-thumb`. A season can use its own folder poster or
 `season01-poster` in the show folder. Backdrops use `fanart` or
 `backdrop`, with matching filename art preferred for individual media.
-Missing art leaves an empty artwork list. Images can be up to 4096 by
-4096 pixels, at most 8192 pixels on a side and at most 20 MB. Larger
-files are refused as missing art.
+Images can be up to 4096 by 4096 pixels, at most 8192 pixels on a side
+and at most 20 MB. Larger files are refused as missing art.
+
+A season without a poster uses the series poster. An episode without a
+thumbnail can use a generated frame from its media. If a frame is
+pending or unavailable, the episode uses the series backdrop, then its
+season poster, then its series poster. Inherited artwork comes from the
+item's own library. The next scan switches to the item's own artwork
+when it finds a new sidecar. If no image is available, the artwork list
+is empty.
+
+After a scan, one background worker grabs frames for episodes with
+known source bounds. It seeks a third of the way into the episode's
+own interval, including when episodes share a file. FFmpeg keeps the
+keyframe at or before that point if it falls in the episode. If
+`skip_frame nokey` is unavailable, sources wider than 1920 pixels or
+with unknown width fall through to inherited artwork. The worker skips
+shared files with unknown episode intervals, HDR formats, and sources
+marked with PQ or HLG transfer. It runs FFmpeg at low priority with a
+20 second timeout and waits 30 seconds from the end of the last playback
+stream before resuming. FFmpeg uses the binary beside the configured
+`ffprobe` path or finds `ffmpeg` on PATH. A decode failure retries only
+after the file revision changes. Timeouts and interrupted grabs can
+retry on the next pass.
+
+Video stores JPEG frames up to 1280 pixels wide in `frames/` in its
+data directory, normally `/var/lib/iglo-video`. Each frame is limited
+to 2 MiB. The worker cleans up frames for removed or changed media and
+episodes that gained a thumbnail. It stops generating when there is
+less than 2 MiB left in its 64 MiB budget. If a frame file disappears
+before cleanup, the artwork route can serve inherited artwork immediately.
+Frame options were checked against FFmpeg 7.1.6 for Debian 13 on
+2026-12-12.
+[Debian package](https://packages.debian.org/source/trixie/ffmpeg)
+[FFmpeg options](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/doc/ffmpeg.texi)
+[FFmpeg decoder options](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/libavcodec/options_table.h#L250-L259)
+[FFmpeg file descriptor protocol](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/doc/protocols.texi)
+[FFmpeg scale filter](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/doc/filters.texi)
+
+After frame generation, the same worker prepares JPEG variants at widths
+160, 320, 640 and 1280 for advertised primary and backdrop artwork. It
+uses the same decode limits as artwork requests. The worker decodes one
+width at a time, skips cached variants and gives artwork requests
+priority when they need a decode slot.
+
+The existing `artwork-cache/` directory in Video's data directory
+persists across restarts and holds up to 256 MiB. Artwork with the same
+source bytes and width shares a cache file. Inherited artwork still has
+its own advertised revision and ETag. For 400 distinct images and four
+widths, the budget fits all variants if they average about 164 KiB each
+or less.
+Warming stops when the next variant would exceed the budget. It keeps
+existing cached entries. An on demand request can still generate a
+missing variant and evict the least recently used entry.
 
 **Connect Sonarr and Radarr** lets the two apps write Kodi sidecars beside
 the media using their existing metadata. Radarr writes `poster.jpg`,

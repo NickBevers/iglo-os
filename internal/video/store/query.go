@@ -167,7 +167,6 @@ func readItem(rows interface{ Scan(...any) error }) (video.Item, error) {
 		viewer.LastPlayedAt = timePtr(played)
 		item.Viewer = &viewer
 	}
-	item.Revision = video.Revision("ir", item)
 	return item, nil
 }
 
@@ -201,6 +200,9 @@ func readPageItems(ctx context.Context, tx *sql.Tx, scope Scope, ids []string, v
 	})
 	if err == nil && len(items) != len(ids) {
 		err = video.ErrCursorExpired
+	}
+	if err == nil {
+		err = attachArtwork(ctx, tx, items, &version)
 	}
 	return items, err
 }
@@ -275,7 +277,11 @@ func (s *Store) Item(ctx context.Context, scope Scope, id string) (Detail, error
 		if err != nil {
 			return err
 		}
-		detail = Detail{State: state, Item: item}
+		items := []video.Item{item}
+		if err := attachArtwork(ctx, tx, items, nil); err != nil {
+			return err
+		}
+		detail = Detail{State: state, Item: items[0]}
 		detail.Revision = video.Revision("dr", detail)
 		return nil
 	})

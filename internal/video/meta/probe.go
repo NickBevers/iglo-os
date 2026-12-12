@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/text/language"
@@ -48,9 +49,11 @@ type Prober interface {
 }
 
 type FFProbe struct {
-	binary  string
-	timeout time.Duration
-	slots   chan struct{}
+	binary      string
+	timeout     time.Duration
+	slots       chan struct{}
+	frameMu     sync.Mutex
+	frameOption *bool
 }
 
 func NewFFProbe(binary string, timeout time.Duration, concurrency int) *FFProbe {

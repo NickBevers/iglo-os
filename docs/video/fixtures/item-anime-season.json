@@ -10,7 +10,13 @@
     "duration_ms": null,
     "added_at": "2026-12-09T18:00:00Z",
     "revision": "ir_D1h7",
-    "artwork": [],
+    "artwork": [
+      {
+        "kind": "primary",
+        "revision": "ar_S7k3",
+        "inherited_from": "series"
+      }
+    ],
     "numbering": {
       "series_id": "it_N8a5",
       "season_number": 2,

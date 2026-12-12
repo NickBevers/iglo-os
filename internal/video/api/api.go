@@ -54,6 +54,9 @@ type Server struct {
 	starts, proofs, approvals, controlFailures limiter
 	artworkSlots                               chan struct{}
 	artworkCache                               artworkCache
+	artworkMu                                  sync.Mutex
+	artworkForeground                          int
+	cancelArtworkWarm                          context.CancelFunc
 
 	// Serializes store operations that also change ownership of handles.
 	mutation sync.Mutex
@@ -88,6 +91,7 @@ func New(c Config) (*Server, error) {
 		artworkCache: artworkCache{dir: filepath.Join(filepath.Dir(c.DatabasePath), "artwork-cache"), limit: 256 << 20},
 	}
 	s.routes()
+	s.scanner.SetArtworkWarmer(s.warmArtwork)
 	return s, nil
 }
 

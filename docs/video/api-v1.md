@@ -357,8 +357,23 @@ Up both sort first by the containing season's position, then by episode
 or absolute number as applicable, and finally by item ID.
 
 Artwork references have `kind` and `revision`. Primary art can be a
-poster or a still. Backdrop selects the first wide image. Missing art is an
-empty array when there is no image, and permits a local placeholder.
+poster or a still. Backdrop selects the first wide image. A season without
+its own primary uses its series poster. An episode uses its own thumbnail
+first, then a frame from its media, its series backdrop, its season
+poster, or its series poster. If the frame is pending, unavailable or
+skipped for HDR, the API uses the next available image. Only ancestors
+in the same library can supply inherited artwork.
+
+A frame has kind `primary` and `generated: true`. An inherited
+entry has kind `primary` and `inherited_from` set to `series` or
+`season`, the kind of item that supplies the image. Own artwork omits
+both fields. The artwork revision changes when the effective source or
+its image changes. A frame revision also changes when the media file
+revision changes. An item switches to its own artwork on the next scan
+that finds it. When no image is available the artwork array is empty,
+and the client can show a local placeholder.
+
+Request a frame or inherited image using the child item ID and `primary`.
 The artwork route returns a JPEG with aspect ratio preserved. It never
 upscales. The requested width and twice that width are the maximum width
 and height, respectively. A TV can request width 320 for catalogue cards

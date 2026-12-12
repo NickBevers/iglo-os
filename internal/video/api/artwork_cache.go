@@ -83,26 +83,50 @@ func (c *artworkCache) open(key string) (*os.File, int64) {
 }
 
 func (c *artworkCache) put(key string, data []byte) {
+	c.write(key, data, true)
+}
+
+func (c *artworkCache) has(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.init() {
+		return false
+	}
+	_, exists := c.entries[key]
+	return exists
+}
+
+func (c *artworkCache) hasRoom() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.init() && c.total < c.limit
+}
+
+func (c *artworkCache) write(key string, data []byte, evict bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	size := int64(len(data))
 	if size > c.limit || !c.init() {
-		return
+		return false
 	}
-	if _, exists := c.entries[key]; exists || !c.makeRoom(size) {
-		return
+	if _, exists := c.entries[key]; exists {
+		return true
+	}
+	if c.total+size > c.limit && (!evict || !c.makeRoom(size)) {
+		return false
 	}
 	file, err := os.CreateTemp(c.dir, ".pending-")
 	if err != nil {
-		return
+		return false
 	}
 	defer os.Remove(file.Name())
 	_, writeErr := file.Write(data)
 	if errors.Join(writeErr, file.Close()) != nil || os.Rename(file.Name(), c.path(key)) != nil {
-		return
+		return false
 	}
 	c.entries[key] = artworkEntry{size: size, access: time.Now()}
 	c.total += size
+	return true
 }
 
 func (c *artworkCache) makeRoom(size int64) bool {

@@ -163,6 +163,7 @@ type oldItem struct {
 	start, end           sql.NullInt64
 	reason               string
 	artwork              map[string]oldArtwork
+	frame                frameRecord
 }
 
 type oldArtwork struct {
@@ -221,12 +222,15 @@ func readCatalogue(ctx context.Context, tx *sql.Tx, library string) (catalogue, 
 		return c, err
 	}
 	err = eachRow(ctx, tx, `
-		SELECT id,COALESCE(file_id,''),identity,active,data,order_group,order_number,whole_file,source_start,source_end,unplayable
-		FROM items WHERE library_id=?
+		SELECT i.id,COALESCE(i.file_id,''),i.identity,i.active,i.data,i.order_group,i.order_number,i.whole_file,
+			i.source_start,i.source_end,i.unplayable,COALESCE(e.file_revision,''),COALESCE(e.revision,''),
+			e.source_start,e.source_end
+		FROM items i LEFT JOIN episode_frames e ON e.item_id=i.id WHERE i.library_id=?
 	`, []any{library}, func(rows *sql.Rows) error {
 		var i oldItem
 		if err := rows.Scan(&i.id, &i.fileID, &i.identity, &i.active, &i.data, &i.group, &i.number,
-			&i.whole, &i.start, &i.end, &i.reason); err != nil {
+			&i.whole, &i.start, &i.end, &i.reason, &i.frame.fileRevision, &i.frame.revision,
+			&i.frame.start, &i.frame.end); err != nil {
 			return dbError(err)
 		}
 		if err := decode(i.data, &i.item); err != nil {
@@ -449,7 +453,7 @@ func publish(ctx context.Context, tx *sql.Tx, library, previous string, c catalo
 		}
 	}
 	for _, input := range update.Parents {
-		item, err := p.saveItem(input, c.parents[input.Identity], "", nil, nil, "", false)
+		item, err := p.saveItem(input, c.parents[input.Identity], "", "", nil, nil, "", false)
 		if err != nil {
 			return err
 		}
@@ -458,7 +462,7 @@ func publish(ctx context.Context, tx *sql.Tx, library, previous string, c catalo
 	p.corrections = p.numberingCorrections(c, update.Files, matches)
 	for idx, file := range update.Files {
 		old := matches[idx]
-		id, err := p.saveFile(file, old)
+		id, revision, err := p.saveFile(file, old)
 		if err != nil {
 			return err
 		}
@@ -470,7 +474,7 @@ func publish(ctx context.Context, tx *sql.Tx, library, previous string, c catalo
 				candidates = append(candidates, c.itemsByFile[atPath.id]...)
 			}
 		}
-		if err := p.saveEpisodes(file, id, candidates, old.path == file.Path || old.id == ""); err != nil {
+		if err := p.saveEpisodes(file, id, revision, candidates, old.path == file.Path || old.id == ""); err != nil {
 			return err
 		}
 	}
@@ -507,13 +511,13 @@ func (p *publisher) retire(item oldItem) error {
 	return nil
 }
 
-func (p *publisher) saveFile(f ScanFile, old oldFile) (string, error) {
+func (p *publisher) saveFile(f ScanFile, old oldFile) (string, string, error) {
 	if !safeRelative(f.Path) {
-		return "", video.ErrInvalidRequest
+		return "", "", video.ErrInvalidRequest
 	}
 	for _, track := range f.Subtitles {
 		if !safeRelative(track.Path) {
-			return "", video.ErrInvalidRequest
+			return "", "", video.ErrInvalidRequest
 		}
 	}
 	id := old.id
@@ -528,7 +532,7 @@ func (p *publisher) saveFile(f ScanFile, old oldFile) (string, error) {
 		Display   *meta.VideoDisplay `json:",omitempty"`
 	}{f.Path, f.Fingerprint, f.Probe, f.Subtitles, f.Probe.VideoDisplay})
 	if old.active && old.revision == revision {
-		return id, nil
+		return id, revision, nil
 	}
 	p.changed = true
 	var display any
@@ -542,29 +546,29 @@ func (p *publisher) saveFile(f ScanFile, old oldFile) (string, error) {
 		revision=excluded.revision,probe=excluded.probe,video_display=excluded.video_display,active=1
 	`, id, p.library, f.Path, f.Identity, f.Size, f.MTime, revision, encode(f.Probe), display)
 	if err != nil {
-		return "", dbError(err)
+		return "", "", dbError(err)
 	}
 	if _, err := p.tx.ExecContext(p.ctx, `
 		INSERT INTO old_subtitle_links(id,file_id,revision,retired)
 		SELECT id,file_id,revision,unixepoch() FROM subtitle_links WHERE file_id=?
 	`, id); err != nil {
-		return "", dbError(err)
+		return "", "", dbError(err)
 	}
 	if _, err := p.tx.ExecContext(p.ctx, "DELETE FROM subtitle_links WHERE file_id=?", id); err != nil {
-		return "", dbError(err)
+		return "", "", dbError(err)
 	}
 	if _, err := p.tx.ExecContext(p.ctx, "DELETE FROM tracks WHERE file_id=?", id); err != nil {
-		return "", dbError(err)
+		return "", "", dbError(err)
 	}
 	if f.Probe.Media != nil {
 		for _, track := range f.Probe.Media.AudioTracks {
 			if err := p.track(id, "audio", track, ""); err != nil {
-				return "", err
+				return "", "", err
 			}
 		}
 		for _, track := range f.Probe.Media.SubtitleTracks {
 			if err := p.track(id, "subtitle", track, ""); err != nil {
-				return "", err
+				return "", "", err
 			}
 		}
 	}
@@ -577,13 +581,13 @@ func (p *publisher) saveFile(f ScanFile, old oldFile) (string, error) {
 		subtitle.ID = video.NewID("sub")
 		if _, err := p.tx.ExecContext(p.ctx, "INSERT INTO subtitle_links(id,file_id,revision,source_revision) VALUES(?,?,?,?)",
 			subtitle.ID, id, revision, subtitle.Revision); err != nil {
-			return "", dbError(err)
+			return "", "", dbError(err)
 		}
 		if err := p.track(id, "subtitle", subtitle.Track, subtitle.Path); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
-	return id, nil
+	return id, revision, nil
 }
 
 func (p *publisher) track(file, kind string, track video.Track, path string) error {
@@ -610,7 +614,7 @@ func validSplit(media *video.Media, boundaries []video.Boundary, count int) bool
 	return true
 }
 
-func (p *publisher) saveEpisodes(f ScanFile, id string, candidates []oldItem, samePath bool) error {
+func (p *publisher) saveEpisodes(f ScanFile, id, revision string, candidates []oldItem, samePath bool) error {
 	inputs := slices.Clone(f.Items)
 	slices.SortStableFunc(inputs, func(a, b ScanItem) int {
 		ag, an := itemOrder(a)
@@ -685,7 +689,7 @@ func (p *publisher) saveEpisodes(f ScanFile, id string, candidates []oldItem, sa
 		if reason != "" {
 			start, end = nil, nil
 		}
-		if _, err := p.saveItem(input, old, id, start, end, reason, whole); err != nil {
+		if _, err := p.saveItem(input, old, id, revision, start, end, reason, whole); err != nil {
 			return err
 		}
 	}
@@ -711,7 +715,7 @@ func itemOrder(input ScanItem) (int, int) {
 	return group, number
 }
 
-func (p *publisher) saveItem(input ScanItem, old oldItem, file string, start, end *int64, reason string, whole bool) (video.Item, error) {
+func (p *publisher) saveItem(input ScanItem, old oldItem, file, fileRevision string, start, end *int64, reason string, whole bool) (video.Item, error) {
 	item := video.Item{ID: old.id, LibraryID: p.library, Kind: input.Kind, AddedAt: old.item.AddedAt, Metadata: input.Metadata,
 		Artwork: make([]video.Artwork, 0, len(input.Artwork))}
 	if item.ID == "" {
@@ -724,6 +728,11 @@ func (p *publisher) saveItem(input ScanItem, old oldItem, file string, start, en
 			return item, video.ErrInvalidRequest
 		}
 		item.Artwork = append(item.Artwork, art.Artwork)
+	}
+	if input.Kind == video.EpisodeItem && !whole && reason == "" && primaryArtwork(item).Kind == "" &&
+		old.frame.revision != "" && old.frame.fileRevision == fileRevision &&
+		old.frame.start == nullableInt(start) && old.frame.end == nullableInt(end) {
+		item.Artwork = slices.Insert(item.Artwork, 0, generatedArtwork(old.frame.revision))
 	}
 	group, number := itemOrder(input)
 	if input.Kind == video.SeasonItem || input.Kind == video.EpisodeItem {

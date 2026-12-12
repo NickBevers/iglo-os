@@ -23,6 +23,7 @@ type Store struct {
 	db           *sql.DB
 	reader       *sql.DB
 	mediaRoot    string
+	framesDir    string
 	requireMount bool
 	cursorMu     sync.Mutex
 	cursors      map[string]cursor
@@ -65,7 +66,8 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 		return nil, errors.New("open video database")
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, mediaRoot: opts.MediaRoot, requireMount: opts.RequireMount, cursors: make(map[string]cursor), firstPages: make(map[string]*lease)}
+	s := &Store{db: db, mediaRoot: opts.MediaRoot, framesDir: filepath.Join(filepath.Dir(path), "frames"),
+		requireMount: opts.RequireMount, cursors: make(map[string]cursor), firstPages: make(map[string]*lease)}
 	if err := s.migrate(ctx); err != nil {
 		db.Close()
 		return nil, err
@@ -252,6 +254,14 @@ BEGIN
  INSERT INTO progress_history SELECT old.viewer_id,old.item_id,version,unixepoch(),
   old.watched,old.resume,old.last_played FROM catalogue_version;
 END;
+`, `
+CREATE TABLE episode_frames (
+ item_id TEXT PRIMARY KEY NOT NULL REFERENCES items(id),
+ file_revision TEXT NOT NULL, source_start INTEGER NOT NULL, source_end INTEGER NOT NULL,
+ revision TEXT NOT NULL
+);
+CREATE INDEX episode_frame_candidates ON items(id)
+ WHERE active AND kind='episode' AND source_end>source_start AND NOT whole_file AND unplayable='';
 `}
 
 func (s *Store) migrate(ctx context.Context) error {

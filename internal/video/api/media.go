@@ -39,6 +39,8 @@ func (s *Server) stream(r *request) error {
 		req.Header.Set("Range", rangeValue)
 	}
 	if r.Method == http.MethodGet && size > 0 && !outside {
+		endStream := s.scanner.StreamStarted()
+		defer endStream()
 		var first [1]byte
 		if _, err := media.file.ReadAt(first[:], start); err != nil {
 			if media.closed.Load() {
