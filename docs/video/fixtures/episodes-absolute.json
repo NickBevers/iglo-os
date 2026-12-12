@@ -1,0 +1,60 @@
+{
+  "state": "ok",
+  "items": [
+    {
+      "id": "it_Z7n4",
+      "library_id": "lb_W2p9",
+      "kind": "episode",
+      "title": "Kite Observatory: Night Flight",
+      "year": null,
+      "synopsis": null,
+      "duration_ms": 1440000,
+      "added_at": "2026-12-11T18:10:00Z",
+      "revision": "ir_Z7n4",
+      "artwork": [],
+      "numbering": {
+        "series_id": "it_N8a5",
+        "series_title": "Kite Observatory",
+        "season_id": "it_Q8s2",
+        "season_number": null,
+        "episode_number": null,
+        "absolute_number": 99,
+        "special": false
+      },
+      "viewer": {
+        "watched": true,
+        "resume_ms": 0,
+        "last_played_at": "2026-12-11T18:40:00Z"
+      }
+    },
+    {
+      "id": "it_A5y2",
+      "library_id": "lb_W2p9",
+      "kind": "episode",
+      "title": "Kite Observatory: Open Sky",
+      "year": null,
+      "synopsis": null,
+      "duration_ms": 1440000,
+      "added_at": "2026-12-11T18:10:00Z",
+      "revision": "ir_A5y2",
+      "artwork": [],
+      "numbering": {
+        "series_id": "it_N8a5",
+        "series_title": "Kite Observatory",
+        "season_id": "it_Q8s2",
+        "season_number": null,
+        "episode_number": null,
+        "absolute_number": 100,
+        "special": false
+      },
+      "viewer": {
+        "watched": false,
+        "resume_ms": 0,
+        "last_played_at": null
+      }
+    }
+  ],
+  "revision": "lr_Q9f2",
+  "snapshot": "cs_A9p4",
+  "next_cursor": null
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "pairing_conflict",
+    "message": "This challenge already has a different approval."
+  }
+}

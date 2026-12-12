@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "pairing_not_found",
+    "message": "The pairing challenge was not found."
+  }
+}

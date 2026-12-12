@@ -1,0 +1,66 @@
+{
+  "state": "ok",
+  "items": [
+    {
+      "id": "it_T4q2",
+      "library_id": "lb_W2p9",
+      "kind": "episode",
+      "title": "Kite Observatory: First Signal",
+      "year": null,
+      "synopsis": null,
+      "duration_ms": 1440000,
+      "added_at": "2026-12-10T18:30:00Z",
+      "revision": "ir_T4q2",
+      "artwork": [],
+      "numbering": {
+        "series_id": "it_N8a5",
+        "series_title": "Kite Observatory",
+        "season_id": "it_D1h7",
+        "season_number": 2,
+        "episode_number": 1,
+        "absolute_number": 12,
+        "special": false
+      },
+      "viewer": {
+        "watched": true,
+        "resume_ms": 0,
+        "last_played_at": "2026-12-09T18:00:00Z"
+      },
+      "provider_ids": {
+        "tvdb": "900004"
+      }
+    },
+    {
+      "id": "it_R7z3",
+      "library_id": "lb_W2p9",
+      "kind": "episode",
+      "title": "Kite Observatory: Second Signal",
+      "year": null,
+      "synopsis": null,
+      "duration_ms": 1440000,
+      "added_at": "2026-12-10T18:30:00Z",
+      "revision": "ir_R7z3",
+      "artwork": [],
+      "numbering": {
+        "series_id": "it_N8a5",
+        "series_title": "Kite Observatory",
+        "season_id": "it_D1h7",
+        "season_number": 2,
+        "episode_number": 2,
+        "absolute_number": 13,
+        "special": false
+      },
+      "viewer": {
+        "watched": false,
+        "resume_ms": 0,
+        "last_played_at": null
+      },
+      "provider_ids": {
+        "tvdb": "900005"
+      }
+    }
+  ],
+  "revision": "lr_R4k1",
+  "snapshot": "cs_K8wS9",
+  "next_cursor": null
+}

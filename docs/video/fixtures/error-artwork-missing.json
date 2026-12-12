@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "artwork_missing",
+    "message": "This item has no requested artwork."
+  }
+}

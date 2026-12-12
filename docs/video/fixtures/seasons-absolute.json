@@ -1,0 +1,44 @@
+{
+  "state": "ok",
+  "items": [
+    {
+      "id": "it_D1h7",
+      "library_id": "lb_W2p9",
+      "kind": "season",
+      "title": "Season 2",
+      "year": null,
+      "synopsis": null,
+      "duration_ms": null,
+      "added_at": "2026-12-09T18:00:00Z",
+      "revision": "ir_D1h7",
+      "artwork": [],
+      "numbering": {
+        "series_id": "it_N8a5",
+        "season_number": 2,
+        "special": false
+      },
+      "viewer": null
+    },
+    {
+      "id": "it_Q8s2",
+      "library_id": "lb_W2p9",
+      "kind": "season",
+      "title": "Episodes",
+      "year": null,
+      "synopsis": null,
+      "duration_ms": null,
+      "added_at": "2026-12-11T18:10:00Z",
+      "revision": "ir_Q8s2",
+      "artwork": [],
+      "numbering": {
+        "series_id": "it_N8a5",
+        "season_number": null,
+        "special": false
+      },
+      "viewer": null
+    }
+  ],
+  "revision": "lr_M4a2",
+  "snapshot": "cs_A9p4",
+  "next_cursor": null
+}

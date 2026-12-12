@@ -1,0 +1,16 @@
+{
+  "status": 416,
+  "headers": {
+    "Content-Type": "application/json",
+    "Content-Range": "bytes */12800000000",
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+    "Vary": "Authorization"
+  },
+  "body": {
+    "error": {
+      "code": "range_not_satisfiable",
+      "message": "The byte range is outside the file."
+    }
+  }
+}

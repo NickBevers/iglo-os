@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "library_unavailable",
+    "message": "The Videos share is not mounted.",
+    "reason": "mount_missing"
+  },
+  "state": "unavailable"
+}

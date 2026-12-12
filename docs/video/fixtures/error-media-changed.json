@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "media_changed",
+    "message": "Request fresh playback information."
+  }
+}

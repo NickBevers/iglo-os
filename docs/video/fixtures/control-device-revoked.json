@@ -1,0 +1,15 @@
+{
+  "device": {
+    "id": "dv_d9Y8",
+    "label": "Living Room TV",
+    "viewer_id": "vw_j2P5",
+    "library_ids": [
+      "lb_W2p9",
+      "lb_C4w5",
+      "lb_N7m2",
+      "lb_E6y8"
+    ],
+    "paired_at": "2026-12-11T18:00:00Z",
+    "revoked_at": "2026-12-11T19:00:00Z"
+  }
+}
