@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"os/exec"
@@ -24,18 +25,23 @@ const (
 	VideoArrSync       = "sync"
 	VideoArrConnect    = "connect"
 	VideoArrDisconnect = "disconnect"
+
+	VideoArrArtworkOn        = "on"
+	VideoArrArtworkAttention = "needs_attention"
 )
 
 type VideoArrRequest struct {
-	Action       string `json:"action"`
-	MediaVMID    int    `json:"mediaVmid"`
-	MediaAddress string `json:"mediaAddress,omitempty"`
-	Refresh      bool   `json:"refresh,omitempty"`
+	Action        string `json:"action"`
+	MediaVMID     int    `json:"mediaVmid"`
+	MediaAddress  string `json:"mediaAddress,omitempty"`
+	Refresh       bool   `json:"refresh,omitempty"`
+	EnableArtwork bool   `json:"enableArtwork,omitempty"`
 }
 
 type VideoArrState struct {
-	Connected  bool `json:"connected"`
-	SourceVMID int  `json:"sourceVmid"`
+	Connected       bool   `json:"connected"`
+	SourceVMID      int    `json:"sourceVmid"`
+	ArtworkMetadata string `json:"artworkMetadata,omitempty"`
 }
 
 var (
@@ -86,8 +92,9 @@ func (c *Client) videoArrCall(ctx context.Context, method, path string, body io.
 	}
 	if state != nil {
 		var reply struct {
-			Connected  bool
-			SourceVMID *int
+			Connected       bool
+			SourceVMID      *int
+			ArtworkMetadata string
 		}
 		if err := json.NewDecoder(response.Body).Decode(&reply); err != nil {
 			return err
@@ -95,13 +102,13 @@ func (c *Client) videoArrCall(ctx context.Context, method, path string, body io.
 		if reply.SourceVMID == nil {
 			return errors.New("host agent did not report the Video firewall source")
 		}
-		*state = VideoArrState{Connected: reply.Connected, SourceVMID: *reply.SourceVMID}
+		*state = VideoArrState{Connected: reply.Connected, SourceVMID: *reply.SourceVMID, ArtworkMetadata: reply.ArtworkMetadata}
 	}
 	return nil
 }
 
 func (r VideoArrRequest) valid() bool {
-	if r.MediaVMID != 0 && !validVideoArrID(r.MediaVMID) {
+	if (r.EnableArtwork && r.Action != VideoArrConnect) || (r.MediaVMID != 0 && !validVideoArrID(r.MediaVMID)) {
 		return false
 	}
 	if r.MediaAddress != "" {
@@ -142,6 +149,11 @@ type videoArrOperations struct {
 	installer *AppInstaller
 	mu        sync.Mutex
 	guests    map[int]videoArrGuestState
+
+	// Keep the last result for the media guest so status needs no extra pct call.
+	artworkVMID     int
+	artworkMetadata string
+	artworkRetry    arr.VideoArtworkRetry
 }
 
 func (o *videoArrOperations) invalidate(vmid int) {
@@ -297,6 +309,10 @@ func (o *videoArrOperations) videoArr(ctx context.Context, vmid int, r VideoArrR
 	if r.MediaVMID == vmid || r.MediaAddress == guest.address.String() {
 		return VideoArrState{}, ErrInvalidAnswers
 	}
+	if o.artworkVMID != r.MediaVMID {
+		o.artworkVMID, o.artworkMetadata, o.artworkRetry = r.MediaVMID, "", arr.VideoArtworkRetry{}
+	}
+	artwork := o.artworkMetadata
 	current := guest.source
 	desired := videoArrSource{vmid: r.MediaVMID, address: r.MediaAddress, ready: true}
 	switch r.Action {
@@ -309,14 +325,14 @@ func (o *videoArrOperations) videoArr(ctx context.Context, vmid int, r VideoArrR
 		if current != desired {
 			err = o.setVideoArrSource(ctx, vmid, desired)
 		}
-		return VideoArrState{Connected: desired.ready && desired.address != "", SourceVMID: desired.vmid}, err
+		return VideoArrState{Connected: desired.ready && desired.address != "", SourceVMID: desired.vmid, ArtworkMetadata: artwork}, err
 	case VideoArrDisconnect:
 		if current != (videoArrSource{}) {
 			if err := o.setVideoArrSource(ctx, vmid, videoArrSource{}); err != nil {
 				return VideoArrState{}, err
 			}
 		}
-		return VideoArrState{}, removeVideoArr(ctx, r.MediaVMID)
+		return VideoArrState{ArtworkMetadata: artwork}, removeVideoArr(ctx, r.MediaVMID)
 	case VideoArrConnect:
 		if !verifyVideoArrAddress(ctx, desired) {
 			return VideoArrState{}, errors.New("could not verify the media stack guest")
@@ -333,15 +349,42 @@ func (o *videoArrOperations) videoArr(ctx context.Context, vmid int, r VideoArrR
 				return VideoArrState{}, err
 			}
 		}
-		cmd := exec.CommandContext(ctx, "pct", "exec", strconv.Itoa(r.MediaVMID), "--", "/usr/local/bin/iglo-arr", "video-webhook", "connect", guest.address.String())
+		args := []string{"exec", strconv.Itoa(r.MediaVMID), "--"}
+		if r.EnableArtwork {
+			// Older media guests can still connect notifications. They ignore
+			// this setting and return no artwork result.
+			args = append(args, "/usr/bin/env", arr.VideoArtworkEnv+"=1")
+			if o.artworkRetry.Sonarr {
+				args = append(args, arr.VideoArtworkRetrySonarr+"=1")
+			}
+			if o.artworkRetry.Radarr {
+				args = append(args, arr.VideoArtworkRetryRadarr+"=1")
+			}
+		}
+		args = append(args, "/usr/local/bin/iglo-arr", "video-webhook", "connect", guest.address.String())
+		cmd := exec.CommandContext(ctx, "pct", args...)
 		cmd.Stdin = bytes.NewReader(raw)
-		_, commandErr := cmd.Output()
+		output, commandErr := cmd.Output()
+		if commandErr == nil && r.EnableArtwork {
+			var result arr.VideoArtworkResult
+			artwork = VideoArrArtworkAttention
+			if json.Unmarshal(output, &result) == nil {
+				o.artworkRetry = result.Retry
+				if result.Enabled && !result.Warning {
+					artwork = VideoArrArtworkOn
+				}
+			}
+			if artwork != VideoArrArtworkOn {
+				slog.Warn("Could not complete the Sonarr and Radarr artwork setup", "media_vmid", r.MediaVMID)
+			}
+			o.artworkMetadata = artwork
+		}
 		if commandErr == nil {
 			if !changed {
-				return VideoArrState{Connected: true, SourceVMID: desired.vmid}, nil
+				return VideoArrState{Connected: true, SourceVMID: desired.vmid, ArtworkMetadata: artwork}, nil
 			}
 			if err = o.setVideoArrSource(ctx, vmid, desired); err == nil {
-				return VideoArrState{Connected: true, SourceVMID: desired.vmid}, nil
+				return VideoArrState{Connected: true, SourceVMID: desired.vmid, ArtworkMetadata: artwork}, nil
 			}
 		} else if unknownArrCommand(commandErr) {
 			err = ErrMediaNeedsUpdate

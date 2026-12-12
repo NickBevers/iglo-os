@@ -36,8 +36,11 @@ type fakeVideo struct {
 	share    string
 	approval *videosvc.Approval
 	imports  *mockVideoImports
-	arrVMID  int
-	arrIP    string
+
+	arrVMID        int
+	arrIP          string
+	arrArtwork     string
+	arrArtworkVMID int
 }
 
 func newFakeVideo() (*fakeVideo, error) {

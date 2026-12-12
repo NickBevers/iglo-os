@@ -52,7 +52,21 @@ func videoWebhook(args []string) error {
 	}
 
 	cfg := arr.RescanConfig{Endpoints: arr.DefaultEndpoints, SonarrAPIKey: sonarr, RadarrAPIKey: radarr}
-	return arr.SetVideoWebhook(ctx, cfg, address, token)
+	if err := arr.SetVideoWebhook(ctx, cfg, address, token); err != nil {
+		return err
+	}
+	if !address.IsValid() || os.Getenv(arr.VideoArtworkEnv) != "1" {
+		return nil
+	}
+	retry := arr.VideoArtworkRetry{
+		Sonarr: os.Getenv(arr.VideoArtworkRetrySonarr) == "1",
+		Radarr: os.Getenv(arr.VideoArtworkRetryRadarr) == "1",
+	}
+	result, warning := arr.SetVideoArtwork(ctx, cfg, retry)
+	if warning != nil {
+		fmt.Fprintln(os.Stderr, "warning:", warning)
+	}
+	return json.NewEncoder(os.Stdout).Encode(result)
 }
 
 // The media stack supplies the API key as an environment override. Read it

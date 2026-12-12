@@ -203,3 +203,19 @@ func TestVideoRemovedHasDeadlineAndDoesNotWaitForArrLock(t *testing.T) {
 		t.Fatal("Video removal waited for the Arr lock")
 	}
 }
+
+func TestArrArtworkRequiresExplicitConnect(t *testing.T) {
+	guest := &fakeArrGuest{targets: apps.VideoArrTargets{VideoVMID: 220, MediaVMID: 130, MediaAddress: "192.168.1.150"}}
+	host := &fakeArrAgent{response: agent.VideoArrState{Connected: true, SourceVMID: 130}}
+	s := &Service{guest: arrTestGuest{fakeArrGuest: guest}, agent: arrTestAgent{fakeArrAgent: host}}
+
+	state, err := s.setArr(t.Context(), agent.VideoArrConnect, 220)
+	if err != nil || state.State != arrConnected || state.ArtworkMetadata != "unconfirmed" || host.requests[0].EnableArtwork {
+		t.Fatalf("automatic connection requested artwork: %+v, %v, %+v", state, err, host.requests)
+	}
+	host.response.ArtworkMetadata = agent.VideoArrArtworkOn
+	state, err = s.setArr(t.Context(), agent.VideoArrConnect, 0)
+	if err != nil || state.State != arrConnected || state.ArtworkMetadata != agent.VideoArrArtworkOn || !host.requests[1].EnableArtwork {
+		t.Fatalf("explicit connection did not request artwork: %+v, %v, %+v", state, err, host.requests)
+	}
+}

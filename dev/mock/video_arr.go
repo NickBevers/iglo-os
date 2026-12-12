@@ -28,6 +28,9 @@ func (f *fakeVideo) arrConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if request.MediaVMID != f.arrArtworkVMID {
+		f.arrArtworkVMID, f.arrArtwork = request.MediaVMID, ""
+	}
 	switch request.Action {
 	case agent.VideoArrSync:
 		if f.arrVMID == request.MediaVMID {
@@ -41,13 +44,19 @@ func (f *fakeVideo) arrConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.arrVMID, f.arrIP = request.MediaVMID, request.MediaAddress
+		if request.EnableArtwork {
+			f.arrArtwork = agent.VideoArrArtworkOn
+			if videoSwitch("video-arr-artwork-fail") {
+				f.arrArtwork = agent.VideoArrArtworkAttention
+			}
+		}
 	case agent.VideoArrDisconnect:
 		f.arrVMID, f.arrIP = 0, ""
 	default:
 		http.Error(w, "invalid Video notification request", http.StatusBadRequest)
 		return
 	}
-	writeJSON(w, agent.VideoArrState{Connected: f.arrIP != "", SourceVMID: f.arrVMID})
+	writeJSON(w, agent.VideoArrState{Connected: f.arrIP != "", SourceVMID: f.arrVMID, ArtworkMetadata: f.arrArtwork})
 }
 
 func (f *fakeVideo) removeArrConnection(w http.ResponseWriter, r *http.Request) {

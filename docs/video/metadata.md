@@ -55,6 +55,38 @@ come from `poster` or `folder`. For a film, a matching
 `backdrop`, with matching filename art preferred for individual media.
 Missing art leaves an empty artwork list.
 
+**Connect Sonarr and Radarr** lets the two apps write Kodi sidecars beside
+the media using their existing metadata. Radarr writes `poster.jpg`,
+`fanart.jpg` and an NFO named after the video by default. Radarr also
+supports `movie.nfo` when its Movie NFO option is on. Sonarr writes
+`tvshow.nfo`, series `poster.jpg` and `fanart.jpg`, season art such as
+`season01-poster.jpg` and `season-specials-poster.jpg`. It writes
+`<filename>.nfo` beside each episode and `<filename>-thumb.jpg` when a
+screenshot is available. Sonarr can also write `banner.jpg`,
+`clearlogo.png` and season banners. Iglo displays posters, backdrops and
+episode thumbnails.
+Jellyfin can read the same sidecars from its read-only Videos mount.
+Checked Sonarr v4.0.20.3014 and Radarr v6.4.4.10685 on 2026-12-12.
+[Sonarr Kodi writer](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Extras/Metadata/Consumers/Xbmc/XbmcMetadata.cs#L461-L494)
+[Sonarr clearlogo mapping](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs#L351-L364)
+[Sonarr cover extensions](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/MediaCover/MediaCoverService.cs#L221-L230)
+[Radarr Kodi writer](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Extras/Metadata/Consumers/Xbmc/XbmcMetadata.cs#L444-L478)
+
+Sonarr and Radarr write `tvshow.nfo`, `<filename>.nfo` and `movie.nfo`
+when the generated content differs from the last recorded write, or when
+there is no recorded hash. They use the recorded hash without comparing
+the contents of a hand-made NFO on disk. A hand-made NFO can be replaced.
+For episode and film NFOs already tracked as other extra files, the app
+can move the old file to a name ending in `.nfo-orig`.
+[Sonarr NFO writes](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Extras/Metadata/MetadataService.cs#L246-L339)
+[Sonarr extra file rename](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Extras/Others/OtherExtraFileRenamer.cs#L36-L58)
+[Radarr NFO writes](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Extras/Metadata/MetadataService.cs#L210-L259)
+[Radarr extra file rename](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Extras/Others/OtherExtraFileRenamer.cs#L32-L54)
+
+Both apps keep images that already exist at the target path.
+[Sonarr image checks](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Extras/Metadata/MetadataService.cs#L342-L429)
+[Radarr image check](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Extras/Metadata/MetadataService.cs#L262-L274)
+
 External subtitles share the video's filename stem and use `.srt`,
 `.ass` or `.vtt`. For example, `name.en.srt` supplies English and
 `name.nl.forced.srt` supplies forced Dutch. External subtitle files
