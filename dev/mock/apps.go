@@ -27,11 +27,12 @@ const failPassword = "failfailfail12"
 type fakeInstalls struct {
 	mu      sync.Mutex
 	running bool
+	video   *fakeVideo
 }
 
-func newAppInstaller() (*agent.AppInstaller, error) {
+func newAppInstaller(video *fakeVideo) (*agent.AppInstaller, error) {
 	stacks := statePath("stacks")
-	for _, dir := range []string{"arr", "jellyfin", "photos", "music", "inbox", "gaming", "headscale"} {
+	for _, dir := range []string{"arr", "jellyfin", "photos", "music", "inbox", "gaming", "headscale", "video"} {
 		if err := os.MkdirAll(filepath.Join(stacks, dir), 0o700); err != nil {
 			return nil, err
 		}
@@ -41,7 +42,7 @@ func newAppInstaller() (*agent.AppInstaller, error) {
 	}
 
 	photoBackups = newPhotosBackups()
-	fake := &fakeInstalls{}
+	fake := &fakeInstalls{video: video}
 	return agent.NewAppInstallerWith(statePath("apps"), stacks, fake.start, fake.isRunning, func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		if name == "pct" && len(args) == 2 && args[0] == "config" && args[1] == "210" {
 			host := mockHeadscaleHost()
@@ -341,18 +342,23 @@ func (f *fakeInstalls) playOnContainer(stack, action, answers, logPath, exitPath
 	}
 	finish := func(code int) { os.WriteFile(exitPath, []byte(fmt.Sprintln(code)), 0o600) }
 
-	installed := map[string]string{"arr": "media-installed", "jellyfin": "jellyfin-installed", "photos": "photos-installed", "music": "music-installed", "inbox": "inbox-installed", "gaming": "gaming-installed", "headscale": "headscale-installed"}[stack]
+	installed := map[string]string{"arr": "media-installed", "jellyfin": "jellyfin-installed", "photos": "photos-installed", "music": "music-installed", "inbox": "inbox-installed", "gaming": "gaming-installed", "headscale": "headscale-installed", "video": "video-installed"}[stack]
 	if action == "--backup" || action == "--verify" {
 		finish(playPhotosRecovery(photoBackups, action, write))
 		return
 	}
 	if action == "--remove" {
-		if id := map[string]string{"arr": "130", "jellyfin": "140", "photos": "170", "music": "160", "inbox": "180", "gaming": "190", "headscale": "210"}[stack]; id != "" {
+		if id := map[string]string{"arr": "130", "jellyfin": "140", "photos": "170", "music": "160", "inbox": "180", "gaming": "190", "headscale": "210", "video": "220"}[stack]; id != "" {
 			os.Remove(statePath("binding-containers/" + id + ".conf"))
 		}
 		write("==> Shutting down the container")
 		write("==> Removing the container with its disks and snapshots. Its backups stay")
 		os.Remove(statePath(installed))
+		if stack == agent.VideoApp && f.video.reset() != nil {
+			write("Could not reset the fake Video catalogue")
+			finish(1)
+			return
+		}
 		write("==> Done")
 		finish(0)
 		return
@@ -369,6 +375,8 @@ func (f *fakeInstalls) playOnContainer(stack, action, answers, logPath, exitPath
 			return
 		}
 		write("==> Development simulation: scoped app update")
+	case "video":
+		write("==> Development simulation. Restarting Video and keeping its data and credential")
 	case "music", "inbox", "gaming":
 		write("==> Development simulation: scoped app update")
 	case "arr":
@@ -493,6 +501,8 @@ func (f *fakeInstalls) play(stack, answers, logPath, exitPath, keyFile string) {
 	switch stack {
 	case "headscale":
 		steps = []string{"==> Development simulation: no host, DNS or router changes", "==> Checking memory budget and static address", "==> Starting native Headscale and Caddy in a 512 MiB guest", "==> Local health simulated; public reachability not verified"}
+	case "video":
+		steps = []string{"==> Development simulation. Checking the Videos share", "==> Creating the Video guest"}
 	case "photos", "music", "inbox":
 		steps = []string{"==> Development simulation: no host or NAS changes", "==> Checking scoped storage bindings", "==> Creating isolated app container", "==> Starting the stack"}
 	case "gaming":
@@ -545,6 +555,11 @@ func (f *fakeInstalls) play(stack, answers, logPath, exitPath, keyFile string) {
 		finish(0)
 		return
 	}
+	if stack == agent.VideoApp {
+		finish(f.installVideo(answers, write))
+		return
+	}
+
 	switch stack {
 	case "photos", "music", "inbox", "gaming":
 		id := map[string]int{"music": 160, "photos": 170, "inbox": 180, "gaming": 190}[stack]

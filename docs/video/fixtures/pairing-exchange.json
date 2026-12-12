@@ -1,0 +1,12 @@
+{
+  "device_id": "dv_d9Y8",
+  "viewer_id": "vw_j2P5",
+  "library_ids": [
+    "lb_W2p9",
+    "lb_C4w5",
+    "lb_N7m2",
+    "lb_E6y8"
+  ],
+  "token": "<fake-device-token>",
+  "token_type": "Bearer"
+}

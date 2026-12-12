@@ -17,6 +17,7 @@ build: web
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/arr/iglo-arr ./cmd/iglo-arr
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/jellyfin/iglo-jellyfin ./cmd/iglo-jellyfin
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/music/iglo-music ./cmd/iglo-music
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/video/iglo-video ./cmd/iglo-video
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/inbox/iglo-inbox ./cmd/iglo-inbox
 
 # encoder builds iglo-encoder for the home PC, with its user unit. It is not
@@ -65,6 +66,8 @@ bundle: build music-library
 	install -m 0644 deploy/stacks/music/iglo-music.service $(BUNDLE)/stacks/music/
 	install -m 0755 deploy/stacks/inbox/install.sh $(BUNDLE)/stacks/inbox/
 	install -m 0644 deploy/stacks/inbox/iglo-inbox.service deploy/stacks/inbox/iglo-inbox-remote.socket $(BUNDLE)/stacks/inbox/
+	install -m 0755 deploy/stacks/video/install.sh deploy/stacks/video/guest.sh $(BUNDLE)/stacks/video/
+	install -m 0644 deploy/stacks/video/iglo-video.service $(BUNDLE)/stacks/video/
 	mkdir -p $(BUNDLE)/stacks/gaming
 	install -m 0755 deploy/stacks/gaming/install.sh deploy/stacks/gaming/diagnose.sh $(BUNDLE)/stacks/gaming/
 	install -m 0644 deploy/stacks/gaming/compose.yaml deploy/stacks/gaming/config.toml $(BUNDLE)/stacks/gaming/

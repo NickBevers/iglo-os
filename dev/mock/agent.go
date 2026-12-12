@@ -33,7 +33,11 @@ func serveAgent(socket string) error {
 	}
 
 	fake := &fakeAgent{jobs: map[string]agent.Job{}}
-	installer, err := newAppInstaller()
+	video, err := newFakeVideo()
+	if err != nil {
+		return err
+	}
+	installer, err := newAppInstaller(video)
 	if err != nil {
 		return err
 	}
@@ -49,6 +53,7 @@ func serveAgent(socket string) error {
 		return err
 	}
 	bindings.Register(mux)
+	video.register(mux)
 	registerGaming(mux)
 	agent.RegisterMediaRequests(mux, newFakeRequests().run)
 	if err := addInboxRoutes(mux); err != nil {

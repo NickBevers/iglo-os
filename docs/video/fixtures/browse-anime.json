@@ -1,0 +1,31 @@
+{
+  "state": "ok",
+  "items": [
+    {
+      "id": "it_N8a5",
+      "library_id": "lb_W2p9",
+      "kind": "series",
+      "title": "Kite Observatory",
+      "year": 2023,
+      "synopsis": "Two students chart the winds above their town.",
+      "duration_ms": null,
+      "added_at": "2026-12-09T18:00:00Z",
+      "revision": "ir_N8a5",
+      "artwork": [
+        {
+          "kind": "primary",
+          "revision": "ar_C6s8"
+        }
+      ],
+      "numbering": null,
+      "viewer": null,
+      "provider_ids": {
+        "tvdb": "900002",
+        "tmdb": "900003"
+      }
+    }
+  ],
+  "revision": "lr_X3s7",
+  "snapshot": "cs_K8wS9",
+  "next_cursor": null
+}

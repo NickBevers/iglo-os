@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "start_required",
+    "message": "Send the start event first."
+  }
+}

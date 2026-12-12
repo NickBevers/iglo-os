@@ -1,0 +1,73 @@
+{
+  "item_id": "it_P6w4",
+  "play_session_id": "ps_G3m4",
+  "media_revision": "mr_J1w6",
+  "stream_url": "/api/v1/streams/st_H2s5",
+  "source_start_ms": 0,
+  "source_end_ms": 7200000,
+  "playable": {
+    "ok": true,
+    "reason": null
+  },
+  "media": {
+    "container": "matroska",
+    "duration_ms": 7200000,
+    "video": {
+      "codec": "hevc",
+      "profile": "Main 10",
+      "bit_depth": 10,
+      "hdr_format": "hdr10",
+      "width": 3840,
+      "height": 2160,
+      "frame_rate": {"num": 24000, "den": 1001},
+      "color_range": "tv",
+      "color_primaries": "bt2020",
+      "color_transfer": "smpte2084",
+      "color_space": "bt2020nc",
+      "pix_fmt": "yuv420p10le"
+    },
+    "audio_tracks": [
+      {
+        "index": 0,
+        "codec": "truehd",
+        "channels": 8,
+        "language": "en",
+        "title": "TrueHD Atmos",
+        "default": true,
+        "embedded_order": 0
+      },
+      {
+        "index": 1,
+        "codec": "ac3",
+        "channels": 6,
+        "language": "fr",
+        "title": "French 5.1",
+        "default": false,
+        "embedded_order": 1
+      }
+    ],
+    "subtitle_tracks": [
+      {
+        "index": 0,
+        "source": "embedded",
+        "format": "pgs",
+        "language": "en",
+        "title": "Signs",
+        "default": false,
+        "forced": true,
+        "url": null,
+        "embedded_order": 0
+      },
+      {
+        "index": 1,
+        "source": "external",
+        "format": "srt",
+        "language": "en",
+        "title": "English",
+        "default": false,
+        "forced": false,
+        "url": "/api/v1/subtitles/su_H4k2"
+      }
+    ]
+  }
+}

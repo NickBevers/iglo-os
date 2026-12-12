@@ -1,0 +1,32 @@
+{
+  "state": "empty",
+  "items": [
+    {
+      "id": "lb_W2p9",
+      "label": "Anime",
+      "kind": "series",
+      "item_count": 0
+    },
+    {
+      "id": "lb_C4w5",
+      "label": "Anime Movies",
+      "kind": "films",
+      "item_count": 0
+    },
+    {
+      "id": "lb_N7m2",
+      "label": "Movies",
+      "kind": "films",
+      "item_count": 0
+    },
+    {
+      "id": "lb_E6y8",
+      "label": "Series",
+      "kind": "series",
+      "item_count": 0
+    }
+  ],
+  "revision": "lr_D6q2",
+  "snapshot": "cs_D6q2",
+  "next_cursor": null
+}

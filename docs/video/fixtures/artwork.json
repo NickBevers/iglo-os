@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "headers": {
+    "Content-Type": "image/jpeg",
+    "Content-Length": "21804",
+    "ETag": "\"av_S5m2\"",
+    "Cache-Control": "private, no-cache",
+    "Vary": "Authorization",
+    "Iglo-Artwork-Revision": "ar_R2j5"
+  },
+  "body_omitted": true
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "event_conflict",
+    "message": "The event ID was already used with different content."
+  }
+}

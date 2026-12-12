@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "unauthorized",
+    "message": "Pair this device to continue."
+  },
+  "state": "signed_out"
+}

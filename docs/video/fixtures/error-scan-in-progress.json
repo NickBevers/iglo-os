@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "scan_in_progress",
+    "message": "The first library scan is still running."
+  },
+  "state": "scanning"
+}

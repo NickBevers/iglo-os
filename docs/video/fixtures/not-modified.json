@@ -1,0 +1,10 @@
+{
+  "status": 304,
+  "headers": {
+    "ETag": "\"av_S5m2\"",
+    "Cache-Control": "private, no-cache",
+    "Vary": "Authorization",
+    "Iglo-Artwork-Revision": "ar_R2j5"
+  },
+  "body": null
+}

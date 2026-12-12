@@ -1,7 +1,9 @@
 package tlsca
 
 import (
+	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"testing"
 )
 
@@ -79,5 +81,51 @@ func TestLeafCoversAppNamesWithTheSameCA(t *testing.T) {
 	}
 	if _, err := cert.Leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: "seerr.example.com"}); err == nil {
 		t.Fatal("the CA signed a name outside iglo.local")
+	}
+}
+
+func TestIssueGuestName(t *testing.T) {
+	authority, err := Load(t.TempDir(), "iglo.local", "seerr.iglo.local", "jellyfin.iglo.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := net.ParseIP("192.168.1.220")
+	for _, tc := range []struct {
+		hostname string
+		want     bool
+	}{
+		{"video.iglo.local", true},
+		{"video-2.iglo.local", true},
+		{"iglo.local", false},
+		{"seerr.iglo.local", false},
+		{"JELLYFIN.iglo.local", false},
+		{"sub.video.iglo.local", false},
+		{"*.iglo.local", false},
+		{"vid*.iglo.local", false},
+		{"video.example.com", false},
+		{".iglo.local", false},
+		{"-video.iglo.local", false},
+	} {
+		t.Run(tc.hostname, func(t *testing.T) {
+			leaf, key, err := authority.IssueGuest(tc.hostname, ip)
+			if (err == nil) != tc.want {
+				t.Fatalf("unexpected issuance result %v", err)
+			}
+			if !tc.want {
+				return
+			}
+			pair, err := tls.X509KeyPair(leaf, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cert, err := x509.ParseCertificate(pair.Certificate[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(cert.DNSNames) != 1 || cert.DNSNames[0] != tc.hostname ||
+				len(cert.IPAddresses) != 1 || !cert.IPAddresses[0].Equal(ip) {
+				t.Fatal("unexpected guest certificate SANs")
+			}
+		})
 	}
 }

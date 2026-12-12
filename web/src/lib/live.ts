@@ -20,6 +20,7 @@ const topicKeys: Record<string, string[]> = {
     gaming: ['gaming'],
     workloads: ['workloads'],
     music: ['music-jobs'],
+    video: ['video'],
     inbox: ['inbox-jobs'],
     library: ['shrink-library'],
     shrink: ['shrink-jobs'],

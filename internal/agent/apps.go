@@ -290,12 +290,13 @@ type appAnswers interface {
 }
 
 // stackDirs are the folders of the installers in the stacks folder.
-var stackDirs = map[string]string{MediaStackApp: "arr", JellyfinApp: "jellyfin", PhotosApp: "photos", MusicApp: "music", InboxApp: "inbox", GamingApp: "gaming", HeadscaleApp: "headscale"}
+var stackDirs = map[string]string{MediaStackApp: "arr", JellyfinApp: "jellyfin", PhotosApp: "photos", MusicApp: "music", InboxApp: "inbox", GamingApp: "gaming", HeadscaleApp: "headscale", VideoApp: "video"}
 
 // InstallRequest is what the manager sends: the answers of the media stack,
 // of Jellyfin or of another app. With KeepSecrets, empty secret fields take the
 // values of the saved answers of the last failed install.
 type InstallRequest struct {
+	Video     VideoAnswers     `json:"video"`
 	Headscale HeadscaleAnswers `json:"headscale"`
 	Scoped    ScopedAnswers    `json:"scoped"`
 	MediaStackAnswers
@@ -306,6 +307,7 @@ type InstallRequest struct {
 // SavedAnswers are the answers of the last failed install, without the
 // secrets. The secrets stay on the host.
 type SavedAnswers struct {
+	Video             VideoAnswers      `json:"video"`
 	Headscale         HeadscaleAnswers  `json:"headscale"`
 	Scoped            ScopedAnswers     `json:"scoped"`
 	Answers           MediaStackAnswers `json:"answers"`
@@ -318,6 +320,7 @@ type SavedAnswers struct {
 }
 
 type savedFile struct {
+	Video     VideoAnswers      `json:"video"`
 	Headscale HeadscaleAnswers  `json:"headscale"`
 	Scoped    ScopedAnswers     `json:"scoped"`
 	Answers   MediaStackAnswers `json:"answers"`
@@ -326,6 +329,9 @@ type savedFile struct {
 }
 
 func (f savedFile) answersFor(app string) appAnswers {
+	if app == VideoApp {
+		return f.Video
+	}
 	if app == HeadscaleApp {
 		return f.Headscale
 	}
@@ -424,6 +430,10 @@ func (i *AppInstaller) Install(app string, request InstallRequest) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 
+	if app == VideoApp {
+		return i.installLocked(app, savedFile{Video: request.Video})
+	}
+
 	var saved savedFile
 	if request.KeepSecrets {
 		var err error
@@ -499,6 +509,12 @@ func (i *AppInstaller) installLocked(app string, saved savedFile) error {
 	answers := saved.answersFor(app)
 	if err := answers.Validate(); err != nil {
 		return err
+	}
+
+	if app == VideoApp {
+		if err := saved.Video.validateManager(); err != nil {
+			return err
+		}
 	}
 
 	script, err := i.prepare(app)
@@ -757,6 +773,7 @@ func (i *AppInstaller) Saved(app string) (*SavedAnswers, error) {
 
 	answers, jellyfin := file.Answers, file.Jellyfin
 	view := &SavedAnswers{
+		Video:                    file.Video,
 		Headscale:                file.Headscale,
 		Scoped:                   file.Scoped,
 		HasJellyfinAPIKey:        answers.JellyfinAPIKey != "",

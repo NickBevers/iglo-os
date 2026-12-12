@@ -20,7 +20,7 @@ func TestMockMediaSizeSettings(t *testing.T) {
 	if err := os.MkdirAll(statePath(""), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	installer, err := newAppInstaller()
+	installer, err := newAppInstaller(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

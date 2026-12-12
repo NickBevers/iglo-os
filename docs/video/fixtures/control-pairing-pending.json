@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "pairing_id": "pg_Z8x3",
+      "code": "123456",
+      "device_label": "Living Room TV",
+      "source_ip": "192.0.2.24",
+      "age_seconds": 12
+    }
+  ]
+}

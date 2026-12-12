@@ -1,0 +1,44 @@
+{
+  "state": "ok",
+  "reason": null,
+  "share": {
+    "id": "sh_B7y5",
+    "label": "Videos",
+    "access": "read_only"
+  },
+  "snapshot": "cs_K8wS9",
+  "libraries": [
+    {
+      "id": "lb_W2p9",
+      "label": "Anime",
+      "kind": "series",
+      "item_count": 1
+    },
+    {
+      "id": "lb_C4w5",
+      "label": "Anime Movies",
+      "kind": "films",
+      "item_count": 1
+    },
+    {
+      "id": "lb_N7m2",
+      "label": "Movies",
+      "kind": "films",
+      "item_count": 2
+    },
+    {
+      "id": "lb_E6y8",
+      "label": "Series",
+      "kind": "series",
+      "item_count": 0
+    }
+  ],
+  "active_scan": null,
+  "last_scan": {
+    "id": "sc_H6q4",
+    "outcome": "succeeded",
+    "reason": null,
+    "started_at": "2026-12-11T17:58:00Z",
+    "finished_at": "2026-12-11T18:00:00Z"
+  }
+}
