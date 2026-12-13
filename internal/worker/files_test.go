@@ -68,3 +68,29 @@ func TestPublicationRefusesCollisionCancellationAndLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishFolderOpensTheFolder(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	source := t.TempDir()
+	os.WriteFile(filepath.Join(source, "001.mp3"), []byte("track"), 0600)
+	ready := func() bool { return true }
+	path, err := PublishFolder(context.Background(), source, root, "audio", "Album", []string{"001.mp3"}, 10, ready)
+	if err != nil || path != filepath.Join("audio", "Album") {
+		t.Fatal(path, err)
+	}
+	info, err := os.Stat(filepath.Join(root, path))
+	if err != nil || info.Mode().Perm() != 0775 {
+		t.Fatal("folder is not 0775", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, path, "001.mp3")); string(data) != "track" {
+		t.Fatal("track missing")
+	}
+	// A share mounted with dir_mode=0775 already has the mode. shareMode
+	// must not chmod then, which a CIFS share refuses to a non-owner.
+	shared := filepath.Join(root, "shared")
+	os.Mkdir(shared, 0700)
+	os.Chmod(shared, 0775)
+	if err := shareMode(shared); err != nil {
+		t.Fatal(err)
+	}
+}
