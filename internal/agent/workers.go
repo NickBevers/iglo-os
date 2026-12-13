@@ -59,6 +59,9 @@ func nativeWorkerCall(ctx context.Context, app string, vmid int, method, path st
 	cmd.Stdin = bytes.NewReader(data)
 	result, err := cmd.Output()
 	if err != nil {
+		if app == MusicApp && strings.HasSuffix(path, "/without-vpn") && strings.TrimSpace(string(result)) == music.ErrApproval.Error() {
+			return music.ErrApproval
+		}
 		return fmt.Errorf("worker refused the request: %s", strings.TrimSpace(string(result)))
 	}
 	if out != nil {
@@ -87,12 +90,19 @@ func SetWorkerAdmission(ctx context.Context, app string, vmid int, until int64) 
 	return nil
 }
 func RegisterWorkers(mux *http.ServeMux) {
+	registerWorkers(mux, &musicVPNRefresh{active: make(map[int]*musicVPNWork), refresh: refreshMusicVPN})
+}
+
+func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 	mux.HandleFunc("GET /v1/music/{vmid}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
-		var view music.View
-		if err := musicCall(r.Context(), id, "GET", "/jobs", nil, &view); err != nil {
+		view, err := readMusicJobs(r.Context(), id)
+		if err != nil {
 			http.Error(w, err.Error(), 502)
 			return
+		}
+		if view.NeedsVPN() {
+			vpn.wake(id)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(view)
@@ -116,8 +126,27 @@ func RegisterWorkers(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		vpn.wake(id)
 		w.WriteHeader(202)
 		json.NewEncoder(w).Encode(j)
+	})
+	mux.HandleFunc("POST /v1/music/{vmid}/jobs/{id}/without-vpn", func(w http.ResponseWriter, r *http.Request) {
+		vmid, _ := strconv.Atoi(r.PathValue("vmid"))
+		id := r.PathValue("id")
+		if !music.ValidJobID(id) {
+			http.Error(w, "invalid job ID", http.StatusBadRequest)
+			return
+		}
+		err := musicCall(r.Context(), vmid, "POST", "/jobs/"+id+"/without-vpn", nil, nil)
+		switch {
+		case errors.Is(err, music.ErrApproval):
+			http.Error(w, err.Error(), http.StatusConflict)
+		case err != nil:
+			http.Error(w, "could not approve the Music job", http.StatusBadGateway)
+		default:
+			vpn.wake(vmid)
+			w.WriteHeader(http.StatusNoContent)
+		}
 	})
 	mux.HandleFunc("GET /v1/music/{vmid}/events", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
@@ -125,7 +154,15 @@ func RegisterWorkers(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		relayGuestStream(w, r, id, []string{"http://127.0.0.1:8788/events"}, "music", func(name string) bool { return name == "jobs" })
+		relayGuestStream(w, r, id, []string{"http://127.0.0.1:8788/events?vpn=1"}, "music", func(name string) bool {
+			switch name {
+			case "vpn-active":
+				vpn.wake(id)
+			case "vpn-idle":
+				vpn.idle(id)
+			}
+			return name == "jobs"
+		})
 	})
 	mux.HandleFunc("PUT /v1/music/{vmid}/pause", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
@@ -187,6 +224,30 @@ func (c *Client) SubmitMusic(ctx context.Context, vmid int, in music.Input) (mus
 func (c *Client) PauseMusic(ctx context.Context, vmid int, paused bool) error {
 	return c.do(ctx, http.MethodPut, "/v1/music/"+strconv.Itoa(vmid)+"/pause", map[string]bool{"paused": paused}, nil)
 }
+func (c *Client) ApproveMusic(ctx context.Context, vmid int, id string) error {
+	if !music.ValidJobID(id) {
+		return ErrInvalidAnswers
+	}
+	path := "/v1/music/" + strconv.Itoa(vmid) + "/jobs/" + id + "/without-vpn"
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://agent"+path, nil)
+	if err != nil {
+		return err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	switch response.StatusCode {
+	case http.StatusNoContent:
+		return nil
+	case http.StatusConflict:
+		return music.ErrApproval
+	default:
+		return errors.New("could not approve the Music job")
+	}
+}
+
 func (c *Client) WorkerAdmission(ctx context.Context, app string, vmid int, until int64) error {
 	if app != MusicApp && app != InboxApp {
 		return ErrUnknownApp

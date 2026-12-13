@@ -93,29 +93,83 @@ func Publish(ctx context.Context, source, root, folder, base string, limit int64
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > limit {
 		return "", errors.New("processing produced no valid bounded media file")
 	}
-	if !mountOK() {
-		return "", errors.New("output share is unavailable; nothing was published")
-	}
 	dir := filepath.Join(root, folder)
-	if err := os.MkdirAll(dir, 0775); err != nil {
+	if err := publicationDir(dir, mountOK); err != nil {
 		return "", err
 	}
-	resolved, err := filepath.EvalSymlinks(dir)
-	if err != nil || resolved != dir {
-		return "", errors.New("output must not be a symbolic link")
-	}
-	input, err := os.Open(source)
-	if err != nil {
-		return "", err
-	}
-	defer input.Close()
 	dest := filepath.Join(dir, base)
 	temp := filepath.Join(dir, ".iglo-incoming-"+base)
-	out, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0664)
-	if err != nil {
+	if err := copyMedia(ctx, source, temp, info, limit); err != nil {
 		return "", err
 	}
 	defer os.Remove(temp)
+	if err := publishRename(temp, dest, mountOK); err != nil {
+		return "", err
+	}
+	return filepath.Join(folder, base), nil
+}
+
+// PublishFolder copies a job into a hidden folder on the share before a single rename.
+func PublishFolder(ctx context.Context, source, root, folder, base string, files []string, limit int64, mountOK func() bool) (string, error) {
+	dir := filepath.Join(root, folder)
+	if err := publicationDir(dir, mountOK); err != nil {
+		return "", err
+	}
+	temp, err := os.MkdirTemp(dir, ".iglo-incoming-"+base+"-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(temp)
+	for _, name := range files {
+		if name == "." || name == ".." || name != filepath.Base(name) {
+			return "", errors.New("invalid media filename")
+		}
+		path := filepath.Join(source, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > limit {
+			return "", errors.New("processing produced no valid bounded media file")
+		}
+		if err := copyMedia(ctx, path, filepath.Join(temp, name), info, limit); err != nil {
+			return "", err
+		}
+	}
+	if err := os.Chmod(temp, 0775); err != nil {
+		return "", err
+	}
+	if err := publishRename(temp, filepath.Join(dir, base), mountOK); err != nil {
+		return "", err
+	}
+	return filepath.Join(folder, base), nil
+}
+
+func publicationDir(dir string, mountOK func() bool) error {
+	if !mountOK() {
+		return errors.New("output share is unavailable; nothing was published")
+	}
+	if err := os.MkdirAll(dir, 0775); err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil || resolved != dir {
+		return errors.New("output must not be a symbolic link")
+	}
+	return nil
+}
+
+func copyMedia(ctx context.Context, source, temp string, info os.FileInfo, limit int64) error {
+	input, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	opened, err := input.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return errors.New("processed file changed before publication")
+	}
+	out, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0664)
+	if err != nil {
+		return err
+	}
 	written, err := io.Copy(out, contextReader{ctx, io.LimitReader(input, limit+1)})
 	if err == nil && written != info.Size() {
 		err = errors.New("processed file changed during publication")
@@ -123,23 +177,21 @@ func Publish(ctx context.Context, source, root, folder, base string, limit int64
 	if err == nil {
 		err = out.Sync()
 	}
-	closeErr := out.Close()
-	if err != nil {
-		return "", err
+	if err := errors.Join(err, out.Close()); err != nil {
+		os.Remove(temp)
+		return err
 	}
-	if closeErr != nil {
-		return "", closeErr
-	}
+	return nil
+}
+
+func publishRename(temp, dest string, mountOK func() bool) error {
 	if !mountOK() {
-		return "", errors.New("output share disappeared before publication")
+		return errors.New("output share disappeared before publication")
 	}
 	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
-		return "", errors.New("destination already exists")
+		return errors.New("destination already exists")
 	}
-	if err := os.Rename(temp, dest); err != nil {
-		return "", err
-	}
-	return filepath.Join(folder, base), nil
+	return os.Rename(temp, dest)
 }
 
 func Copy(ctx context.Context, dst io.Writer, src io.Reader) (int64, error) {

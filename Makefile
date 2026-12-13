@@ -55,7 +55,8 @@ bundle: build music-library
 	install -m 0755 deploy/power.sh $(BUNDLE)/power.sh
 	install -m 0755 deploy/iglo-mdns $(BUNDLE)/iglo-mdns
 	install -m 0755 deploy/stacks/arr/install.sh $(BUNDLE)/stacks/arr/install.sh
-	install -m 0644 deploy/stacks/arr/compose.yaml deploy/stacks/arr/recyclarr.yml $(BUNDLE)/stacks/arr/
+	install -m 0644 deploy/stacks/arr/compose.yaml deploy/stacks/arr/recyclarr.yml deploy/stacks/arr/iglo-music-proxy-firewall.service $(BUNDLE)/stacks/arr/
+	install -m 0755 deploy/stacks/arr/music-proxy.sh $(BUNDLE)/stacks/arr/
 	install -m 0755 deploy/stacks/jellyfin/install.sh $(BUNDLE)/stacks/jellyfin/install.sh
 	mkdir -p $(BUNDLE)/stacks/photos
 	install -m 0755 deploy/stacks/photos/install.sh deploy/stacks/photos/recovery.sh $(BUNDLE)/stacks/photos/
@@ -94,7 +95,7 @@ demo:
 
 # Every shell script, also the ones without .sh, checked with the sourced
 # files they name. Pinned, so CI and a laptop find the same things.
-SHELL_SCRIPTS := $(shell git ls-files '*.sh') deploy/iglo-mdns deploy/iglo-photos-key dev/bin/tailscale
+SHELL_SCRIPTS := $(sort $(shell git ls-files '*.sh') deploy/stacks/arr/music-proxy.sh) deploy/iglo-mdns deploy/iglo-photos-key dev/bin/tailscale
 shellcheck:
 	docker run --rm -v "$(CURDIR):/mnt" -w /mnt koalaman/shellcheck:v0.10.0 -x -S warning $(SHELL_SCRIPTS)
 

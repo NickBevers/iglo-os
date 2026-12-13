@@ -354,22 +354,72 @@ migrate_vpn_secrets() {
     apply_vpn || log "Could not move the VPN key: choose the countries again under VPN on the Apps page"
 }
 
+# Prepare the firewall and RAM secret before Compose can publish the proxy.
+prepare_music_proxy() {
+    pct exec "$CT_ID" -- bash -euc '
+        install -d -m 0755 /etc/systemd/system/docker.service.d /run/iglo-music-proxy
+        rm -f /run/iglo-music-proxy/ready /run/iglo-music-proxy/peer
+        printf "[Unit]\nWants=iglo-music-proxy-firewall.service\nAfter=iglo-music-proxy-firewall.service\n" \
+            > /etc/systemd/system/docker.service.d/iglo-music-proxy.conf
+        systemctl daemon-reload
+    ' || return 1
+    # Make the base nftables module available before the unprivileged guest boots.
+    modprobe nf_tables || return 1
+    printf '%s\n' nf_tables > /etc/modules-load.d/iglo-music-proxy.conf || return 1
+    if [[ ! -s "$(secret_file "$CT_ID" run music_proxy_password)" ]]; then
+        openssl rand -hex 32 | secret_put "$CT_ID" run music_proxy_password || return 1
+        secrets_unlock "$CT_ID" || return 1
+    fi
+    pct push "$CT_ID" "$STACK_DIR/music-proxy.sh" /opt/arr/music-proxy.sh --perms 0755 || return 1
+    pct push "$CT_ID" "$STACK_DIR/iglo-music-proxy-firewall.service" /etc/systemd/system/iglo-music-proxy-firewall.service --perms 0644 || return 1
+    pct exec "$CT_ID" -- bash -euc '
+        if ! command -v nft >/dev/null; then
+            apt-get update -q
+            apt-get install -y -q nftables
+        fi
+        /opt/arr/music-proxy.sh firewall
+    '
+}
+
 # push_stack_files copies the files of this release into the container.
 push_stack_files() {
     pct push "$CT_ID" "$STACK_DIR/compose.yaml" /opt/arr/compose.yaml --perms 0644
     pct push "$CT_ID" "$STACK_DIR/recyclarr.yml" /opt/arr/recyclarr.template.yml --perms 0644
-    pct push "$CT_ID" "$STACK_DIR/iglo-arr" /usr/local/bin/iglo-arr --perms 0755
+    pct push "$CT_ID" "$STACK_DIR/iglo-arr" /opt/arr/iglo-arr.new --perms 0755
+    pct exec "$CT_ID" -- bash -euc '
+        mv -fT /opt/arr/iglo-arr.new /opt/arr/iglo-arr
+        install -m 0755 /opt/arr/iglo-arr /usr/local/bin/iglo-arr
+    '
     # Every copy, including Update and VPN changes, keeps the saved sizes.
     pct exec "$CT_ID" -- /usr/local/bin/iglo-arr media render
 }
 
 start_stack() {
     log "Starting the stack (the first image download takes a few minutes)"
+    remove_music_proxy || log "Could not remove the old Music VPN proxy"
     # qBittorrent and Prowlarr wait for a healthy VPN, so a VPN problem can already fail here.
     if ! pct exec "$CT_ID" -- docker compose --project-directory /opt/arr up -d --remove-orphans --quiet-pull; then
         vpn_failed
     fi
     wait_for_vpn
+    start_music_proxy
+}
+
+# Retire the old proxy before Compose replaces Gluetun's network namespace.
+remove_music_proxy() {
+    pct exec "$CT_ID" -- docker compose --project-directory /opt/arr --profile music-proxy \
+        rm -s -f music-proxy
+}
+
+# The proxy profile is independent of the services the household runs.
+start_music_proxy() {
+    if ! prepare_music_proxy; then
+        log "Could not set up the Music VPN firewall. Music jobs will wait for the proxy"
+        return 0
+    fi
+    pct exec "$CT_ID" -- docker compose --project-directory /opt/arr --profile music-proxy \
+        up -d --no-deps --force-recreate --quiet-pull music-proxy ||
+        log "Could not start the Music VPN proxy. Music jobs will wait for the proxy"
 }
 
 wait_for_vpn() {
@@ -495,6 +545,13 @@ update() {
     require_app_container "$CT_ID" media
     require_running "$CT_ID"
 
+    pct exec "$CT_ID" -- /bin/sh -ec '
+        file=/etc/systemd/system/docker.service.d/iglo-music-proxy.conf
+        if [ -f "$file" ]; then
+            sed -i "s/^Requires=iglo-music-proxy-firewall.service$/Wants=iglo-music-proxy-firewall.service/" "$file"
+            systemctl daemon-reload
+        fi
+    ' || log "Could not refresh the Music proxy service ordering"
     upgrade_packages "$CT_ID"
     # Only a later library scan of Jellyfin is held up without it, so it can't fail the update.
     keep_media_library_folders || log "Could not mark the empty library folders for Jellyfin, continuing"
@@ -525,12 +582,14 @@ update() {
 # (see compose.yaml), so they all use the new VPN connection.
 restart_vpn() {
     log "Restarting the VPN and the apps behind it"
+    remove_music_proxy || log "Could not remove the old Music VPN proxy"
     # FlareSolverr only when its profile is on: naming it would start it anyway.
     pct exec "$CT_ID" -- bash -euc '
         cd /opt/arr
         services="gluetun qbittorrent prowlarr $(docker compose config --services | grep -x flaresolverr || true)"
         docker compose up -d --force-recreate $services
-    ' && vpn_healthy
+    ' && vpn_healthy || return 1
+    start_music_proxy
 }
 
 # change_vpn writes the new VPN settings. When they can't be saved or the VPN

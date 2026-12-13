@@ -53,11 +53,64 @@ services:
     ports:
       - 8080:8080 # qBittorrent
       - 9696:9696 # Prowlarr
+      - 0.0.0.0:8878:8888 # Music proxy. The guest firewall gates this port.
     volumes:
       - ./config/gluetun:/gluetun
       # The VPN secrets, sealed on the host and unsealed there into RAM at
       # the start of the container (deploy/secrets.sh). Never on its disk.
       - /mnt/iglo-secrets:/run/secrets:ro
+    restart: unless-stopped
+
+  # deploy/lib.sh installs the unpinned Docker Compose apt plugin. Checked
+  # v5.8.1 on 2026-12-13, the Docker trixie package at the time.
+  # pkg/compose/restart.go honours depends_on.restart. create.go handles
+  # bind.create_host_path so an unavailable bind source stays unavailable.
+  music-proxy:
+    image: docker.io/library/alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659 # 3.23.3, pinned 2026-12-13
+    container_name: iglo-music-proxy
+    profiles: [music-proxy]
+    network_mode: service:gluetun
+    depends_on:
+      gluetun:
+        condition: service_healthy
+        restart: true
+    entrypoint: ["/usr/local/bin/iglo-arr", "music-proxy"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 32m
+    pids_limit: 32
+    ulimits:
+      core: 0
+    environment:
+      GOMEMLIMIT: 20MiB
+      GOMAXPROCS: "2"
+    volumes:
+      - type: bind
+        source: /opt/arr/iglo-arr
+        target: /usr/local/bin/iglo-arr
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt/iglo-secrets/music_proxy_password
+        target: /run/music-proxy-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/ssl/certs/ca-certificates.crt
+        target: /etc/ssl/certs/ca-certificates.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /run/iglo-music-proxy
+        target: /run/iglo-music-proxy
+        read_only: true
+        bind:
+          create_host_path: false
     restart: unless-stopped
 
   qbittorrent:

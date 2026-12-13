@@ -50,6 +50,10 @@ install_stack() {
         install -d -m 0700 -o iglo-music -g iglo-music /var/lib/iglo-music
         printf -- "-1\n" > /var/lib/iglo-music/admit-until
         install -m 0755 /opt/music/iglo-music /usr/local/bin/iglo-music
+        install -d -m 0755 /usr/local/lib/iglo-music
+        ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/ffmpeg
+        ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/ffprobe
+        ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/deno
         install -m 0644 /opt/music/iglo-music.service /etc/systemd/system/iglo-music.service
         systemctl daemon-reload;systemctl enable --now iglo-music
         # The service needs a moment before it listens, like Inbox.
@@ -66,6 +70,10 @@ update_stack() {
     pct exec "$CT_ID" -- bash -euc '
         systemctl stop iglo-music
         install -m 0755 /opt/music/iglo-music /usr/local/bin/iglo-music
+        install -d -m 0755 /usr/local/lib/iglo-music
+        ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/ffmpeg
+        ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/ffprobe
+        ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/deno
         install -m 0644 /opt/music/iglo-music.service /etc/systemd/system/iglo-music.service
         systemctl daemon-reload;systemctl start iglo-music
         # The service needs a moment before it listens, like Inbox.

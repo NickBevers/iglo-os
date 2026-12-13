@@ -14,23 +14,23 @@ yt-dlp **2026.10.21** and Deno **v2.9.8** from their official releases. FFmpeg c
 from Debian. Upstream site changes can break downloads; tools update with a
 reviewed Iglo-OS release, not self-updates on every start.
 
-Use **Apps → Music** to submit a single YouTube/YouTube Music video,
-choose audio or optional video, inspect the queue and pause/resume new work.
-Only canonical HTTPS video URLs are accepted; playlists are not expanded.
-The worker limits jobs to 20 minutes of media, a 30-minute execution timeout,
-one download fragment at a time and a 512 MiB final file. Download-size estimates
-can be inaccurate: staging can be larger than the final file. Allow several GB
-of local free space. Concurrency and the local disk bound the working set.
+Use **Apps → Music** to queue an HTTPS link to one YouTube or YouTube Music
+video, an Archive.org item or file, or a Bandcamp track or album. The queue
+accepts audio or video. YouTube links always select one video. An Archive.org
+item or Bandcamp album can include up to 50 tracks. Each file can be up to
+20 minutes and 512 MiB. A job has up to 30 minutes to process. Downloads
+may need more local disk space than their final files.
 
-Downloads stage under `/var/lib/iglo-music/staging` on SSD. After successful
-extraction, the best source audio codec is retained where supported (for example
-M4A or Opus); a fixed lossy audio conversion is not imposed. After successful
-processing the worker copies to a hidden temporary file on the Music share,
-flushes it and publishes by rename under `audio/` or `videos/`. Filenames use
-unique job IDs; title/artist/cover metadata remains embedded in the media. Failed
-downloads and missing mounts never publish a completed file. The queue retains
-the most recent 100 jobs in `queue.json`; it is not a library inventory. Jobs
-interrupted by a restart fail explicitly and require resubmission.
+Downloads stage on SSD in `/var/lib/iglo-music/staging`. Archive.org audio
+prefers original FLAC, then original MP3. Other tracks keep the best source
+audio codec where supported. The worker copies each completed file to a
+hidden location on the Music share and flushes it. An album becomes visible
+under `audio/` or `videos/` in one rename after the whole job has finished.
+The album folder uses the job ID. Track files are numbered and keep embedded
+metadata. A failed job or a missing share prevents publication.
+
+The queue keeps up to 100 jobs. Pause holds new work and lets active jobs
+finish. An interrupted job fails on restart and needs a new submission.
 
 Jellyfin reads the Music share read-only at `/data/music`, with a **Music**
 library for `audio/` and a **Music Videos** library for `videos/`. Choose the
@@ -41,12 +41,31 @@ the scoped guests. See [jellyfin.md](jellyfin.md#music-and-home-videos). The
 worker itself never changes Jellyfin. Finamp connects to Jellyfin, rather than
 to the worker.
 
-The worker API binds **127.0.0.1:8788 inside the guest**. The authenticated manager
-uses the host agent and `pct exec`; it does not expose the worker port to clients.
-Music uses its guest's normal network connection. The media stack's Gluetun VPN
-does not automatically cover this separate guest.
-Guest backups include the queue, not the NAS music. Only submit media you are
-entitled to download; no account cookies, subscriptions or login bypass are set up.
+The worker API binds to `127.0.0.1:8788` inside the guest. The signed in
+manager reaches it through the host agent. Guest backups include the queue.
+The music files stay on the NAS.
+
+### Download states and VPN
+
+- **Queued** waits for the worker and any admission or pause settings.
+- **Running** is downloading or publishing the job.
+- **Waiting for VPN** holds the job until the media VPN and its proxy are ready.
+  If there is no media guest, you may confirm **Run without VPN**. A media
+  guest with an unavailable VPN or proxy keeps the job waiting.
+- **Blocked** means the site refused the VPN request. The job waits for you
+  to confirm **Run without VPN**.
+- **Succeeded** shows the published file or album path.
+- **Failed** shows a short reason when the job could not finish. The worker
+  fails a job as soon as the proxy refuses its destination. Proxy credential
+  and connection failures can use up to three attempts.
+
+**Run without VPN** sends one attempt over your normal internet connection.
+The site can see your public IP address. This approval applies only to the
+job you selected. The worker records an approval event with no job data.
+
+Update Music and the media stack from Apps to get the VPN connection.
+Music can update first and will wait for the media proxy. See
+[Music VPN proxy](media-stack.md#music-vpn-proxy).
 
 ## Video tools
 

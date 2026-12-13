@@ -40,7 +40,7 @@ import (
 )
 
 func main() {
-	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "protect-upscale": protectUpscale, "shrink-check": shrinkCheck, "requests": requestCommand, "video-webhook": videoWebhook, "download-guard": downloadGuard}
+	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "protect-upscale": protectUpscale, "shrink-check": shrinkCheck, "requests": requestCommand, "video-webhook": videoWebhook, "download-guard": downloadGuard, "music-proxy": serveMusicProxy}
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
 		if len(os.Args) >= 2 {
 			fmt.Fprintln(os.Stderr, arr.UnknownCommandMarker)

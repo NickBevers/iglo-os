@@ -101,6 +101,11 @@ secrets_unlock() {
         systemd-creds decrypt --name="$name" "$file" "$dir/.$name.new"
         chown "$SECRETS_OWNER:$SECRETS_OWNER" "$dir/.$name.new"
         chmod 0400 "$dir/.$name.new"
+        if [[ "$name" == music_proxy_password ]]; then
+            # Docker binds just this file for the proxy's unprivileged group.
+            chgrp "$((SECRETS_OWNER + 65534))" "$dir/.$name.new"
+            chmod 0440 "$dir/.$name.new"
+        fi
         mv -f "$dir/.$name.new" "$dir/$name"
     done
     for file in "$dir"/*; do

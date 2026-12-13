@@ -1,6 +1,16 @@
 import { useState, type SubmitEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -25,6 +35,7 @@ export function MusicPage() {
     const client = useQueryClient()
     const [url, setURL] = useState('')
     const [video, setVideo] = useState(false)
+    const [approval, setApproval] = useState<string | null>(null)
     const refresh = () => client.invalidateQueries({ queryKey: ['music-jobs'] })
     const submit = useMutation({
         mutationFn: () => api.submitMusic({ url, video }),
@@ -39,6 +50,14 @@ export function MusicPage() {
         mutationFn: api.pauseMusic,
         onSuccess: refresh,
         onError: (e) => toast.error(e.message),
+    })
+    const runWithoutVPN = useMutation({
+        mutationFn: api.approveMusic,
+        onSuccess: refresh,
+        onError: (e) => {
+            refresh()
+            toast.error(e.message)
+        },
     })
     function send(e: SubmitEvent) {
         e.preventDefault()
@@ -88,7 +107,7 @@ export function MusicPage() {
                                 {query.data.paused ? 'Resume queue' : 'Pause queue'}
                             </Button>
                             <form onSubmit={send} className="flex flex-col gap-4">
-                                <Field id="music-url" label="YouTube or YouTube Music video URL">
+                                <Field id="music-url" label="YouTube, Archive.org or Bandcamp URL">
                                     <Input
                                         id="music-url"
                                         type="url"
@@ -103,7 +122,8 @@ export function MusicPage() {
                                     Include video (up to 1080p)
                                 </label>
                                 <p className="text-xs text-muted-foreground">
-                                    Single videos up to 20 minutes and a 512 MiB final file. Playlists are not imported.
+                                    Each file can be up to 20 minutes and 512 MiB. Archive.org items and Bandcamp albums
+                                    can include up to 50 tracks.
                                 </p>
                                 <Button className="self-start" disabled={submit.isPending}>
                                     Add to queue
@@ -115,20 +135,55 @@ export function MusicPage() {
                         <Card key={j.id}>
                             <CardContent className="flex flex-col gap-2 pt-6 text-sm">
                                 <p>
-                                    {j.video ? 'Video' : 'Audio'} · {j.state}
+                                    {j.video ? 'Video' : 'Audio'} · {j.state === 'vpn' ? 'Waiting for VPN' : j.state}
                                 </p>
                                 <a className="break-all underline" href={j.url} target="_blank" rel="noreferrer">
                                     {j.url}
                                 </a>
+                                {j.withoutVPN && <p>This job runs without the VPN.</p>}
                                 {j.file && <p>Published: {j.file}</p>}
                                 {j.error && (
                                     <p role="alert" className="break-all whitespace-pre-wrap text-destructive">
                                         {j.error}
                                     </p>
                                 )}
+                                {j.canRunWithoutVPN && (
+                                    <Button
+                                        variant="outline"
+                                        className="self-start"
+                                        disabled={runWithoutVPN.isPending}
+                                        onClick={() => setApproval(j.id)}
+                                    >
+                                        Run without VPN
+                                    </Button>
+                                )}
                             </CardContent>
                         </Card>
                     ))}
+                    <AlertDialog open={approval !== null} onOpenChange={(open) => !open && setApproval(null)}>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Run without VPN?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    This job will use your normal internet connection. The site can see your public IP
+                                    address. Your approval applies to one attempt for this job.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                    onClick={() => {
+                                        if (approval) {
+                                            runWithoutVPN.mutate(approval)
+                                            setApproval(null)
+                                        }
+                                    }}
+                                >
+                                    Run without VPN
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
                 </>
             )}
         </div>

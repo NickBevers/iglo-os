@@ -201,6 +201,7 @@ func dockerLogs(w http.ResponseWriter, r *http.Request) {
 		Containers: []agent.DockerContainer{
 			{Name: "radarr", State: "running", Image: "lscr.io/linuxserver/radarr"},
 			{Name: "gluetun", State: "running", Image: "qmcgaw/gluetun"},
+			{Name: "iglo-music-proxy", State: "running", Image: "docker.io/library/alpine:3.23.3"},
 		},
 		Entries: []agent.LogEntry{
 			{Time: now.Add(-6 * time.Minute), Level: 6, Source: "gluetun", Message: "INFO [vpn] connected"},

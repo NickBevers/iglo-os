@@ -9,23 +9,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"iglo/internal/worker"
+	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"iglo/internal/worker"
 )
 
 const maxFile = 512 << 20
-
-var videoID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 type Input struct {
 	URL   string `json:"url"`
@@ -34,11 +31,14 @@ type Input struct {
 type Job struct {
 	ID string `json:"id"`
 	Input
-	State      string    `json:"state"`
-	Error      string    `json:"error,omitempty"`
-	File       string    `json:"file,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
-	FinishedAt time.Time `json:"finishedAt,omitzero"`
+	State            string    `json:"state"`
+	Error            string    `json:"error,omitempty"`
+	CanRunWithoutVPN bool      `json:"canRunWithoutVPN,omitempty"`
+	VPNTries         int       `json:"vpnTries,omitempty"`
+	WithoutVPN       bool      `json:"withoutVPN,omitempty"`
+	File             string    `json:"file,omitempty"`
+	CreatedAt        time.Time `json:"createdAt"`
+	FinishedAt       time.Time `json:"finishedAt,omitzero"`
 }
 type View struct {
 	StorageReady bool  `json:"storageReady"`
@@ -47,43 +47,35 @@ type View struct {
 	Jobs         []Job `json:"jobs"`
 	Sample       bool  `json:"sample,omitempty"`
 }
+
+func (v View) NeedsVPN() bool {
+	return slices.ContainsFunc(v.Jobs, func(j Job) bool {
+		return j.State == "queued" || j.State == "running" || j.State == "vpn"
+	})
+}
+
+const maxProxyAttempts = 3
+
 type disk struct {
 	Paused bool  `json:"paused"`
 	Jobs   []Job `json:"jobs"`
 }
 type Service struct {
-	Dir, Library string
-	Execute      func(context.Context, Input, string) error
-	MountOK      func() bool
-	mu           sync.Mutex
-	state        disk
-	wake         chan struct{}
+	Dir, Library  string
+	Execute       func(context.Context, Input, string, string) error
+	VPN           func() (string, error)
+	MountOK       func() bool
+	mu            sync.Mutex
+	state         disk
+	wake          chan struct{}
+	vpnCheckAfter time.Time
 	// watchers are the open event streams. Each hears when the queue changes.
 	watchMu  sync.Mutex
 	watchers map[chan struct{}]struct{}
 }
 
-func Canonical(raw string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Fragment != "" {
-		return "", errors.New("use an HTTPS YouTube or YouTube Music video URL")
-	}
-	id := ""
-	switch u.Hostname() {
-	case "youtube.com", "www.youtube.com", "music.youtube.com":
-		if u.Path == "/watch" {
-			id = u.Query().Get("v")
-		}
-	case "youtu.be":
-		id = strings.TrimPrefix(u.Path, "/")
-	}
-	if !videoID.MatchString(id) {
-		return "", errors.New("use one YouTube video URL; playlists and arbitrary sites are not accepted")
-	}
-	return "https://www.youtube.com/watch?v=" + id, nil
-}
 func New(dir, library string) (*Service, error) {
-	s := &Service{Dir: dir, Library: library, Execute: download, wake: make(chan struct{}, 1)}
+	s := &Service{Dir: dir, Library: library, Execute: download, VPN: vpnProxy, wake: make(chan struct{}, 1)}
 	s.MountOK = func() bool {
 		out, err := exec.Command("findmnt", "--mountpoint", library, "--noheadings", "--output", "FSTYPE").Output()
 		return err == nil && strings.TrimSpace(string(out)) == "cifs"
@@ -108,9 +100,9 @@ func New(dir, library string) (*Service, error) {
 		return nil, err
 	}
 	for n := range s.state.Jobs {
-		if s.state.Jobs[n].State == "running" {
+		if s.state.Jobs[n].State == "running" || (s.state.Jobs[n].State == "queued" && s.state.Jobs[n].WithoutVPN) {
 			s.state.Jobs[n].State = "failed"
-			s.state.Jobs[n].Error = "Worker restarted during processing; submit again to retry"
+			s.state.Jobs[n].Error = "Worker restarted before the job finished. Submit it again to retry"
 		}
 	}
 	if err = s.save(); err != nil {
@@ -158,7 +150,18 @@ func (s *Service) admitted() bool { return worker.Admitted(s.Dir) }
 func (s *Service) Status() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return View{Paused: s.state.Paused, Admitted: s.admitted(), StorageReady: s.MountOK(), Jobs: slices.Clone(s.state.Jobs)}
+	jobs := slices.Clone(s.state.Jobs)
+	noVPN := false
+	if slices.ContainsFunc(jobs, func(j Job) bool { return j.State == "vpn" }) {
+		_, err := s.VPN()
+		noVPN = errors.Is(err, ErrNoVPN)
+	}
+	for i := range jobs {
+		jobs[i].VPNTries = 0
+		jobs[i].CanRunWithoutVPN = !jobs[i].WithoutVPN &&
+			(jobs[i].State == "blocked" || (jobs[i].State == "vpn" && noVPN))
+	}
+	return View{Paused: s.state.Paused, Admitted: s.admitted(), StorageReady: s.MountOK(), Jobs: jobs}
 }
 func (s *Service) Pause(paused bool) error {
 	s.mu.Lock()
@@ -185,15 +188,8 @@ func (s *Service) Submit(in Input) (Job, error) {
 	defer s.mu.Unlock()
 	for _, j := range s.state.Jobs {
 		if j.URL == in.URL && j.Video == in.Video && j.State != "failed" {
-			return Job{}, errors.New("this video is already queued or completed")
+			return Job{}, errors.New("this link is already queued or completed")
 		}
-	}
-	if len(s.state.Jobs) >= 100 {
-		n := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "succeeded" || j.State == "failed" })
-		if n < 0 {
-			return Job{}, errors.New("the queue is full")
-		}
-		s.state.Jobs = slices.Delete(s.state.Jobs, n, n+1)
 	}
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -201,6 +197,13 @@ func (s *Service) Submit(in Input) (Job, error) {
 	}
 	j := Job{ID: hex.EncodeToString(id[:]), Input: in, State: "queued", CreatedAt: time.Now()}
 	old := slices.Clone(s.state.Jobs)
+	if len(s.state.Jobs) >= 100 {
+		n := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "succeeded" || j.State == "failed" })
+		if n < 0 {
+			return Job{}, errors.New("the queue is full")
+		}
+		s.state.Jobs = slices.Delete(s.state.Jobs, n, n+1)
+	}
 	s.state.Jobs = append(s.state.Jobs, j)
 	if err = s.save(); err != nil {
 		s.state.Jobs = old
@@ -212,6 +215,47 @@ func (s *Service) Submit(in Input) (Job, error) {
 	}
 	return j, nil
 }
+func ValidJobID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+
+var ErrApproval = errors.New("this job cannot run without VPN")
+
+func (s *Service) Approve(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.ID == id })
+	if index < 0 {
+		return ErrApproval
+	}
+	job := s.state.Jobs[index]
+	if job.WithoutVPN || (job.State != "blocked" && job.State != "vpn") {
+		return ErrApproval
+	}
+	if job.State == "vpn" {
+		if _, err := s.VPN(); !errors.Is(err, ErrNoVPN) {
+			return ErrApproval
+		}
+	}
+	s.state.Jobs[index].State = "queued"
+	s.state.Jobs[index].WithoutVPN = true
+	s.state.Jobs[index].Error = ""
+	if err := s.save(); err != nil {
+		s.state.Jobs[index] = job
+		return err
+	}
+	slog.Info("music_without_vpn_approved")
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
 func (s *Service) Run(ctx context.Context) {
 	// New jobs and pausing wake the loop. The ticker only notices a new
 	// admission lease or a share that came back.
@@ -224,6 +268,9 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ticker.C:
 		case <-s.wake:
 		}
+		if ctx.Err() == nil {
+			s.resumeVPNJobs()
+		}
 		for ctx.Err() == nil {
 			if !s.step(ctx) {
 				break
@@ -231,6 +278,55 @@ func (s *Service) Run(ctx context.Context) {
 		}
 	}
 }
+
+// Allow the host time to refresh the proxy after a connection failure.
+func (s *Service) readyVPN() (string, error) {
+	proxy, err := s.VPN()
+	if err != nil {
+		return "", err
+	}
+	if proxy == "" || time.Now().Before(s.vpnCheckAfter) {
+		return "", ErrVPNDown
+	}
+	return proxy, nil
+}
+
+func (s *Service) resumeVPNJobs() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.ContainsFunc(s.state.Jobs, func(j Job) bool { return j.State == "vpn" }) {
+		return
+	}
+	proxy, err := s.VPN()
+	if err == nil && proxy != "" && time.Now().Before(s.vpnCheckAfter) {
+		return
+	}
+	if (err == nil && proxy == "") || errors.Is(err, errVPNRefreshing) {
+		err = ErrVPNDown
+	}
+	var previous []Job
+	for i, job := range s.state.Jobs {
+		if job.State != "vpn" {
+			continue
+		}
+		if err != nil && job.Error == err.Error() {
+			continue
+		}
+		if previous == nil {
+			previous = slices.Clone(s.state.Jobs)
+		}
+		if err == nil {
+			s.state.Jobs[i].State = "queued"
+			s.state.Jobs[i].Error = ""
+		} else {
+			s.state.Jobs[i].Error = err.Error()
+		}
+	}
+	if previous != nil && s.save() != nil {
+		s.state.Jobs = previous
+	}
+}
+
 func (s *Service) step(ctx context.Context) bool {
 	s.mu.Lock()
 	// Look for a job first. The admission and share checks read a file and
@@ -240,8 +336,33 @@ func (s *Service) step(ctx context.Context) bool {
 		s.mu.Unlock()
 		return false
 	}
-	s.state.Jobs[index].State = "running"
 	j := s.state.Jobs[index]
+	proxy := ""
+	if !j.WithoutVPN {
+		var err error
+		proxy, err = s.readyVPN()
+		if errors.Is(err, errVPNRefreshing) {
+			// A submission wakes the agent. Give it time to replace an
+			// expired lease before showing a VPN outage.
+			if time.Since(j.CreatedAt) < 30*time.Second {
+				s.mu.Unlock()
+				return false
+			}
+			err = ErrVPNDown
+		}
+		if err != nil {
+			s.state.Jobs[index].State = "vpn"
+			s.state.Jobs[index].Error = err.Error()
+			if s.save() != nil {
+				s.state.Jobs[index] = j
+				s.mu.Unlock()
+				return false
+			}
+			s.mu.Unlock()
+			return true
+		}
+	}
+	s.state.Jobs[index].State = "running"
 	if err := s.save(); err != nil {
 		s.state.Jobs[index].State = "queued"
 		s.mu.Unlock()
@@ -250,7 +371,7 @@ func (s *Service) step(ctx context.Context) bool {
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	file, err := s.process(ctx, j)
+	file, err := s.process(ctx, j, proxy)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	index = slices.IndexFunc(s.state.Jobs, func(job Job) bool { return job.ID == j.ID })
@@ -263,6 +384,20 @@ func (s *Service) step(ctx context.Context) bool {
 	if err != nil {
 		j.State = "failed"
 		j.Error = err.Error()
+		var blocked BlockedError
+		var retry proxyRetry
+		if !j.WithoutVPN && errors.As(err, &blocked) {
+			j.State = "blocked"
+		} else if !j.WithoutVPN && errors.As(err, &retry) {
+			j.VPNTries++
+			if j.VPNTries < maxProxyAttempts {
+				j.State = "vpn"
+				s.vpnCheckAfter = time.Now().Add(time.Minute)
+			}
+		}
+		if j.State != "failed" {
+			j.FinishedAt = time.Time{}
+		}
 	}
 	s.state.Jobs[index] = j
 	if err = s.save(); err != nil {
@@ -271,14 +406,29 @@ func (s *Service) step(ctx context.Context) bool {
 	}
 	return true
 }
-func (s *Service) process(ctx context.Context, j Job) (string, error) {
+func (s *Service) process(ctx context.Context, j Job, proxy string) (string, error) {
+	if !ValidJobID(j.ID) {
+		return "", errors.New("invalid job ID")
+	}
+	canonical, err := Canonical(j.URL)
+	if err != nil {
+		return "", err
+	}
+	j.URL = canonical
 	stage := filepath.Join(s.Dir, "staging", j.ID)
 	if err := os.MkdirAll(stage, 0700); err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(stage)
-	if err := s.Execute(ctx, j.Input, stage); err != nil {
+	if err := s.Execute(ctx, j.Input, stage, proxy); err != nil {
 		return "", err
+	}
+	if IsAlbum(j.URL) {
+		folder := "audio"
+		if j.Video {
+			folder = "videos"
+		}
+		return publishAlbum(ctx, stage, s.Library, folder, j.ID, j.Video, s.MountOK)
 	}
 	ext, folder := ".m4a", "audio"
 	if j.Video {
@@ -293,7 +443,7 @@ func (s *Service) process(ctx context.Context, j Job) (string, error) {
 		found := false
 		for _, entry := range entries {
 			candidate := filepath.Ext(entry.Name())
-			if strings.TrimSuffix(entry.Name(), candidate) == "clip" && slices.Contains([]string{".m4a", ".opus", ".mp3", ".flac", ".ogg", ".wav"}, candidate) {
+			if strings.TrimSuffix(entry.Name(), candidate) == "clip" && audioExtension(candidate) {
 				if found {
 					return "", errors.New("download produced multiple audio outputs")
 				}
@@ -306,49 +456,12 @@ func (s *Service) process(ctx context.Context, j Job) (string, error) {
 		}
 	}
 	source := filepath.Join(stage, "clip"+ext)
-	info, err := os.Lstat(source)
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxFile {
+	if !boundedFile(source) {
 		return "", errors.New("download did not produce a valid bounded media file")
 	}
 	return worker.Publish(ctx, source, s.Library, folder, j.ID+ext, maxFile, s.MountOK)
 }
 
-// Keep diagnostics bounded even if an upstream program produces excessive output.
-type tail struct{ data []byte }
-
-func (t *tail) Write(p []byte) (int, error) {
-	n := len(p)
-	t.data = append(t.data, p...)
-	if len(t.data) > 8192 {
-		t.data = slices.Clone(t.data[len(t.data)-8192:])
-	}
-	return n, nil
-}
-func download(ctx context.Context, in Input, stage string) error {
-	args := []string{"--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-cache-dir", "--no-progress", "--no-overwrites", "--socket-timeout", "20", "--retries", "3", "--concurrent-fragments", "1", "--max-filesize", "512M", "--match-filters", "duration <= 1200", "--paths", stage, "--output", "clip.%(ext)s", "--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg", "--postprocessor-args", "ffmpeg:-threads 2"}
-	if in.Video {
-		args = append(args, "--format", "bestvideo[height<=1080]+bestaudio/best[height<=1080]", "--merge-output-format", "mp4", "--recode-video", "mp4")
-	} else {
-		args = append(args, "--format", "bestaudio", "--extract-audio", "--audio-format", "best")
-	}
-	args = append(args, "--", in.URL)
-	cmd := exec.CommandContext(ctx, "/usr/local/bin/yt-dlp", args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return os.ErrProcessDone
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
-	cmd.WaitDelay = 5 * time.Second
-	var log tail
-	cmd.Stdout = &log
-	cmd.Stderr = &log
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("download failed: %w: %s", err, strings.TrimSpace(string(log.data)))
-	}
-	return nil
-}
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	write := func(w http.ResponseWriter, status int, value any) {
@@ -360,12 +473,33 @@ func (s *Service) Handler() http.Handler {
 	// /events says "jobs" when the queue changes, for the manager.
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
 		changed, stop := s.watch()
+		// Only the host agent asks for this private event. It wakes its VPN
+		// refresh after reconnecting to a worker that already has active jobs.
+		initialVPN := r.URL.Query().Get("vpn") == "1"
 		defer stop()
 		w.Header().Set("Content-Type", "text/event-stream")
 		controller := http.NewResponseController(w)
 		keepAlive := time.NewTicker(25 * time.Second)
 		defer keepAlive.Stop()
 		fmt.Fprint(w, ": open\n\n")
+		active := false
+		sendVPNActivity := func(initial bool) {
+			if !initialVPN {
+				return
+			}
+			s.mu.Lock()
+			needed := (View{Jobs: s.state.Jobs}).NeedsVPN()
+			s.mu.Unlock()
+			if initial || needed != active {
+				if needed {
+					fmt.Fprint(w, "event: vpn-active\ndata: \n\n")
+				} else if !initial {
+					fmt.Fprint(w, "event: vpn-idle\ndata: \n\n")
+				}
+				active = needed
+			}
+		}
+		sendVPNActivity(true)
 		for controller.Flush() == nil {
 			select {
 			case <-r.Context().Done():
@@ -373,6 +507,7 @@ func (s *Service) Handler() http.Handler {
 			case <-keepAlive.C:
 				fmt.Fprint(w, ": keep-alive\n\n")
 			case <-changed:
+				sendVPNActivity(false)
 				fmt.Fprint(w, "event: jobs\ndata: \n\n")
 			}
 		}
@@ -403,6 +538,21 @@ func (s *Service) Handler() http.Handler {
 			return
 		}
 		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /jobs/{id}/without-vpn", func(w http.ResponseWriter, r *http.Request) {
+		if !ValidJobID(r.PathValue("id")) {
+			http.Error(w, "invalid job ID", http.StatusBadRequest)
+			return
+		}
+		if err := s.Approve(r.PathValue("id")); err != nil {
+			if errors.Is(err, ErrApproval) {
+				http.Error(w, err.Error(), http.StatusConflict)
+			} else {
+				http.Error(w, "could not save approval", http.StatusInternalServerError)
+			}
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
 }

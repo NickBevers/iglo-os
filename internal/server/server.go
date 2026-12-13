@@ -270,6 +270,7 @@ func New(options Options) http.Handler {
 	}
 	mux.Handle("GET /api/music/jobs", s.requireSession(http.HandlerFunc(s.musicJobs)))
 	mux.Handle("POST /api/music/jobs", s.requireSession(http.HandlerFunc(s.musicJobs)))
+	mux.Handle("POST /api/music/jobs/{id}/without-vpn", s.requireSession(http.HandlerFunc(s.approveMusic)))
 	mux.Handle("PUT /api/music/pause", s.requireSession(http.HandlerFunc(s.musicJobs)))
 	mux.Handle("GET /api/gaming", s.requireSession(http.HandlerFunc(s.gamingStatus)))
 	mux.Handle("PUT /api/gaming/play", s.requireSession(http.HandlerFunc(s.gamingPlay)))

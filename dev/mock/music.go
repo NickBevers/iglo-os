@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"iglo/internal/music"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
+
+	"iglo/internal/music"
 )
 
 func addMusicRoutes(mux *http.ServeMux) error {
@@ -25,12 +27,38 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		os.WriteFile(lease, []byte("-1"), 0600)
 	}
 	worker.MountOK = func() bool { return true }
-	worker.Execute = func(_ context.Context, in music.Input, stage string) error {
+	worker.VPN = func() (string, error) {
+		if _, err := os.Stat(statePath("media-installed")); os.IsNotExist(err) {
+			return "", music.ErrNoVPN
+		}
+		if _, err := os.Stat(statePath("music-vpn-down")); err == nil {
+			return "", music.ErrVPNDown
+		}
+		return "mock-proxy", nil
+	}
+	worker.Execute = func(ctx context.Context, in music.Input, stage, proxy string) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(750 * time.Millisecond):
+		}
+		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
+			return music.BlockedError("The site refused the request (HTTP 403)")
+		}
 		ext := ".m4a"
 		if in.Video {
 			ext = ".mp4"
 		}
-		return os.WriteFile(filepath.Join(stage, "clip"+ext), []byte("Development fixture; this is not a media file"), 0600)
+		names := []string{"clip"}
+		if music.IsAlbum(in.URL) {
+			names = []string{"001", "002"}
+		}
+		for _, name := range names {
+			if err := os.WriteFile(filepath.Join(stage, name+ext), []byte("Development media fixture"), 0600); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	go worker.Run(context.Background())
 	handler := worker.Handler()
@@ -53,6 +81,12 @@ func addMusicRoutes(mux *http.ServeMux) error {
 			handler.ServeHTTP(w, clone)
 		})
 	}
+	mux.HandleFunc("POST /v1/music/{vmid}/jobs/{id}/without-vpn", func(w http.ResponseWriter, r *http.Request) {
+		clone := r.Clone(r.Context())
+		clone.URL.Path = "/jobs/" + r.PathValue("id") + "/without-vpn"
+		clone.URL.RawPath = ""
+		handler.ServeHTTP(w, clone)
+	})
 	mux.HandleFunc("PUT /v1/workers/{app}/{vmid}/admission", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Until int64 `json:"until"`

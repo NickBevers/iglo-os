@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"iglo/internal/music"
+	"errors"
 	"net/http"
+
+	"iglo/internal/music"
 )
 
 type musicApps interface {
@@ -54,4 +56,25 @@ func (s *server) musicJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeAppsResult(w, a.PauseMusic(r.Context(), *in.Paused), 204)
+}
+
+func (s *server) approveMusic(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !music.ValidJobID(id) {
+		writeError(w, http.StatusBadRequest, "invalid job ID")
+		return
+	}
+	a, ok := s.Apps.(interface {
+		ApproveMusic(context.Context, string) error
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "update Iglo-OS to manage music work")
+		return
+	}
+	err := a.ApproveMusic(r.Context(), id)
+	if errors.Is(err, music.ErrApproval) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	s.writeAppsResult(w, err, http.StatusNoContent)
 }
