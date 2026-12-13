@@ -12,7 +12,6 @@ import (
 	"testing/fstest"
 
 	"iglo/internal/apps"
-	"iglo/internal/auth"
 	"iglo/internal/setup"
 	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
@@ -59,21 +58,9 @@ func (f *shrinkRouteFake) ShrinkCommand(_ context.Context, command string, _ shr
 }
 func shrinkHandler(t *testing.T) (http.Handler, *http.Cookie, *shrinkRouteFake) {
 	t.Helper()
-	a := auth.NewService(auth.Admin{Username: "admin", PasswordHash: authHash(t), TOTPSecret: testSecret})
-	token, err := a.Login("admin", "secret", currentCode(t), "127.0.0.1")
-	if err != nil {
-		t.Fatal(err)
-	}
 	f := &shrinkRouteFake{fakeApps: &fakeApps{}}
-	return New(Options{Auth: a, Apps: f, Logger: slog.New(slog.DiscardHandler), Web: fstest.MapFS{"index.html": {Data: []byte("app")}}}), &http.Cookie{Name: sessionCookie, Value: token}, f
-}
-func authHash(t *testing.T) string {
-	t.Helper()
-	h, err := auth.HashPassword("secret")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h
+	handler := New(Options{Auth: newTestAuth(), Apps: f, Logger: slog.New(slog.DiscardHandler), Web: fstest.MapFS{"index.html": {Data: []byte("app")}}})
+	return handler, loginHandler(t, handler), f
 }
 func TestShrinkRoutesAuthAndValidation(t *testing.T) {
 	handler, cookie, f := shrinkHandler(t)
