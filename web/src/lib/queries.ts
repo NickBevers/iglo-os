@@ -97,6 +97,16 @@ export const appsQuery = queryOptions({
     },
 })
 
+export function appUpdatePreviewQuery(id: string) {
+    return queryOptions({
+        queryKey: ['app-update-preview', id],
+        queryFn: () => api.appUpdatePreview(id),
+        retry: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+    })
+}
+
 export function mediaSettingsQuery(id: string) {
     return queryOptions({
         queryKey: ['apps', id, 'media-settings'],

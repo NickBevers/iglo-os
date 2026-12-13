@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpCircleIcon, CloudIcon, LanguagesIcon, Loader2Icon, ShieldIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -18,9 +18,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, type CatalogApp } from '@/lib/api'
 import { videoKey } from '@/lib/video'
-import { appsQuery } from '@/lib/queries'
+import { appsQuery, appUpdatePreviewQuery } from '@/lib/queries'
 import { FlareSolverrDialog } from './flaresolverr-dialog'
 import { MediaSettingsDialog } from './media-settings-dialog'
+import { UpdateBackup } from './update-backup'
 import { VpnDialog } from './vpn-dialog'
 
 const updateText: Record<string, string> = {
@@ -30,9 +31,9 @@ const updateText: Record<string, string> = {
     music: 'Iglo-OS updates the worker and its pinned download tools. An active job can be interrupted and will need resubmission; queued jobs and published NAS files stay.',
     inbox: 'Iglo-OS updates Video tools and FFmpeg. An Inbox import can be interrupted and need a retry. Interrupted shrink jobs are queued again. Settings, queues and NAS files stay.',
     photos: 'Iglo-OS backs up the database and the originals with restic first, like the nightly backup, then installs the Immich version bundled with this Iglo-OS release. Photos restarts, so it is offline for a few minutes.',
-    media: 'Iglo-OS makes a snapshot, updates the packages, copies the stack of this Iglo-OS release, and downloads the new images. The apps restart, so they are offline for a few minutes. Your settings in the apps stay. Recyclarr then names new files the way Jellyfin reads them, and adds the anime profile to Radarr; files that are there keep their names.',
+    media: 'Iglo-OS updates the packages, copies the stack of this Iglo-OS release, and downloads the new images. The apps restart, so they are offline for a few minutes. Your settings in the apps stay. Recyclarr then names new files the way Jellyfin reads them, and adds the anime profile to Radarr; files that are there keep their names.',
     jellyfin:
-        'Iglo-OS makes a snapshot, then updates Jellyfin and the other packages. Jellyfin restarts, so it is offline for a minute. Your settings, users and libraries stay.',
+        'Iglo-OS updates Jellyfin and the other packages. Jellyfin restarts, so it is offline for a minute. Your settings, users and libraries stay.',
 }
 
 const removeText: Record<string, string> = {
@@ -51,6 +52,9 @@ const removeText: Record<string, string> = {
 export function AppActions({ app }: { app: CatalogApp }) {
     const queryClient = useQueryClient()
     const [confirm, setConfirm] = useState<'update' | 'remove' | null>(null)
+    const preview = useQuery({ ...appUpdatePreviewQuery(app.id), enabled: confirm === 'update' })
+    const updatePlan = preview.isError ? undefined : preview.data
+    const [backingUp, setBackingUp] = useState(false)
     const [vpnOpen, setVpnOpen] = useState(false)
     const [flareSolverrOpen, setFlareSolverrOpen] = useState(false)
     const [mediaSettingsOpen, setMediaSettingsOpen] = useState(false)
@@ -160,6 +164,7 @@ export function AppActions({ app }: { app: CatalogApp }) {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Update {app.name}?</AlertDialogTitle>
                         <AlertDialogDescription className="flex flex-col gap-2">
+                            {updatePlan?.snapshot && <span>Iglo-OS makes a snapshot before updating.</span>}
                             <span>{updateText[app.id]}</span>
                             {app.updateAvailable && (
                                 <span>
@@ -167,18 +172,32 @@ export function AppActions({ app }: { app: CatalogApp }) {
                                     {app.version ? `Iglo-OS ${app.version}` : 'an older Iglo-OS release'}.
                                 </span>
                             )}
-                            <span>
-                                {app.id === 'video'
-                                    ? 'Iglo-OS tries to restore the snapshot if the update fails and the storage supports snapshots.'
-                                    : ['photos', 'music', 'inbox'].includes(app.id)
-                                      ? 'Automatic disk rollback is disabled because NAS data is outside the guest. Inspect the operation and application backup before recovering.'
-                                      : 'If the update fails, Iglo-OS rolls the container back to the snapshot.'}
-                            </span>
+                            {updatePlan?.scoped && (
+                                <span>
+                                    Automatic disk rollback is disabled because NAS data is outside the guest. Inspect
+                                    the operation and application backup before recovering.
+                                </span>
+                            )}
+                            {updatePlan?.snapshot && (
+                                <span>If the update fails, Iglo-OS rolls the container back to the snapshot.</span>
+                            )}
+                            {updatePlan && !updatePlan.snapshot && !updatePlan.scoped && (
+                                <span>
+                                    Proxmox can't snapshot this container, usually because it has NAS shares. The update
+                                    runs without a snapshot, so there is nothing to roll back to if it fails.
+                                </span>
+                            )}
+                            {preview.isFetching && !updatePlan && <span>Checking snapshot support…</span>}
+                            {preview.isError && <span>Could not check snapshot support.</span>}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {updatePlan && !updatePlan.snapshot && !updatePlan.scoped && (
+                        <UpdateBackup vmid={updatePlan.vmid} node={updatePlan.node} onRunning={setBackingUp} />
+                    )}
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
+                            disabled={preview.isPending || backingUp}
                             onClick={() => {
                                 setConfirm(null)
                                 update.mutate()

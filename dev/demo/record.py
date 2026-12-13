@@ -49,6 +49,7 @@ for task in answers["/logs/tasks"]:
     get(f"/logs/tasks/{task['node']}/log?" + urllib.parse.urlencode({"upid": task["upid"]}))
 for app in answers["/apps"]["apps"]:
     get(f"/apps/{app['id']}/vpn")
+    get(f"/apps/{app['id']}/update")
 
 recorded = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 with open(OUT, "w") as file:

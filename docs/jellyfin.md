@@ -92,7 +92,7 @@ Change the times in Jellyfin under **Dashboard > Scheduled Tasks**: **Generate T
 
 The Apps page can update and remove the Jellyfin that Iglo-OS installed. It finds that container by its tags `iglo` and `jellyfin`. A container that is only named `jellyfin` is not the app.
 
-- **Update** makes a snapshot, and then updates Jellyfin and the other packages. It also connects a new Music share and adds the libraries that are missing (see above). Your settings, users and libraries stay. If the update fails, Iglo-OS rolls the container back to the snapshot.
+- **Update** updates Jellyfin and the other packages. It also connects a new Music share and adds the libraries that are missing (see above). Your settings, users and libraries stay. Iglo-OS makes a snapshot first when Proxmox can, and rolls the container back to it if the update fails. A container with NAS shares can't be snapshotted, and the Videos share is one. The Update dialog then says so and offers **Back up first**, which makes a backup on the Backups storage. Update waits while a backup runs.
 - **Remove** removes the container with its disks and snapshots, and the Jellyfin page disconnects. The backups of the container stay, so you can restore it on the Backups page. Your movies and series stay on the share, and the share stays connected.
 
 ## The Jellyfin page

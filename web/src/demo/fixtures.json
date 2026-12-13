@@ -248,12 +248,48 @@
     "vpnProvider": "protonvpn"
    }
   },
+  "/apps/gaming/update": {
+   "node": "pve",
+   "scoped": true,
+   "snapshot": false,
+   "vmid": 190
+  },
+  "/apps/inbox/update": {
+   "node": "pve",
+   "scoped": true,
+   "snapshot": false,
+   "vmid": 180
+  },
+  "/apps/jellyfin/update": {
+   "node": "pve",
+   "scoped": false,
+   "snapshot": false,
+   "vmid": 101
+  },
+  "/apps/media/update": {
+   "node": "pve",
+   "scoped": false,
+   "snapshot": true,
+   "vmid": 130
+  },
   "/apps/media/vpn": {
    "hasDedicatedToken": false,
    "hasPiaLogin": false,
    "hasWireguardKey": true,
    "locations": "Netherlands",
    "provider": "protonvpn"
+  },
+  "/apps/music/update": {
+   "node": "pve",
+   "scoped": true,
+   "snapshot": false,
+   "vmid": 160
+  },
+  "/apps/photos/update": {
+   "node": "pve",
+   "scoped": true,
+   "snapshot": false,
+   "vmid": 170
   },
   "/auth/me": {
    "username": "admin"

@@ -257,12 +257,12 @@ The Apps page shows "Update available" when the stack in the container is from a
 
 **Update** does these steps:
 
-1. It makes a snapshot of the container.
+1. It makes a snapshot of the container, when Proxmox can. A container with NAS shares can't be snapshotted, so the Update dialog says so and offers **Back up first**. Update waits while a backup runs.
 2. It updates the packages in the container.
 3. It copies the `compose.yaml`, `recyclarr.yml` and `iglo-arr` of this Iglo-OS release into the container.
 4. It downloads the new images and restarts the apps that changed. Every image is pinned to a digest, so an update gets exactly the images that this Iglo-OS release was tested with; the version is in a comment next to each image in `compose.yaml`.
 
-The settings in the apps stay, because Iglo-OS does not keep your passwords. If the update fails, Iglo-OS rolls the container back to the snapshot.
+The settings in the apps stay, because Iglo-OS does not keep your passwords. If the update fails and there is a snapshot, Iglo-OS rolls the container back to it. Without one, restore the backup on the Backups page.
 
 **Remove** removes the container with its disks and snapshots. This includes the downloads disk, so downloads that did not finish are lost. Your movies and series stay on the share, and Jellyfin keeps its libraries. The backups of the container stay, so you can restore it on the Backups page.
 

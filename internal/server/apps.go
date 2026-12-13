@@ -71,6 +71,15 @@ func (s *server) appsUpdate(w http.ResponseWriter, r *http.Request) {
 	s.writeAppsResult(w, s.Apps.Update(r.Context(), s.Background, r.PathValue("id")), http.StatusAccepted)
 }
 
+func (s *server) appsUpdatePreview(w http.ResponseWriter, r *http.Request) {
+	preview, err := s.Apps.UpdatePreview(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeAppsResult(w, err, 0)
+		return
+	}
+	writeJSON(w, http.StatusOK, preview)
+}
+
 func (s *server) appsRemove(w http.ResponseWriter, r *http.Request) {
 	// Every removal names what it confirms: the app's name, or for the
 	// controller its hostname.
@@ -168,7 +177,7 @@ func (s *server) writeAppsResult(w http.ResponseWriter, err error, success int) 
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, apps.ErrUnknownApp):
 		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, apps.ErrInstalled), errors.Is(err, apps.ErrBusy), errors.Is(err, apps.ErrNotInstalled), errors.Is(err, apps.ErrPlanned),
+	case errors.Is(err, apps.ErrInstalled), errors.Is(err, apps.ErrBusy), errors.Is(err, apps.ErrBackupRunning), errors.Is(err, apps.ErrNotInstalled), errors.Is(err, apps.ErrPlanned),
 		errors.Is(err, apps.ErrNotRunning), errors.Is(err, apps.ErrMediaSettingsNeedsUpdate), errors.Is(err, apps.ErrMediaSettingsUnreadable):
 		writeError(w, http.StatusConflict, err.Error())
 	case err != nil:
