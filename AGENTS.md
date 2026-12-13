@@ -134,5 +134,10 @@ and memory choices for people.
 - Commits: `type(scope): what changed`, with a body that says why. No Claude
   attribution.
 - One branch and one PR per topic. Say in the PR which PR it builds on, what
-  was tested, and what wasn't. Nick merges; open the PR and stop there.
+  was tested, and what wasn't.
+- Merge your own PR once it is ready: CI passed on the current head, your
+  checks ran, review findings are fixed, and it has no conflicts. Pin the
+  merge with `gh pr merge --match-head-commit <sha>`, so a later push can't
+  slip in. Leave PRs of other agents alone unless Nick asks. Version tags
+  (`vX.Y.Z`) wait for Nick.
 - Personal setup notes belong in `~/Documents/personal/home-setup`, never here.
