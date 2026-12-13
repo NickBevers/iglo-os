@@ -133,13 +133,27 @@ func PublishFolder(ctx context.Context, source, root, folder, base string, files
 			return "", err
 		}
 	}
-	if err := os.Chmod(temp, 0775); err != nil {
+	if err := shareMode(temp); err != nil {
 		return "", err
 	}
 	if err := publishRename(temp, filepath.Join(dir, base), mountOK); err != nil {
 		return "", err
 	}
 	return filepath.Join(folder, base), nil
+}
+
+// shareMode opens the hidden folder from MkdirTemp's 0700 to 0775. A CIFS
+// share mounted with dir_mode=0775 already shows that mode, and refuses a
+// chmod from a user that does not own it, so leave it alone there.
+func shareMode(dir string) error {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if info.Mode().Perm() == 0775 {
+		return nil
+	}
+	return os.Chmod(dir, 0775)
 }
 
 func publicationDir(dir string, mountOK func() bool) error {
