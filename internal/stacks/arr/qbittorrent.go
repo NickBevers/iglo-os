@@ -65,6 +65,52 @@ func (q *qbittorrent) setPreferences(ctx context.Context, preferences map[string
 	return q.post(ctx, "/app/setPreferences", url.Values{"json": {string(data)}})
 }
 
+// qBittorrent 5.3.0 appcontroller.cpp:222 and :703 reads and writes newline
+// separated wildcards. sessionimpl.cpp:3007 and torrentimpl.cpp:1928 apply
+// them before starting file downloads, including after magnet metadata arrives.
+// sessionimpl.cpp:4327 matches case insensitively. Checked 2026-12-12.
+var executablePatterns = []string{
+	"*.exe", "*.scr", "*.bat", "*.cmd", "*.com", "*.pif", "*.lnk", "*.msi",
+	"*.vbs", "*.js", "*.jar", "*.ps1", "*.apk", "*.dmg",
+}
+
+func (q *qbittorrent) excludeExecutables(ctx context.Context, updates map[string]any) error {
+	var current struct {
+		Enabled  bool   `json:"excluded_file_names_enabled"`
+		Patterns string `json:"excluded_file_names"`
+	}
+	if err := q.do(ctx, http.MethodGet, "/app/preferences", nil, &current); err != nil {
+		return err
+	}
+
+	patterns := mergeExecutablePatterns(current.Patterns)
+	if !current.Enabled || patterns != current.Patterns {
+		updates["excluded_file_names_enabled"] = true
+		updates["excluded_file_names"] = patterns
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	return q.setPreferences(ctx, updates)
+}
+
+func mergeExecutablePatterns(current string) string {
+	var lines []string
+	if current != "" {
+		lines = strings.Split(current, "\n")
+	}
+	seen := make(map[string]bool, len(lines))
+	for _, line := range lines {
+		seen[strings.ToLower(line)] = true
+	}
+	for _, pattern := range executablePatterns {
+		if !seen[pattern] {
+			lines = append(lines, pattern)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (q *qbittorrent) ensureCategory(ctx context.Context, name string) error {
 	err := q.post(ctx, "/torrents/createCategory", url.Values{"category": {name}, "savePath": {""}})
 
@@ -78,11 +124,21 @@ func (q *qbittorrent) ensureCategory(ctx context.Context, name string) error {
 }
 
 func (q *qbittorrent) post(ctx context.Context, path string, form url.Values) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, q.baseURL+path, strings.NewReader(form.Encode()))
+	return q.do(ctx, http.MethodPost, path, form, nil)
+}
+
+func (q *qbittorrent) do(ctx context.Context, method, path string, form url.Values, out any) error {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	request, err := http.NewRequestWithContext(ctx, method, q.baseURL+path, body)
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if form != nil {
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 
 	response, err := q.http.Do(request)
 	if err != nil {
@@ -95,5 +151,11 @@ func (q *qbittorrent) post(ctx context.Context, path string, form url.Values) er
 		return fmt.Errorf("qbittorrent %s: %w", path, &statusError{response.StatusCode, strings.TrimSpace(string(message))})
 	}
 
+	if out == nil {
+		return nil
+	}
+	if err := json.NewDecoder(response.Body).Decode(out); err != nil {
+		return fmt.Errorf("qbittorrent %s: %w", path, err)
+	}
 	return nil
 }

@@ -40,7 +40,7 @@ import (
 )
 
 func main() {
-	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "protect-upscale": protectUpscale, "shrink-check": shrinkCheck, "requests": requestCommand, "video-webhook": videoWebhook}
+	commands := map[string]func([]string) error{"configure": configure, "vpn": applyVPN, "flaresolverr": setFlareSolverr, "media": mediaSettings, "rescan": rescan, "protect-upscale": protectUpscale, "shrink-check": shrinkCheck, "requests": requestCommand, "video-webhook": videoWebhook, "download-guard": downloadGuard}
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
 		if len(os.Args) >= 2 {
 			fmt.Fprintln(os.Stderr, arr.UnknownCommandMarker)
@@ -53,6 +53,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "       iglo-arr requests search|add|list")
 		fmt.Fprintln(os.Stderr, "       iglo-arr video-webhook connect VIDEO_IP < token")
 		fmt.Fprintln(os.Stderr, "       iglo-arr video-webhook disconnect")
+		fmt.Fprintln(os.Stderr, "       iglo-arr download-guard apply|check")
 		os.Exit(2)
 	}
 

@@ -26,6 +26,9 @@ const (
 	prowlarrInternalURL = "http://gluetun:9696"
 	qbittorrentHost     = "gluetun"
 	qbittorrentPort     = 8080
+	qbittorrentName     = "qBittorrent"
+	radarrCategory      = "radarr"
+	sonarrCategory      = "tv-sonarr"
 	// Prowlarr shares gluetun's network with FlareSolverr.
 	flaresolverrURL = "http://localhost:8191/"
 
@@ -148,10 +151,10 @@ func Configure(ctx context.Context, cfg Config) error {
 	}{
 		{"qBittorrent", func(ctx context.Context) error { return configureQBittorrent(ctx, cfg, qbit) }},
 		{"Radarr", func(ctx context.Context) error {
-			return configureServarr(ctx, cfg, radarr, []string{movies, animeMovies}, "movieCategory", "radarr")
+			return configureServarr(ctx, cfg, radarr, []string{movies, animeMovies}, "movieCategory", radarrCategory)
 		}},
 		{"Sonarr", func(ctx context.Context) error {
-			return configureServarr(ctx, cfg, sonarr, []string{series, anime}, "tvCategory", "tv-sonarr")
+			return configureServarr(ctx, cfg, sonarr, []string{series, anime}, "tvCategory", sonarrCategory)
 		}},
 		{"Prowlarr", func(ctx context.Context) error { return configureProwlarr(ctx, cfg, prowlarr) }},
 		{"Bazarr", func(ctx context.Context) error { return configureBazarr(ctx, cfg, client) }},
@@ -213,11 +216,11 @@ func configureQBittorrent(ctx context.Context, cfg Config, qbit *qbittorrent) er
 		}
 	}
 
-	if err := qbit.setPreferences(ctx, qbittorrentPreferences(cfg)); err != nil {
+	if err := qbit.excludeExecutables(ctx, qbittorrentPreferences(cfg)); err != nil {
 		return err
 	}
 
-	for _, category := range []string{"radarr", "tv-sonarr"} {
+	for _, category := range []string{radarrCategory, sonarrCategory} {
 		if err := qbit.ensureCategory(ctx, category); err != nil {
 			return err
 		}
@@ -297,7 +300,7 @@ func configureServarr(ctx context.Context, cfg Config, app *servarr, mediaFolder
 	err := app.ensure(ctx, provider{
 		resource:       "downloadclient",
 		implementation: "QBittorrent",
-		name:           "qBittorrent",
+		name:           qbittorrentName,
 		fields: map[string]any{
 			"host":        qbittorrentHost,
 			"port":        qbittorrentPort,
