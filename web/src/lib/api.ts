@@ -96,6 +96,8 @@ export type MusicJob = {
     state: string
     error?: string
     file?: string
+    canRunWithoutVPN?: boolean
+    withoutVPN?: boolean
     createdAt: string
     finishedAt?: string
 }
@@ -1004,6 +1006,7 @@ export const api = {
     retryInbox: (id: string) => request<void>('POST', `/inbox/retry/${encodeURIComponent(id)}`),
     musicJobs: () => request<MusicQueue>('GET', '/music/jobs'),
     submitMusic: (input: { url: string; video: boolean }) => request<MusicJob>('POST', '/music/jobs', input),
+    approveMusic: (id: string) => request<void>('POST', `/music/jobs/${id}/without-vpn`),
     pauseMusic: (paused: boolean) => request<void>('PUT', '/music/pause', { paused }),
     photosRecovery: (action: 'backup' | 'verify') => request<void>('POST', `/photos/recovery/${action}`),
     savePhotosBackups: (settings: PhotosBackupSettings) => request<void>('PUT', '/photos/backups', settings),

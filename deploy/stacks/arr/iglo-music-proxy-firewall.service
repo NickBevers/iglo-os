@@ -1,0 +1,10 @@
+[Unit]
+Description=Restrict the Music VPN proxy to the Music guest
+Before=docker.service
+After=nftables.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arr/music-proxy.sh firewall
+ExecStop=/opt/arr/music-proxy.sh revoke
+RemainAfterExit=yes

@@ -317,6 +317,10 @@ install_scripts() {
         install -d -m 0755 "$SCRIPTS_DIR/stacks/arr"
         install -m 0755 "$BUNDLE_DIR/stacks/arr/install.sh" "$BUNDLE_DIR/stacks/arr/iglo-arr" "$SCRIPTS_DIR/stacks/arr/"
         install -m 0644 "$BUNDLE_DIR/stacks/arr/compose.yaml" "$BUNDLE_DIR/stacks/arr/recyclarr.yml" "$SCRIPTS_DIR/stacks/arr/"
+        if [[ -f "$BUNDLE_DIR/stacks/arr/music-proxy.sh" ]]; then
+            install -m 0755 "$BUNDLE_DIR/stacks/arr/music-proxy.sh" "$SCRIPTS_DIR/stacks/arr/"
+            install -m 0644 "$BUNDLE_DIR/stacks/arr/iglo-music-proxy-firewall.service" "$SCRIPTS_DIR/stacks/arr/"
+        fi
     fi
     if [[ -d "$BUNDLE_DIR/stacks/jellyfin" ]]; then
         install -d -m 0755 "$SCRIPTS_DIR/stacks/jellyfin"

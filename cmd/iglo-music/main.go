@@ -2,16 +2,20 @@ package main
 
 import (
 	"context"
-	"iglo/internal/music"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"iglo/internal/music"
 )
 
 func main() {
+	if err := mediaTool(); err != nil {
+		log.Fatal(err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	s, err := music.New("/var/lib/iglo-music", "/data/music")

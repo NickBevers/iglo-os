@@ -52,6 +52,24 @@ func (s *Service) PauseMusic(ctx context.Context, paused bool) error {
 	return a.PauseMusic(ctx, g.VMID, paused)
 }
 
+func (s *Service) ApproveMusic(ctx context.Context, id string) error {
+	_, g, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
+	if err != nil {
+		return err
+	}
+	a, ok := s.Agent.(interface {
+		ApproveMusic(context.Context, int, string) error
+	})
+	if !ok {
+		return ErrPlanned
+	}
+	if err := a.ApproveMusic(ctx, g.VMID, id); err != nil {
+		return err
+	}
+	s.Changed(events.Music)
+	return nil
+}
+
 // musicEventsAgent follows the job events of the Music worker.
 type musicEventsAgent interface {
 	MusicEvents(ctx context.Context, vmid int, onEvent func(topic string)) error

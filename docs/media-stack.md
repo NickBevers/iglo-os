@@ -267,3 +267,49 @@ The settings in the apps stay, because Iglo-OS does not keep your passwords. If 
 **Remove** removes the container with its disks and snapshots. This includes the downloads disk, so downloads that did not finish are lost. Your movies and series stay on the share, and Jellyfin keeps its libraries. The backups of the container stay, so you can restore it on the Backups page.
 
 Iglo-OS only updates and removes a container with the tags `iglo` and `media`. The installer gives it these tags.
+
+
+## Music VPN proxy
+
+Iglo-OS runs a small Music proxy in Gluetun's network namespace. The
+`music-proxy` Compose profile starts it on install and Update. Gluetun's
+kill switch and DNS resolver cover its traffic. The proxy uses its own
+authentication and logs only event names and source categories.
+
+The proxy accepts CONNECT on port 443 for YouTube, Google Video, ytimg,
+Archive.org, Bandcamp and bcbits.com. It resolves the host through Gluetun and
+dials one of the checked public addresses. It rejects IP literals, private
+addresses and the Gluetun subnets. For a Bandcamp HTTP media URL, the proxy
+accepts GET and fetches the resource from the checked address over HTTPS.
+It allows eight concurrent tunnels and closes idle or long lived connections.
+
+The media firewall matches Music's IPv4 address and the MAC address assigned
+by Proxmox before Docker forwards TCP port 8878. The agent reads the address
+from the host's network namespace view. The proxy starts after the firewall
+creates its readiness marker. A firewall error leaves Music waiting.
+Docker and the other media services can start.
+
+A submission or approval wakes the host agent. It refreshes every 40 seconds
+while a job is queued or running with the VPN up, every minute while a
+job waits with a ready proxy, and every five minutes while the VPN is down
+or absent. The peer expires after 100 seconds. Idle workers need no proxy polls.
+
+The host seals the password and keeps the unsealed copy in RAM. The proxy
+reads one read only bind mount as an unprivileged user. The host agent
+passes the same password to Music through stdin. Music passes it to yt-dlp
+through stdin. FFmpeg, ffprobe and Deno run with network sockets disabled.
+
+Music can update first and wait for the media proxy. See
+[Download states and VPN](workers.md#download-states-and-vpn).
+
+Checked on 2026-12-13 against the pinned Gluetun v3.41.3 image at revision
+`3d1e20c5551e9cae1f9d938dc7b7214a6987f27e`. See
+`internal/configuration/settings/dns.go` for Gluetun's loopback resolver
+and `internal/firewall/enable.go` for its tunnel firewall. The proxy uses
+the Alpine 3.23.3 image and the existing Iglo-OS binary.
+
+The media guest uses Debian's nftables package for the peer rule. Checked
+on 2026-12-13 against the trixie package at version 1.1.3-1. It uses GPL
+version 2 and leaves the generic firewall service disabled on install.
+See the [Debian packaging rules](https://sources.debian.org/src/nftables/1.1.3-1/debian/rules/)
+and the [nftables license](https://sources.debian.org/src/nftables/1.1.3-1/COPYING).

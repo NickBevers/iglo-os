@@ -25,6 +25,7 @@ func fixture(t *testing.T) *Service {
 		t.Fatal(err)
 	}
 	s.MountOK = func() bool { return true }
+	s.VPN = func() (string, error) { return "test-proxy", nil }
 	return s
 }
 func TestURLAllowlist(t *testing.T) {
@@ -50,7 +51,7 @@ func TestEmptyQueueSkipsShareCheck(t *testing.T) {
 func TestAdmissionPauseAndDurablePublication(t *testing.T) {
 	s := fixture(t)
 	count := 0
-	s.Execute = func(_ context.Context, _ Input, stage string) error {
+	s.Execute = func(_ context.Context, _ Input, stage, _ string) error {
 		count++
 		return os.WriteFile(filepath.Join(stage, "clip.m4a"), []byte("test media"), 0600)
 	}
@@ -95,7 +96,7 @@ func TestFailureAndMissingShareNeverPublish(t *testing.T) {
 		t.Run(strconv.FormatBool(lost), func(t *testing.T) {
 			s := fixture(t)
 			os.WriteFile(filepath.Join(s.Dir, "admit-until"), []byte("-1"), 0644)
-			s.Execute = func(_ context.Context, _ Input, stage string) error {
+			s.Execute = func(_ context.Context, _ Input, stage, _ string) error {
 				os.WriteFile(filepath.Join(stage, "clip.m4a"), []byte("partial"), 0600)
 				if lost {
 					s.MountOK = func() bool { return false }
@@ -120,7 +121,7 @@ func TestSymbolicLinkOutputIsRefused(t *testing.T) {
 	os.WriteFile(filepath.Join(s.Dir, "admit-until"), []byte("-1"), 0644)
 	outside := t.TempDir()
 	os.Symlink(outside, filepath.Join(s.Library, "audio"))
-	s.Execute = func(_ context.Context, _ Input, stage string) error {
+	s.Execute = func(_ context.Context, _ Input, stage, _ string) error {
 		return os.WriteFile(filepath.Join(stage, "clip.m4a"), []byte("test"), 0600)
 	}
 	s.Submit(Input{URL: "https://youtu.be/12345678901"})

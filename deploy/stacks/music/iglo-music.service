@@ -11,6 +11,7 @@ Restart=on-failure
 CPUQuota=200%
 MemoryMax=768M
 TasksMax=128
+LimitCORE=0
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
