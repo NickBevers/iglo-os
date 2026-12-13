@@ -82,7 +82,7 @@ func TestDownloadCommandCapsAndProxy(t *testing.T) {
 		if err != nil || string(stdin) != "--proxy "+proxy+"\n" {
 			t.Fatal("missing proxy on stdin")
 		}
-		if strings.Contains(tc.url, "archive.org") && !strings.Contains(strings.Join(cmd.Args, " "), "[format_note=original][ext=flac]/bestaudio[format_note=original][ext=mp3]") {
+		if strings.Contains(tc.url, "archive.org") && !strings.Contains(strings.Join(cmd.Args, " "), "ba*[format_note=original][ext=flac]/ba*[format_note=original][ext=mp3]/ba*") {
 			t.Fatal("missing original audio preference")
 		}
 	}
