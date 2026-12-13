@@ -157,7 +157,11 @@ func downloadCommand(ctx context.Context, binary string, in Input, stage, proxy 
 		// original and sets format_note to the Archive.org source. It returns
 		// one entry directly and multiple entries as a playlist. Bandcamp.py
 		// returns track URLs from the album. Checked 2026-12-13.
-		format = "bestaudio[format_note=original][ext=flac]/bestaudio[format_note=original][ext=mp3]/bestaudio"
+		// It sets no vcodec and gives an mp3 the size of its cover, so plain
+		// bestaudio, which needs vcodec none, matches nothing. ba* only needs
+		// an audio codec (YoutubeDL.py _build_selector_function), checked
+		// against badpanda009 and DWK149 on 2026-12-13.
+		format = "ba*[format_note=original][ext=flac]/ba*[format_note=original][ext=mp3]/ba*"
 	case bandcampHost.MatchString(u.Host):
 		extractors = "bandcamp,bandcamp:album"
 	}
