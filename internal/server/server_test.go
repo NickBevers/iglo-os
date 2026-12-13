@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -33,6 +34,13 @@ import (
 )
 
 const testSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+
+// This hash of "secret" uses low Argon2 costs for the server tests.
+const testPasswordHash = "$argon2id$v=19$m=64,t=1,p=1$c2VydmVyLXRlc3Qtc2FsdA$c0DmPPAxrEYJPckB4v7yWWb8xAOzNYWEmeQQIgxf/RY"
+
+func newTestAuth() *auth.Service {
+	return auth.NewService(auth.Admin{Username: "admin", PasswordHash: testPasswordHash, TOTPSecret: testSecret})
+}
 
 type fakeProxmox struct {
 	actions []string
@@ -104,14 +112,9 @@ func newTestServerWith(t *testing.T, fakeUpdates Updates, fakeJellyfin ...Jellyf
 func newTestServerWithOptions(t *testing.T, configure func(*Options)) (*httptest.Server, *fakeProxmox) {
 	t.Helper()
 
-	hash, err := auth.HashPassword("secret")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	pve := &fakeProxmox{}
 	options := Options{
-		Auth:    auth.NewService(auth.Admin{Username: "admin", PasswordHash: hash, TOTPSecret: testSecret}),
+		Auth:    newTestAuth(),
 		Proxmox: pve,
 		Agent:   offlineAgent{},
 		Web:     fstest.MapFS{"index.html": {Data: []byte("<h1>app</h1>")}},
@@ -126,7 +129,7 @@ func newTestServerWithOptions(t *testing.T, configure func(*Options)) (*httptest
 	return server, pve
 }
 
-func currentCode(t *testing.T) string {
+func codeAt(t *testing.T, now time.Time) string {
 	t.Helper()
 
 	key, err := base32.StdEncoding.DecodeString(testSecret)
@@ -135,7 +138,7 @@ func currentCode(t *testing.T) string {
 	}
 
 	message := make([]byte, 8)
-	binary.BigEndian.PutUint64(message, uint64(time.Now().Unix()/30))
+	binary.BigEndian.PutUint64(message, uint64(now.Unix()/30))
 	mac := hmac.New(sha1.New, key)
 	mac.Write(message)
 	sum := mac.Sum(nil)
@@ -168,18 +171,60 @@ func request(t *testing.T, method, url, body string, cookie *http.Cookie) *http.
 func login(t *testing.T, server *httptest.Server) *http.Cookie {
 	t.Helper()
 
-	body := fmt.Sprintf(`{"username":"admin","password":"secret","code":%q}`, currentCode(t))
-	response := request(t, http.MethodPost, server.URL+"/api/auth/login", body, nil)
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("login failed: %s", response.Status)
-	}
+	return loginHandler(t, server.Config.Handler)
+}
 
-	cookie := response.Cookies()[0]
-	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
-		t.Fatalf("insecure cookie: %+v", cookie)
-	}
+func loginHandler(t *testing.T, handler http.Handler) *http.Cookie {
+	t.Helper()
 
+	now := time.Now()
+	var cookie *http.Cookie
+	synctest.Test(t, func(t *testing.T) {
+		t.Helper()
+		// Start at wall time so the session stays valid outside the fake clock.
+		synctest.Sleep(now.Sub(time.Now()))
+		response := recordLogin(handler, codeAt(t, time.Now())).Result()
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("login failed: %s", response.Status)
+		}
+		cookies := response.Cookies()
+		if len(cookies) != 1 || cookies[0].Name != sessionCookie || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+			t.Fatal("login did not set a secure session cookie")
+		}
+		cookie = cookies[0]
+	})
 	return cookie
+}
+
+func recordLogin(handler http.Handler, code string) *httptest.ResponseRecorder {
+	body := fmt.Sprintf(`{"username":"admin","password":"secret","code":%q}`, code)
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body))
+	req.Header.Set(csrfHeader, "1")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	return recorder
+}
+
+func TestLoginTOTPWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		want int
+	}{
+		{"previous step", 30 * time.Second, http.StatusOK},
+		{"two steps old", 60 * time.Second, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				handler := New(Options{Auth: newTestAuth(), Logger: slog.New(slog.DiscardHandler)})
+				code := codeAt(t, time.Now().Add(-tc.age))
+				if got := recordLogin(handler, code).Code; got != tc.want {
+					t.Fatalf("login status = %d, want %d", got, tc.want)
+				}
+			})
+		})
+	}
 }
 
 func TestAPIRequiresSession(t *testing.T) {

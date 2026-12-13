@@ -15,7 +15,6 @@ import (
 
 	"iglo/internal/agent"
 	"iglo/internal/apps"
-	"iglo/internal/auth"
 	"iglo/internal/stacks/arr"
 )
 
@@ -35,20 +34,11 @@ func (f *fakeApps) ChangeMediaSettings(ctx context.Context, background context.C
 // mediaSettingsHandler uses the real middleware and routes without a socket.
 func mediaSettingsHandler(t *testing.T, fake *fakeApps) (http.Handler, *http.Cookie) {
 	t.Helper()
-	hash, err := auth.HashPassword("secret")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := auth.NewService(auth.Admin{Username: "admin", PasswordHash: hash, TOTPSecret: testSecret})
-	token, err := a.Login("admin", "secret", currentCode(t), "127.0.0.1")
-	if err != nil {
-		t.Fatal(err)
-	}
 	handler := New(Options{
-		Auth: a, Apps: fake, Background: t.Context(), Logger: slog.New(slog.DiscardHandler),
+		Auth: newTestAuth(), Apps: fake, Background: t.Context(), Logger: slog.New(slog.DiscardHandler),
 		Web: fstest.MapFS{"index.html": {Data: []byte("app")}},
 	})
-	return handler, &http.Cookie{Name: sessionCookie, Value: token}
+	return handler, loginHandler(t, handler)
 }
 
 func mediaSettingsRequest(handler http.Handler, method, path, body string, cookie *http.Cookie, header bool) *httptest.ResponseRecorder {

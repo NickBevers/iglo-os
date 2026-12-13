@@ -62,12 +62,7 @@ func TestManagerRequestRoutes(t *testing.T) {
 	if anon.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous search got %d", anon.StatusCode)
 	}
-	login := request(t, "POST", server.URL+"/api/auth/login", `{"username":"admin","password":"secret","code":"`+currentCode(t)+`"}`, nil)
-	login.Body.Close()
-	if login.StatusCode != http.StatusOK || len(login.Cookies()) == 0 {
-		t.Fatalf("login got %d", login.StatusCode)
-	}
-	cookie := login.Cookies()[0]
+	cookie := login(t, server)
 	for range 2 {
 		res := request(t, "GET", search, "", cookie)
 		var titles []requests.Title
