@@ -37,6 +37,46 @@ func (f *fakeApps) InstallThen(_ context.Context, _ context.Context, id string, 
 	return nil
 }
 
+type updatePreviewApps struct {
+	Apps
+	previews map[string]apps.UpdatePreview
+}
+
+func (f updatePreviewApps) UpdatePreview(_ context.Context, id string) (apps.UpdatePreview, error) {
+	if preview, ok := f.previews[id]; ok {
+		return preview, nil
+	}
+	return apps.UpdatePreview{}, apps.ErrUnknownApp
+}
+
+func TestAppUpdatePreviewRoute(t *testing.T) {
+	fake := updatePreviewApps{previews: map[string]apps.UpdatePreview{
+		"media":    {VMID: 130, Node: "pve", Snapshot: true},
+		"jellyfin": {VMID: 101, Node: "pve"},
+		"photos":   {VMID: 170, Node: "pve", Scoped: true},
+	}}
+	server, _ := newTestServerWithOptions(t, func(options *Options) { options.Apps = fake })
+	path := server.URL + "/api/apps/"
+	response := request(t, http.MethodGet, path+"media/update", "", nil)
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("without session: %s", response.Status)
+	}
+	cookie := login(t, server)
+	for id, want := range fake.previews {
+		t.Run(id, func(t *testing.T) {
+			response := request(t, http.MethodGet, path+id+"/update", "", cookie)
+			var got apps.UpdatePreview
+			if err := json.NewDecoder(response.Body).Decode(&got); response.StatusCode != http.StatusOK || err != nil || got != want {
+				t.Fatalf("preview = %+v, %v, %s; want %+v", got, err, response.Status, want)
+			}
+		})
+	}
+	response = request(t, http.MethodGet, path+"unknown/update", "", cookie)
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown app: %s", response.Status)
+	}
+}
+
 func TestPhotosInstallKeepsTheImmichAdminInTheManager(t *testing.T) {
 	fake := &fakeApps{}
 	var connected immich.Admin

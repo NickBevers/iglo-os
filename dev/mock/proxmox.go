@@ -36,6 +36,12 @@ type fakeProxmox struct {
 	mu        sync.Mutex
 	backups   map[string][]backup
 	snapshots map[string][]map[string]any
+	oneOff    map[string]backupTask
+}
+
+type backupTask struct {
+	finishes time.Time
+	failed   bool
 }
 
 func newProxmox() http.Handler {
@@ -49,6 +55,7 @@ func newProxmox() http.Handler {
 			},
 		},
 		snapshots: map[string][]map[string]any{},
+		oneOff:    map[string]backupTask{},
 	}
 
 	mux := http.NewServeMux()
@@ -202,6 +209,10 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 			{"storage": "fast-zfs", "type": "zfspool", "active": 1, "total": 900_000_000_000, "used": 100_000_000_000, "avail": 800_000_000_000},
 		})
 	case path == "storage" && content == "backup":
+		if _, err := os.Stat(statePath("no-backup-storage")); err == nil {
+			writeData(w, []any{})
+			return
+		}
 		storages := []map[string]any{
 			{"storage": "local", "type": "dir", "active": 1, "shared": 0, "total": 98_000_000_000, "used": 41_000_000_000},
 			{"storage": "nas-backups", "type": "nfs", "active": 1, "shared": 1, "total": 7_900_000_000_000, "used": 2_100_000_000_000},
@@ -232,9 +243,20 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 		var vmid int
 		fmt.Sscan(r.Form.Get("vmid"), &vmid)
 		storage := r.Form.Get("storage")
-		volid := fmt.Sprintf("%s:backup/vzdump-lxc-%d-%d.tar.zst", storage, vmid, time.Now().Unix())
-		p.backups[storage] = append(p.backups[storage], backup{volid, vmid, time.Now().Unix(), 1_200_000_000, "", 0, "tar.zst"})
-		writeData(w, "UPID:pve:vzdump")
+		now := time.Now()
+		upid := fmt.Sprintf("UPID:pve:vzdump:%d", now.UnixNano())
+		_, fail := os.Stat(statePath("backup-fails"))
+		task := backupTask{finishes: now.Add(4 * time.Second), failed: fail == nil}
+		p.oneOff[upid] = task
+		if !task.failed {
+			volid := fmt.Sprintf("%s:backup/vzdump-lxc-%d-%d.tar.zst", storage, vmid, now.Unix())
+			time.AfterFunc(time.Until(task.finishes), func() {
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				p.backups[storage] = append(p.backups[storage], backup{volid, vmid, now.Unix(), 1_200_000_000, "", 0, "tar.zst"})
+			})
+		}
+		writeData(w, upid)
 	case path == "lxc" && r.Method == http.MethodPost:
 		r.ParseForm()
 		log.Println("restore", r.Form.Get("ostemplate"), "to", r.Form.Get("vmid"))
@@ -251,10 +273,14 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 				description += "iglo-video-address: " + address.String() + "\n"
 			}
 		}
-		writeData(w, map[string]any{
+		config := map[string]any{
 			"rootfs":      "local-lvm:vm-" + parts[1] + "-disk-0,size=8G",
 			"description": description,
-		})
+		}
+		if mount := mockNASMount(parts[1]); mount != "" {
+			config["mp0"] = mount
+		}
+		writeData(w, config)
 	case len(parts) == 3 && parts[0] == "lxc" && parts[2] == "interfaces":
 		var vmid int
 		fmt.Sscan(parts[1], &vmid)
@@ -265,7 +291,11 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 		}
 		writeData(w, []map[string]any{{"name": "lo", "inet": "127.0.0.1/8"}, {"name": "eth0", "inet": fmt.Sprintf("192.168.1.%d/24", vmid%200+20)}})
 	case len(parts) >= 3 && parts[0] == "lxc" && parts[2] == "feature":
-		writeData(w, map[string]any{"hasFeature": 1})
+		supported := 1
+		if mockNASMount(parts[1]) != "" && r.URL.Query().Get("feature") == "snapshot" {
+			supported = 0
+		}
+		writeData(w, map[string]any{"hasFeature": supported})
 	case len(parts) == 3 && parts[2] == "snapshot" && r.Method == http.MethodGet:
 		writeData(w, append(p.snapshots[parts[1]], map[string]any{"name": "current"}))
 	case len(parts) == 3 && parts[2] == "snapshot" && r.Method == http.MethodPost:
@@ -327,11 +357,27 @@ func (p *fakeProxmox) node(w http.ResponseWriter, r *http.Request) {
 			{"n": 4, "t": "INFO: Backup job finished with errors"},
 		})
 	case strings.HasPrefix(path, "tasks/"):
-		writeData(w, map[string]any{"status": "stopped", "exitstatus": "OK"})
+		status, exitStatus := "stopped", "OK"
+		if task, ok := p.oneOff[parts[1]]; ok {
+			switch {
+			case time.Now().Before(task.finishes):
+				status, exitStatus = "running", ""
+			case task.failed:
+				exitStatus = "no space left on device"
+			}
+		}
+		writeData(w, map[string]any{"status": status, "exitstatus": exitStatus})
 	default:
 		log.Println("fake proxmox: no answer for", r.Method, path)
 		http.NotFound(w, r)
 	}
+}
+
+func mockNASMount(vmid string) string {
+	if vmid == "101" {
+		return "/mnt/iglo/shares/videos-1,mp=/data/media,backup=0,ro=1"
+	}
+	return ""
 }
 
 // fakeGPUHistory makes GPU load on the times of fakeUsage: a little 3D for

@@ -152,12 +152,13 @@ func (f *fakeAgent) set(status agent.AppInstallStatus) {
 }
 
 type fakeProxmox struct {
-	mu          sync.Mutex
-	resources   []proxmox.Resource
-	description string
-	noSnapshots bool
-	snapshots   []string
-	rollbacks   []string
+	mu             sync.Mutex
+	resources      []proxmox.Resource
+	description    string
+	noSnapshots    bool
+	snapshotChecks int
+	snapshots      []string
+	rollbacks      []string
 }
 
 func (f *fakeProxmox) ContainerDescription(context.Context, string, int) (string, error) {
@@ -165,6 +166,9 @@ func (f *fakeProxmox) ContainerDescription(context.Context, string, int) (string
 }
 
 func (f *fakeProxmox) SnapshotSupported(context.Context, string, int) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.snapshotChecks++
 	return !f.noSnapshots, nil
 }
 
@@ -523,6 +527,32 @@ func TestStatusShowsTheStackVersion(t *testing.T) {
 	}
 }
 
+func TestUpdatePreview(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		id          string
+		noSnapshots bool
+		snapshot    bool
+		scoped      bool
+		checks      int
+	}{
+		{name: "supported", id: agent.MediaStackApp, snapshot: true, checks: 1},
+		{name: "unsupported", id: agent.JellyfinApp, noSnapshots: true, checks: 1},
+		{name: "scoped", id: agent.PhotosApp, scoped: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			guest := proxmox.Resource{Type: "lxc", Node: "pve", VMID: 130, Tags: "iglo;" + tt.id, Status: "running"}
+			pve := &fakeProxmox{resources: append(baseResources(), guest), noSnapshots: tt.noSnapshots}
+			service := New(Options{Proxmox: pve})
+			got, err := service.UpdatePreview(t.Context(), tt.id)
+			want := UpdatePreview{VMID: 130, Node: "pve", Snapshot: tt.snapshot, Scoped: tt.scoped}
+			if err != nil || got != want || pve.snapshotChecks != tt.checks || len(pve.snapshots) != 0 {
+				t.Fatalf("preview = %+v, %v, checks = %d, snapshots = %v; want %+v and %d checks", got, err, pve.snapshotChecks, pve.snapshots, want, tt.checks)
+			}
+		})
+	}
+}
+
 func TestUpdateOnlyForAppsOfIglo(t *testing.T) {
 	ctx := context.Background()
 	fake := &fakeAgent{}
@@ -539,6 +569,22 @@ func TestUpdateOnlyForAppsOfIglo(t *testing.T) {
 	}
 	if len(fake.actions) != 0 {
 		t.Fatalf("actions = %v", fake.actions)
+	}
+}
+
+func TestUpdateWaitsForARunningBackup(t *testing.T) {
+	ctx := context.Background()
+	fake := &fakeAgent{}
+	pve := &fakeProxmox{resources: mediaResources("iglo;media")}
+	service := New(Options{
+		Agent: fake, Proxmox: pve, SelfVMID: 100, PollInterval: time.Hour,
+		BackupRunning: func(context.Context) bool { return true },
+	})
+	if err := service.Update(ctx, ctx, "media"); !errors.Is(err, ErrBackupRunning) {
+		t.Fatalf("update during a backup: %v", err)
+	}
+	if len(fake.actions) != 0 || len(pve.snapshots) != 0 {
+		t.Fatalf("actions = %v, snapshots = %v", fake.actions, pve.snapshots)
 	}
 }
 

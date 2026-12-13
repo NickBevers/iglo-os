@@ -1063,6 +1063,8 @@ export const api = {
     selfUpdate: () => request<SelfUpdate>('GET', '/self-update'),
     backups: () => request<Backups>('GET', '/backups'),
     saveBackupJob: (job: BackupJob) => request<void>('PUT', '/backups/job', job),
+    appUpdatePreview: (id: string) =>
+        request<{ vmid: number; node: string; snapshot: boolean; scoped: boolean }>('GET', `/apps/${id}/update`),
     backUpGuest: (vmid: number) => request<void>('POST', `/backups/guests/${vmid}`),
     restoreBackup: (vmid: number, volid: string) => request<void>('POST', '/backups/restore', { vmid, volid }),
     deleteBackup: (volid: string) => request<void>('POST', '/backups/delete', { volid }),

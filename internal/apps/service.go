@@ -25,6 +25,7 @@ var (
 	ErrUnknownApp               = errors.New("unknown app")
 	ErrInstalled                = errors.New("this app is already installed")
 	ErrBusy                     = errors.New("an app is already being installed, updated or removed")
+	ErrBackupRunning            = errors.New("a backup is running, so update after it finishes")
 	ErrNotInstalled             = errors.New("this app is not installed")
 	ErrNotRunning               = errors.New("the container of this app is not running, start it first")
 	ErrPlanned                  = errors.New("this app comes in a later version of Iglo-OS")
@@ -234,6 +235,9 @@ type Options struct {
 	// Version is the release of Iglo-OS. A stack of another release can be updated.
 	Version string
 	Notify  func(ctx context.Context, text string)
+	// BackupRunning says whether a backup or restore runs now. An update
+	// waits for it, so vzdump never copies a half updated container.
+	BackupRunning func(ctx context.Context) bool
 	// OnInstalled runs after an install worked, for example to connect a new
 	// Jellyfin to the Jellyfin page.
 	OnInstalled func(ctx context.Context, app string, status agent.AppInstallStatus) error
@@ -670,6 +674,38 @@ func (s *Service) Forget(ctx context.Context, id string) error {
 	return s.Agent.ForgetAppAnswers(ctx, id)
 }
 
+type UpdatePreview struct {
+	VMID     int    `json:"vmid"`
+	Node     string `json:"node"`
+	Snapshot bool   `json:"snapshot"`
+	Scoped   bool   `json:"scoped"`
+}
+
+func (s *Service) UpdatePreview(ctx context.Context, id string) (UpdatePreview, error) {
+	_, guest, err := s.managedGuest(ctx, id)
+	if err != nil {
+		return UpdatePreview{}, err
+	}
+	snapshot, err := s.updateSnapshot(ctx, id, guest)
+	if err != nil {
+		return UpdatePreview{}, err
+	}
+	return UpdatePreview{VMID: guest.VMID, Node: guest.Node, Snapshot: snapshot, Scoped: agent.ScopedApp(id)}, nil
+}
+
+func (s *Service) updateSnapshot(ctx context.Context, id string, guest proxmox.Resource) (bool, error) {
+	// Scoped apps export app data before updates. Rolling back just the guest
+	// disk could lose metadata or repeat jobs that already wrote to the NAS.
+	if agent.ScopedApp(id) {
+		return false, nil
+	}
+	supported, err := s.Proxmox.SnapshotSupported(ctx, guest.Node, guest.VMID)
+	if err != nil {
+		return false, fmt.Errorf("could not check snapshot support: %w", err)
+	}
+	return supported, nil
+}
+
 // Update uses snapshots for legacy stacks. Scoped apps export app data in
 // their installers and require deliberate recovery across guest/NAS boundaries.
 func (s *Service) Update(ctx context.Context, background context.Context, id string) error {
@@ -683,21 +719,19 @@ func (s *Service) Update(ctx context.Context, background context.Context, id str
 	if err := s.checkIdle(ctx); err != nil {
 		return err
 	}
+	if s.BackupRunning != nil && s.BackupRunning(ctx) {
+		return ErrBackupRunning
+	}
 
 	op := operation{app: app, action: agent.ActionUpdate, guest: guest}
-	// Scoped apps publish data outside the guest disk. Rewinding only their
-	// local database/queue could lose metadata or repeat already-published jobs.
-	// Their installers export app data before updates; recovery is deliberate.
-	if !agent.ScopedApp(id) {
-		supported, err := s.Proxmox.SnapshotSupported(ctx, guest.Node, guest.VMID)
-		if err != nil {
-			return fmt.Errorf("could not check snapshot support: %w", err)
-		}
-		if supported {
-			op.snapshot = snapshotPrefix + time.Now().Format("20060102_150405")
-			if err := s.Proxmox.CreateSnapshot(ctx, guest.Node, guest.VMID, op.snapshot, "Before app update by iglo"); err != nil {
-				return fmt.Errorf("could not create a snapshot, so nothing was updated: %w", err)
-			}
+	snapshot, err := s.updateSnapshot(ctx, id, guest)
+	if err != nil {
+		return err
+	}
+	if snapshot {
+		op.snapshot = snapshotPrefix + time.Now().Format("20060102_150405")
+		if err := s.Proxmox.CreateSnapshot(ctx, guest.Node, guest.VMID, op.snapshot, "Before app update by iglo"); err != nil {
+			return fmt.Errorf("could not create a snapshot, so nothing was updated: %w", err)
 		}
 	}
 
