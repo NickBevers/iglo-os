@@ -437,6 +437,37 @@ configure_stack() {
         pct exec "$CT_ID" -- /usr/local/bin/iglo-arr configure
 }
 
+start_download_guard() {
+    pct exec "$CT_ID" -- bash -euc '
+cat >/etc/systemd/system/iglo-arr-download-guard.service <<"UNIT"
+[Unit]
+Description=Check media torrent files
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/iglo-arr download-guard check
+TimeoutStartSec=60s
+UNIT
+
+cat >/etc/systemd/system/iglo-arr-download-guard.timer <<"UNIT"
+[Unit]
+Description=Check media torrent files every two minutes
+
+[Timer]
+OnActiveSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now iglo-arr-download-guard.timer
+    '
+}
+
 # keep_media_library_folders puts the library placeholder (storage.sh) in the
 # media folders of a stack that is installed already, so a stack from before
 # it gets it too. The container has the Videos share at /data/media with
@@ -480,6 +511,10 @@ update() {
     log "Downloading the new images"
     pct exec "$CT_ID" -- docker compose --project-directory /opt/arr pull --quiet
     start_stack
+    log "Updating qBittorrent's excluded file names"
+    pct exec "$CT_ID" -- /usr/local/bin/iglo-arr download-guard apply ||
+        log "Could not set qBittorrent's excluded file names yet, continuing. The download guard will retry"
+    start_download_guard
     pct exec "$CT_ID" -- docker image prune -f >/dev/null
 
     pct set "$CT_ID" --description "$(app_description "Iglo-OS media stack")"
@@ -639,6 +674,7 @@ main() {
     push_stack
     start_stack
     configure_stack
+    start_download_guard
 
     local ip cloudflare="Indexers behind Cloudflare: give them the 'flaresolverr' tag in Prowlarr."
     ip="$(container_ip "$CT_ID")"

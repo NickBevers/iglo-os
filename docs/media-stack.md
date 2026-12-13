@@ -54,6 +54,20 @@ FlareSolverr is a switch in the form, off by default. It runs a browser for inde
 
 After the install, the Apps page shows links to each app. Then add your indexers in Prowlarr.
 
+## Executable files in downloads
+
+Install and **Update** add executable file patterns to qBittorrent's **Excluded file names** and keep your own patterns. qBittorrent gives files such as `setup.exe` and `install.cmd` the **Do not download** priority as soon as it has the torrent metadata. A release with an episode and a stray executable keeps the episode. Checked against qBittorrent 5.3.0 on 2026-12-12. [Preference keys and newline format](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/webui/api/appcontroller.cpp#L702-L706), [magnet metadata](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/base/bittorrent/torrentimpl.cpp#L1928-L1933), [file and folder matching](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/base/bittorrent/sessionimpl.cpp#L4317-L4357).
+
+Install, Update and the periodic check enable **Excluded file names**. If the list was off, this activates any custom patterns you had saved in it. qBittorrent's global exclusions also apply to manual additions.
+
+Every two minutes, `iglo-arr-download-guard.timer` runs inside the media guest. It restores the exclusions if qBittorrent was unavailable during Update and only writes preferences when they need to change. Then it checks files for the default qBittorrent client in the Sonarr and Radarr queues.
+
+The check looks for a selected video container of at least 20 MB. It skips files that contain the word `sample` in the filename or in a folder name. If the file details are complete and no video qualifies, the owning app removes the torrent with its data and blocklists the grab so it can search again. The queue check leaves manual torrents and torrents without a matching queue item alone. The journal records the app, queue ID and reason for each removal. [qBittorrent 5.3.0 file details](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/webui/api/torrentscontroller.cpp#L415-L424).
+
+Sonarr 4.0.20.3014 and Radarr 6.4.4.10685 inspect downloaded files during completed import. They fail dangerous or executable files only when the indexer's **Fail Downloads** setting enables that rejection. Otherwise the app shows an import warning. A file skipped by qBittorrent may never reach that check. Checked 2026-12-12. [Sonarr completed import](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L145-L173), [Sonarr rejection](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Download/RejectedImportService.cs#L32-L56), [Radarr completed import](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Download/CompletedDownloadService.cs#L139-L167), [Radarr rejection](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Download/RejectedImportService.cs#L32-L56).
+
+The queue removal endpoint deletes the client data and marks the grab as failed. Each app uses its failed download settings to decide whether to search again after an interactive grab. [Sonarr queue removal](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/Sonarr.Api.V3/Queue/QueueController.cs#L331-L358), [Sonarr retry](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/NzbDrone.Core/Download/RedownloadFailedDownloadService.cs#L32-L56), [Radarr queue removal](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/Radarr.Api.V3/Queue/QueueController.cs#L319-L346), [Radarr retry](https://github.com/Radarr/Radarr/blob/v6.4.4.10685/src/NzbDrone.Core/Download/RedownloadFailedDownloadService.cs#L28-L51).
+
 ## Subtitles
 
 Bazarr adds subtitles in your languages to every new movie and episode, except anime (see below). The installer turns on these sources:
