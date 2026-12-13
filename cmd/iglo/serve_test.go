@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,6 +12,50 @@ import (
 
 	"iglo/internal/proxmox"
 )
+
+func TestRunStopsWithOpenStream(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	srv := newServer(listener.Addr().String(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "retry: 5000\n\n")
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			return
+		}
+		<-r.Context().Done()
+	}))
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, srv, listener) }()
+
+	client := &http.Client{Timeout: 4 * time.Second}
+	response, err := client.Get("http://" + listener.Addr().String() + "/api/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("stream status = %d, want 200", response.StatusCode)
+	}
+
+	stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("run did not return promptly with an open stream")
+	}
+	if body, err := io.ReadAll(response.Body); err != nil || string(body) != "retry: 5000\n\n" {
+		t.Fatalf("stream ended with body %q and error %v", body, err)
+	}
+}
 
 func TestAdmissionSenderSkipsUnchangedAnswers(t *testing.T) {
 	now := time.Date(2026, 10, 23, 3, 0, 0, 0, time.UTC)

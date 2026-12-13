@@ -433,7 +433,15 @@ func tailnetServices() []tailscale.AppService {
 func runAll(ctx context.Context, servers []*http.Server) error {
 	group, ctx := errgroup.WithContext(ctx)
 	for _, srv := range servers {
-		group.Go(func() error { return run(ctx, srv) })
+		group.Go(func() error {
+			listener, err := net.Listen("tcp", srv.Addr)
+			if err != nil {
+				return err
+			}
+			defer listener.Close()
+
+			return run(ctx, srv, listener)
+		})
 	}
 
 	return group.Wait()
@@ -550,13 +558,16 @@ func newServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
-func run(ctx context.Context, srv *http.Server) error {
+func run(ctx context.Context, srv *http.Server, listener net.Listener) error {
+	// Cancel open streams with the server group so Shutdown can drain them.
+	srv.BaseContext = func(net.Listener) context.Context { return ctx }
+
 	errs := make(chan error, 1)
 	go func() {
 		if srv.TLSConfig != nil {
-			errs <- srv.ListenAndServeTLS("", "")
+			errs <- srv.ServeTLS(listener, "", "")
 		} else {
-			errs <- srv.ListenAndServe()
+			errs <- srv.Serve(listener)
 		}
 	}()
 
