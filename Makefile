@@ -4,7 +4,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GO_PKGS := ./cmd/... ./internal/... ./dev/... ./web
 BUNDLE := dist/iglo-$(VERSION)-linux-amd64
 MUSIC_LIBRARY_DIR ?= $(wildcard ../iglo-music)
-MUSIC_LIBRARY_REV := eb8b44d6a6ca611b9608cca4f53778075e0ea424
+MUSIC_LIBRARY_REV := 2f23f7f386e6a8b79a627d7f1c4e288c96c74d1b
 
 .PHONY: web build bundle music-library encoder test dev dev-code dev-api dev-web shellcheck deploy demo
 
