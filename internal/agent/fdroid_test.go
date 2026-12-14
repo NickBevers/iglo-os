@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -127,5 +128,34 @@ func TestFDroidOperationClearsRepositoryCache(t *testing.T) {
 	}
 	if reads != 3 {
 		t.Fatalf("got %d reads, want one initial read and one per completed operation", reads)
+	}
+}
+
+// An installer that sets umask 077 for its key files must create and start
+// its container under 022. Proxmox makes /var/lib/lxc/ID with the caller's
+// umask, and an unprivileged guest can't unpack its template into a 0700
+// folder. This broke the first real F-Droid install on 2026-12-14.
+func TestInstallersCreateContainersWithOpenUmask(t *testing.T) {
+	scripts, err := filepath.Glob("../../deploy/stacks/*/install.sh")
+	if err != nil || len(scripts) == 0 {
+		t.Fatalf("installers = %v, %v", scripts, err)
+	}
+	for _, script := range scripts {
+		data, err := os.ReadFile(script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		strict := false
+		for n, line := range strings.Split(string(data), "\n") {
+			if line == "umask 077" {
+				strict = true
+			}
+			if !strict {
+				continue
+			}
+			if strings.HasPrefix(line, "pct create ") || strings.HasPrefix(line, `pct start "$CT_ID"`) {
+				t.Errorf("%s:%d runs %q under umask 077; wrap it in (umask 022; ...)", script, n+1, strings.Fields(line)[1])
+			}
+		}
 	}
 }
