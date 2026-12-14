@@ -25,6 +25,12 @@ const (
 	Downloading Status = "downloading"
 	Available   Status = "available"
 	Unmonitored Status = "unmonitored"
+	// Partial is a series with files for some, but not all, counted episodes.
+	Partial Status = "partial"
+	// Importing is a finished download that Sonarr or Radarr has yet to import.
+	Importing Status = "importing"
+	// ImportProblem is a download that needs the user before it can import.
+	ImportProblem Status = "import-problem"
 )
 
 type Search struct {
@@ -66,19 +72,24 @@ func (a Add) Validate() error {
 }
 
 type Title struct {
-	Kind     Kind            `json:"kind"`
-	ID       int             `json:"id"`
-	Title    string          `json:"title"`
-	Year     int             `json:"year"`
-	Overview string          `json:"overview,omitempty"`
-	Poster   string          `json:"poster,omitempty"`
-	Language string          `json:"language,omitempty"`
-	Anime    bool            `json:"anime"`
-	Status   Status          `json:"status"`
-	Progress *int            `json:"progress,omitempty"`
-	Added    time.Time       `json:"added,omitzero"`
-	Profile  string          `json:"profile,omitempty"`
-	Routing  *RoutingOptions `json:"routing,omitempty"`
+	Kind     Kind   `json:"kind"`
+	ID       int    `json:"id"`
+	Title    string `json:"title"`
+	Year     int    `json:"year"`
+	Overview string `json:"overview,omitempty"`
+	Poster   string `json:"poster,omitempty"`
+	Language string `json:"language,omitempty"`
+	Anime    bool   `json:"anime"`
+	Status   Status `json:"status"`
+	Progress *int   `json:"progress,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	// EpisodeFiles and Episodes count the episodes that decide a series'
+	// status, so the page can say "12 of 80 episodes".
+	EpisodeFiles int             `json:"episodeFiles,omitempty"`
+	Episodes     int             `json:"episodes,omitempty"`
+	Added        time.Time       `json:"added,omitzero"`
+	Profile      string          `json:"profile,omitempty"`
+	Routing      *RoutingOptions `json:"routing,omitempty"`
 }
 
 type RoutingOptions struct {

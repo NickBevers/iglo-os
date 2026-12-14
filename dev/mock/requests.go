@@ -20,7 +20,7 @@ type fakeRequests struct {
 
 func newFakeRequests() *fakeRequests {
 	progress := 48
-	return &fakeRequests{items: []requests.Title{
+	f := &fakeRequests{items: []requests.Title{
 		{Kind: requests.Film, ID: 603, Title: "The Matrix", Year: 1999, Language: "English", Status: requests.Available,
 			Overview: "A hacker learns the truth about the world he lives in.", Poster: "https://image.tmdb.org/t/p/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg", Profile: "HD Bluray + WEB"},
 		{Kind: requests.Film, ID: 157336, Title: "Interstellar", Year: 2014, Language: "English", Status: requests.Absent,
@@ -29,12 +29,35 @@ func newFakeRequests() *fakeRequests {
 			Overview: "A young girl enters a world of spirits and works to free her parents.", Poster: "https://image.tmdb.org/t/p/w342/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg", Profile: "[Anime] Remux-1080p"},
 		{Kind: requests.Film, ID: 2841, Title: "A Dutch Film", Year: 2020, Language: "Dutch", Status: requests.Absent,
 			Profile: "Dutch (Iglo-OS)"},
+		{Kind: requests.Film, ID: 693134, Title: "Dune: Part Two", Year: 2024, Language: "English", Status: requests.Importing,
+			Profile: "HD Bluray + WEB"},
 		{Kind: requests.Series, ID: 76885, Title: "Cowboy Bebop", Year: 1998, Language: "Japanese", Anime: true, Status: requests.Absent,
 			Overview: "A crew of bounty hunters travels the solar system.", Poster: "https://artworks.thetvdb.com/banners/posters/76885-3.jpg", Profile: "[Anime] Remux-1080p"},
 		{Kind: requests.Series, ID: 121361, Title: "Game of Thrones", Year: 2011, Language: "English", Status: requests.Downloading,
-			Progress: &progress, Profile: "WEB-1080p"},
+			Progress: &progress, Profile: "WEB-1080p", EpisodeFiles: 20, Episodes: 73},
+		{Kind: requests.Series, ID: 371980, Title: "Severance", Year: 2022, Language: "English", Status: requests.Partial,
+			Profile: "WEB-1080p", EpisodeFiles: 12, Episodes: 19},
+		{Kind: requests.Series, ID: 392573, Title: "Shogun", Year: 2024, Language: "English", Status: requests.ImportProblem,
+			Reason: "The file is not better than the one in the library.", Profile: "WEB-1080p", EpisodeFiles: 4, Episodes: 10},
+		{Kind: requests.Series, ID: 305288, Title: "Stranger Things", Year: 2016, Language: "English", Status: requests.Missing,
+			Profile: "WEB-1080p", Episodes: 42},
+		{Kind: requests.Film, ID: 27205, Title: "Inception", Year: 2010, Language: "English", Status: requests.Unmonitored,
+			Profile: "HD Bluray + WEB"},
 		{Kind: requests.Series, ID: 356784, Title: "A Dutch Series", Year: 2021, Language: "Dutch", Status: requests.Absent, Profile: "Dutch (Iglo-OS)"},
 	}}
+	// Recent requests starts with one title in each library state, newest
+	// first, so every label can be seen without adding anything.
+	now := time.Now()
+	for index, id := range []int{27205, 305288, 603, 121361, 371980, 693134, 392573} {
+		for _, t := range f.items {
+			if t.ID == id {
+				t.Poster, t.Overview = "", ""
+				t.Added = now.Add(time.Duration(index-10) * time.Hour)
+				f.added = append(f.added, t)
+			}
+		}
+	}
+	return f
 }
 
 func (f *fakeRequests) run(_ context.Context, action string, vmid int, body any) (any, error) {

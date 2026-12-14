@@ -181,7 +181,7 @@ func TestRequestQueueCountsASeasonPackOnce(t *testing.T) {
 	defer server.Close()
 	app := NewRequestApp(requests.Series, server.URL, "fixture", server.Client(), RequestRouting{})
 	queue, err := app.queue(t.Context())
-	if err != nil || queue[2] == nil || *queue[2] != 50 {
+	if err != nil || queue[2].status != requests.Downloading || queue[2].progress == nil || *queue[2].progress != 50 {
 		t.Fatalf("queue: %v, %v", queue, err)
 	}
 }

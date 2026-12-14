@@ -6,7 +6,26 @@ Use the **Anime** switch on a film or series to change the detected route before
 
 For series, choose **All seasons** or **First season only**. First season only monitors the first regular season and leaves new seasons unmonitored. Films follow **Films in 4K** in **Apps → Media settings**. When that setting is on, the regular film route already uses 4K. When it is off, **Force 4K** appears if the matching profile is available in Radarr.
 
-**Recent requests** shows up to 50 titles added from this page, with queue progress from Sonarr and Radarr. It updates after a request, once a minute while a title is downloading, and every five minutes if titles are only missing. Each poll runs one `pct exec` on the host. That costs up to 1 command per minute per open tab while downloading, or 0.2 per minute per tab while waiting. Tabs share results cached for 10 seconds. Choose **Refresh** to check it sooner. The list comes from the `iglo-request` tag set when a title is added. Removing the title or its tag removes it from the list.
+**Recent requests** shows up to 50 titles added from this page, with their state in Sonarr and Radarr. It updates after a request, once a minute while a title is downloading or importing, and every five minutes if titles are only missing, partly available or need attention. Each poll runs one `pct exec` on the host. That costs up to 1 command per minute per open tab while downloading or importing, or 0.2 per minute per tab while waiting. Tabs share results cached for 10 seconds. Choose **Refresh** to check it sooner. The list comes from the `iglo-request` tag set when a title is added. Removing the title or its tag removes it from the list.
+
+## States
+
+| State | Meaning |
+| --- | --- |
+| Not in library | The title can be requested. |
+| Monitored and missing | Sonarr or Radarr looks for it. No file yet. |
+| Partly available | A series with files for some of its counted episodes, shown as "12 of 80 episodes". |
+| Downloading | In the download queue, with progress. |
+| Importing | The download finished. Sonarr or Radarr is moving it into the library. |
+| Needs attention | The download has a warning, or its import is blocked or failed. The page explains why. Fix it in Sonarr or Radarr. The page checks again every five minutes. |
+| Available | Every counted episode, or the film, has a file. |
+| In library | The title is unmonitored. |
+
+A series counts the episodes of its monitored regular seasons, or of all regular seasons when the series is unmonitored. Specials never count. Sonarr counts an episode once it has aired while monitored, or once it has a file. A series is available when its file count reaches that count.
+
+A title with several queue records takes the most urgent one. An import problem beats importing, and importing beats downloading. A season pack counts its size once. A queue state that a newer Sonarr or Radarr adds shows as downloading. A download that Sonarr or Radarr already imported is left out, so the library decides the state.
+
+The explanation is a fixed sentence for each known Sonarr and Radarr warning, like "There is not enough free space to import." Text from the queue never reaches the browser, because it can hold paths, release names and tracker keys. An unknown warning says to check the queue in Sonarr or Radarr.
 
 ## Routing
 
@@ -31,4 +50,4 @@ The manager finds the running Iglo-OS media container by its Proxmox tags. The h
 
 Update the media stack from **Apps** if it predates Requests. Seerr stays installed. Requests only needs Sonarr and Radarr.
 
-The lookup, add, library, queue, root folder, profile and tag APIs were checked against Sonarr v4.0.20.3014 and Radarr v6.4.4.10685 on 11 December 2026.
+The lookup, add, library, queue, root folder, profile and tag APIs were checked against Sonarr v4.0.20.3014 and Radarr v6.4.4.10685 on 11 December 2026. The queue states and status messages were checked against the same versions on 14 December 2026.
