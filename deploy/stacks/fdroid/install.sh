@@ -145,14 +145,17 @@ available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
 download_template
 CT_ID="$(pvesh get /cluster/nextid)"
 [[ "$CT_ID" =~ ^[1-9][0-9]{2,8}$ ]] || die "Invalid new container ID"
-pct create "$CT_ID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" --hostname fdroid \
+# Proxmox makes /var/lib/lxc/ID with the caller's umask. Under 077 the
+# unprivileged root of the guest can't open it, and unpacking the template
+# fails with "Permission denied". The key files keep 077.
+(umask 022; pct create "$CT_ID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" --hostname fdroid \
     --unprivileged 1 --features nesting=1 --cores 1 --memory 512 --swap 0 \
     --rootfs "$STORAGE:8" --net0 "name=eth0,bridge=vmbr0,ip=dhcp" --onboot 1 \
-    --tags 'iglo;fdroid' --description "$(app_description "F-Droid, installed by Iglo-OS")"
+    --tags 'iglo;fdroid' --description "$(app_description "F-Droid, installed by Iglo-OS")")
 CREATED_CT="$CT_ID"
 bind_share "$CT_ID" 0 "$LIBRARY_BINDING" apps rw /data/apps
 install_identity
-pct start "$CT_ID"
+(umask 022; pct start "$CT_ID")
 wait_for_network "$CT_ID"
 install_files
 install_key
