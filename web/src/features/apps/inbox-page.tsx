@@ -137,7 +137,7 @@ export function InboxPage() {
                                         placeholder="family/holiday.mov"
                                     />
                                 </Field>
-                                <Button className="self-start" disabled={change.isPending}>
+                                <Button type="submit" className="self-start" disabled={change.isPending}>
                                     Add to queue
                                 </Button>
                             </form>

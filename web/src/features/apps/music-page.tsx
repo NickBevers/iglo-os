@@ -125,7 +125,7 @@ export function MusicPage() {
                                     Each file can be up to 20 minutes and 512 MiB. Archive.org items and Bandcamp albums
                                     can include up to 50 tracks.
                                 </p>
-                                <Button className="self-start" disabled={submit.isPending}>
+                                <Button type="submit" className="self-start" disabled={submit.isPending}>
                                     Add to queue
                                 </Button>
                             </form>
