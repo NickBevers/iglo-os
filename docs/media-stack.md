@@ -175,6 +175,29 @@ Recyclarr creates it from TRaSH's **WEB-2160p** profile, ID `d1498e7d189fbe6c711
 
 Series in 4K share the one series size limit, because Sonarr has one set of quality sizes. A series limit below what 4K needs makes Sonarr fall back to 1080p. Keep **No limit** for series when you use this profile.
 
+## Series below 1080p
+
+Some series never came out in 1080p, like cartoons from the nineties. WEB-1080p allows only WEB 1080p, so Sonarr rejects every release of them and nothing downloads.
+
+Sonarr has an **Any resolution (Iglo-OS)** profile for those. It takes these qualities, the highest first:
+
+1. WEB 1080p (WEBDL and WEBRip)
+2. Bluray-1080p
+3. WEB 720p (WEBDL and WEBRip)
+4. Bluray-720p
+5. HDTV-720p
+6. Bluray-576p
+7. Bluray-480p
+8. WEB 480p (WEBDL and WEBRip)
+9. DVD
+10. SDTV
+
+It upgrades until WEB 1080p, so a better release replaces a low one when it appears. Nothing at 2160p, no remux and no Raw-HD. New series stay on WEB-1080p. To use it, open the series in Sonarr, choose **Edit** and set **Quality Profile**, then search. In Seerr, choose it in the request dialog.
+
+Recyclarr builds it from the same TRaSH profile as WEB-1080p, `72dae194fc92bf828f32cde7744e51a1`, with its own name. Recyclarr v8.8.0 allows one TRaSH ID in several profiles when every entry has its own name, so the WEB-1080p entry now names itself WEB-1080p, the name it already had. The guide's formats still apply: the unwanted formats like LQ and No-RlsGroup, and the Golden Rule HD penalty on x265 (HD). Quality names were checked against Sonarr v4.0.20.3014 on 14 December 2026.
+
+The profile does not change how Sonarr treats season packs. Sonarr still rejects a release that spans several seasons, whatever the profile. Grab such a pack by hand in Sonarr's interactive search and import it.
+
 ## Maximum download size
 
 Open **Languages** on the media stack card for **Maximum download size**. Series, Dutch series and anime share one limit because Sonarr's quality definitions apply to all series. Films have separate Radarr limits for **Films in HD (1080p and lower)** and **Films in 4K**. The choices show sizes per 24-minute episode or 2-hour film. They use decimal GB (1000 MB), rounded down to whole MB per minute of runtime. The 4K choices are 40 GB (333 MB/min), 25 GB (208 MB/min), 20 GB (166 MB/min) and 15 GB (125 MB/min). A saved value outside the choices appears as **Custom** and stays available until you close the dialog.
