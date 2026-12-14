@@ -170,7 +170,10 @@ func downloadCommand(ctx context.Context, binary string, in Input, stage, proxy 
 		"--ignore-config", "--no-plugin-dirs", "--no-remote-components", "--use-extractors", extractors,
 		"--downloader", "native", "--ffmpeg-location", "/usr/local/lib/iglo-music",
 		"--no-js-runtimes", "--js-runtimes", "deno:/usr/local/lib/iglo-music/deno",
-		"--no-cache-dir", "--no-progress", "--no-color", "--no-overwrites",
+		"--no-cache-dir", "--no-color", "--no-overwrites",
+		"--no-simulate", "--progress", "--newline", "--progress-delta", "0.5",
+		"--output-na-placeholder", "null", "--print", trackTemplate, "--print", doneTemplate,
+		"--progress-template", tickTemplate,
 		"--socket-timeout", "20", "--retries", "0", "--fragment-retries", "0", "--extractor-retries", "0",
 		"--abort-on-error", "--abort-on-unavailable-fragments", "--concurrent-fragments", "1",
 		"--max-filesize", "512M", "--break-on-reject", "--match-filters", "duration <=? 1200 & !is_live",
@@ -230,10 +233,11 @@ func download(ctx context.Context, in Input, stage, proxy string) error {
 		conn.Close()
 	}
 	cmd := downloadCommand(ctx, "/usr/local/bin/yt-dlp", in, stage, proxy)
-	var output tail
+	output := downloadOutput{report: func(update TrackUpdate) { ReportTrack(ctx, update) }}
 	cmd.Stdout = &output
 	cmd.Stderr = &output
 	err := cmd.Run()
+	output.flush()
 	if durationRejected(err, string(output.data)) {
 		return errors.New("A track is live or exceeds 20 minutes")
 	}

@@ -2,6 +2,8 @@ package apps
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"iglo/internal/agent"
@@ -15,8 +17,24 @@ type musicAgent interface {
 	PauseMusic(context.Context, int, bool) error
 }
 
+// A burst of tabs refreshing the same event shares one pct exec.
+type musicStatusCache struct {
+	mu             sync.Mutex
+	generation     atomic.Uint64
+	readGeneration uint64
+	view           music.View
+	at             time.Time
+}
+
 func (s *Service) MusicJobs(ctx context.Context) (music.View, error) {
-	_, g, err := s.runningApp(ctx, "music", "music")
+	cache := &s.musicStatus
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	version := cache.generation.Load()
+	if cache.readGeneration == version && time.Since(cache.at) < time.Second {
+		return cache.view, nil
+	}
+	_, g, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
 	if err != nil {
 		return music.View{}, err
 	}
@@ -24,8 +42,18 @@ func (s *Service) MusicJobs(ctx context.Context) (music.View, error) {
 	if !ok {
 		return music.View{}, ErrPlanned
 	}
-	return a.MusicJobs(ctx, g.VMID)
+	view, err := a.MusicJobs(ctx, g.VMID)
+	if err == nil {
+		cache.view, cache.at, cache.readGeneration = view, time.Now(), version
+	}
+	return view, err
 }
+
+func (s *Service) musicChanged() {
+	s.musicStatus.generation.Add(1)
+	s.Changed(events.Music)
+}
+
 func (s *Service) SubmitMusic(ctx context.Context, in music.Input) (music.Job, error) {
 	_, g, err := s.runningApp(ctx, "music", "music")
 	if err != nil {
@@ -38,7 +66,11 @@ func (s *Service) SubmitMusic(ctx context.Context, in music.Input) (music.Job, e
 	if !ok {
 		return music.Job{}, ErrPlanned
 	}
-	return a.SubmitMusic(ctx, g.VMID, in)
+	job, err := a.SubmitMusic(ctx, g.VMID, in)
+	if err == nil {
+		s.musicChanged()
+	}
+	return job, err
 }
 func (s *Service) PauseMusic(ctx context.Context, paused bool) error {
 	_, g, err := s.runningApp(ctx, "music", "music")
@@ -49,7 +81,11 @@ func (s *Service) PauseMusic(ctx context.Context, paused bool) error {
 	if !ok {
 		return ErrPlanned
 	}
-	return a.PauseMusic(ctx, g.VMID, paused)
+	if err := a.PauseMusic(ctx, g.VMID, paused); err != nil {
+		return err
+	}
+	s.musicChanged()
+	return nil
 }
 
 func (s *Service) ApproveMusic(ctx context.Context, id string) error {
@@ -66,8 +102,52 @@ func (s *Service) ApproveMusic(ctx context.Context, id string) error {
 	if err := a.ApproveMusic(ctx, g.VMID, id); err != nil {
 		return err
 	}
-	s.Changed(events.Music)
+	s.musicChanged()
 	return nil
+}
+
+func (s *Service) SubmitMusicBatch(ctx context.Context, batch music.Batch) ([]music.BatchResult, error) {
+	_, guest, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkIdle(ctx); err != nil {
+		return nil, err
+	}
+	a, ok := s.Agent.(interface {
+		SubmitMusicBatch(context.Context, int, music.Batch) ([]music.BatchResult, error)
+	})
+	if !ok {
+		return nil, ErrPlanned
+	}
+	results, err := a.SubmitMusicBatch(ctx, guest.VMID, batch)
+	if err == nil {
+		s.musicChanged()
+	}
+	return results, err
+}
+
+func (s *Service) ActOnMusic(ctx context.Context, action music.Action) (music.ActionResult, error) {
+	_, guest, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
+	if err != nil {
+		return music.ActionResult{}, err
+	}
+	if action.Kind == "undo" || action.Kind == "retry" {
+		if err := s.checkIdle(ctx); err != nil {
+			return music.ActionResult{}, err
+		}
+	}
+	a, ok := s.Agent.(interface {
+		ActOnMusic(context.Context, int, music.Action) (music.ActionResult, error)
+	})
+	if !ok {
+		return music.ActionResult{}, ErrPlanned
+	}
+	result, err := a.ActOnMusic(ctx, guest.VMID, action)
+	if err == nil && result.Error == "" {
+		s.musicChanged()
+	}
+	return result, err
 }
 
 // musicEventsAgent follows the job events of the Music worker.
@@ -99,7 +179,7 @@ func (s *Service) WatchMusic(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-follow.events:
-				s.Changed(events.Music)
+				s.musicChanged()
 			case <-timeout:
 				break wait
 			}

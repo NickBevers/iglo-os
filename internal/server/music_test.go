@@ -47,3 +47,51 @@ func TestMusicApprovalRoute(t *testing.T) {
 		t.Fatal("ineligible approval", response.Status)
 	}
 }
+
+type queueApps struct {
+	Apps
+	batch  music.Batch
+	action music.Action
+}
+
+func (a *queueApps) SubmitMusicBatch(_ context.Context, batch music.Batch) ([]music.BatchResult, error) {
+	a.batch = batch
+	return []music.BatchResult{{Job: &music.Job{Input: music.Input{URL: batch.Links[0]}}}}, nil
+}
+
+func (a *queueApps) ActOnMusic(_ context.Context, action music.Action) (music.ActionResult, error) {
+	a.action = action
+	return music.ActionResult{Error: "This job has already finished"}, nil
+}
+
+func TestMusicQueueRoutes(t *testing.T) {
+	fake := &queueApps{}
+	server, _ := newTestServerWithOptions(t, func(options *Options) { options.Apps = fake })
+	batchPath := server.URL + "/api/music/jobs/batch"
+	actionPath := server.URL + "/api/music/jobs/action"
+	batch := `{"links":["https://youtu.be/12345678901"],"video":true}`
+	response := request(t, http.MethodPost, batchPath, batch, nil)
+	response.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized || len(fake.batch.Links) != 0 {
+		t.Fatal("unauthenticated batch reached the service")
+	}
+	cookie := login(t, server)
+	for _, test := range []struct {
+		path, body string
+		want       int
+	}{
+		{batchPath, `{"links":[]}`, http.StatusBadRequest},
+		{batchPath, batch, http.StatusAccepted},
+		{actionPath, `{"action":"retry","id":"invalid"}`, http.StatusBadRequest},
+		{actionPath, `{"action":"cancel","id":"0123456789abcdef0123456789abcdef"}`, http.StatusConflict},
+	} {
+		response := request(t, http.MethodPost, test.path, test.body, cookie)
+		response.Body.Close()
+		if response.StatusCode != test.want {
+			t.Fatalf("%s: got %d, want %d", test.path, response.StatusCode, test.want)
+		}
+	}
+	if len(fake.batch.Links) != 1 || !fake.batch.Video || fake.action.Kind != "cancel" {
+		t.Fatal(fake)
+	}
+}
