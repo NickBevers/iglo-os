@@ -30,6 +30,7 @@ const appPages: Record<string, string> = {
     music: '/apps/music',
     inbox: '/apps/video-tools',
     gaming: '/gaming',
+    fdroid: '/apps/fdroid',
 }
 
 export function AppsPage() {

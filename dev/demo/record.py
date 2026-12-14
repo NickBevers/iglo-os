@@ -108,7 +108,7 @@ def record_video():
 if not args.video_only:
     for path in ["/auth/me", "/overview", "/apps", "/logs/tasks", "/updates", "/inbox", "/music/jobs", "/gaming",
                  "/gaming/pairing", "/gaming/games", "/storage/bindings", "/setup", "/workloads", "/jellyfin",
-                 "/self-update", "/backups", "/tailscale", "/health"]:
+                 "/self-update", "/backups", "/tailscale", "/health", "/apps/fdroid/repository"]:
         get(path)
     for vmid in [0] + [guest["vmid"] for guest in answers["/overview"]["guests"]]:
         for priority in range(8):

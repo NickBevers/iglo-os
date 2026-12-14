@@ -63,6 +63,7 @@ func (i *AppInstaller) RescanLibrary(ctx context.Context, r MediaLibraryRequest)
 }
 func RegisterMediaLibrary(mux *http.ServeMux, i *AppInstaller) {
 	registerVideo(mux, i)
+	registerFDroid(mux, i)
 	RegisterMediaRequests(mux, guestMediaRequest)
 	for _, command := range []string{"rescan", "shrink-check", "protect-upscale"} {
 		mux.HandleFunc("POST /v1/apps/media/"+command, func(w http.ResponseWriter, r *http.Request) {

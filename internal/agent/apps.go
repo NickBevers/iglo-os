@@ -290,7 +290,7 @@ type appAnswers interface {
 }
 
 // stackDirs are the folders of the installers in the stacks folder.
-var stackDirs = map[string]string{MediaStackApp: "arr", JellyfinApp: "jellyfin", PhotosApp: "photos", MusicApp: "music", InboxApp: "inbox", GamingApp: "gaming", HeadscaleApp: "headscale", VideoApp: "video"}
+var stackDirs = map[string]string{MediaStackApp: "arr", JellyfinApp: "jellyfin", PhotosApp: "photos", MusicApp: "music", InboxApp: "inbox", GamingApp: "gaming", HeadscaleApp: "headscale", VideoApp: "video", FDroidApp: "fdroid"}
 
 // InstallRequest is what the manager sends: the answers of the media stack,
 // of Jellyfin or of another app. With KeepSecrets, empty secret fields take the
@@ -378,6 +378,7 @@ type AppInstaller struct {
 	// CredentialsDir has the secrets that the host seals for each container
 	// (deploy/secrets.sh). Empty is /etc/iglo/credentials.
 	CredentialsDir string
+	fdroid         fdroidRepositoryCache
 
 	mu            sync.Mutex
 	configCleared time.Time
@@ -690,6 +691,9 @@ func (i *AppInstaller) Status() AppInstallStatus {
 			configs.Lock()
 			configs.entries = nil
 			configs.Unlock()
+			if status.App == FDroidApp {
+				i.fdroid.forget()
+			}
 			i.configCleared = status.StartedAt
 		}
 	}()

@@ -7,6 +7,7 @@ import {
     HeartPulseIcon,
     ImageUpscaleIcon,
     InboxIcon,
+    PackageIcon,
     LayoutDashboardIcon,
     MusicIcon,
     ListPlusIcon,
@@ -44,6 +45,7 @@ export const navigation: { label: string; items: NavItem[] }[] = [
                 children: [
                     { to: '/apps/jellyfin', label: 'Jellyfin', icon: FilmIcon },
                     { to: '/apps/video', label: 'Video', icon: TvIcon },
+                    { to: '/apps/fdroid', label: 'F-Droid', icon: PackageIcon },
                     { to: '/apps/video-tools', label: 'Video tools', icon: InboxIcon },
                 ],
             },

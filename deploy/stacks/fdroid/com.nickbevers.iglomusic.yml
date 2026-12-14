@@ -1,0 +1,8 @@
+Categories:
+  - Multimedia
+License: MIT
+AutoName: Iglo Music
+Summary: Listen to music from Iglo-OS
+Description: The Iglo Music app for Android.
+AllowedAPKSigningKeys:
+  - 217ab6a402aeeb70eb43d632bb32d164a8156536738abc528f55a52498f2f52e

@@ -94,6 +94,7 @@ for tests, a real Proxmox and deploys.
 - [Tailscale and self-hosted Headscale](docs/tailscale.md)
 - [Install your own Headscale controller](docs/headscale.md)
 - [App names (seerr.iglo.local)](docs/app-names.md)
+- [F-Droid repository for Iglo Music](docs/fdroid.md)
 - [Media stack](docs/media-stack.md)
 - [Movies and series on the Videos share](docs/media-folder.md)
 - [Settings file (iglo.yaml)](docs/settings-file.md)

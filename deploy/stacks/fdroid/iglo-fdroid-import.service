@@ -1,0 +1,19 @@
+[Unit]
+Description=Publish signed Iglo Music releases
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/data/apps /mnt/iglo-secrets
+AssertPathIsMountPoint=/data/apps
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/iglo-fdroid/repository.py
+StandardInput=file:/mnt/iglo-secrets/fdroid_repo_password
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/iglo-fdroid /data/apps
+UMask=0077
+TimeoutStartSec=10min
+Environment=JAVA_TOOL_OPTIONS="-Xmx128m -XX:ActiveProcessorCount=1"

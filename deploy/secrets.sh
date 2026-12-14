@@ -58,9 +58,10 @@ secret_get() {
     systemd-creds decrypt --name="$3" "$file" -
 }
 
-# A host secret belongs to the host, not to one container, like the password
-# of the Photos backups. It stays when an app is removed, so a new install
-# can still read the old backups. No container ever gets it.
+# A host secret stays when an app is removed, like the password of the
+# Photos backups. A new install can still read the old backups. The Photos
+# backup password stays on the host. F-Droid makes a separate run secret
+# for its signing password. The container reads that copy from RAM.
 host_secret_file() {
     printf '%s/host/%s.cred' "$SECRETS_ROOT" "$1"
 }
