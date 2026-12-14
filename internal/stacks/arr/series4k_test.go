@@ -47,10 +47,28 @@ func TestSeriesRecyclarr4KProfile(t *testing.T) {
 	for _, p := range series.QualityProfiles {
 		ids = append(ids, p.TrashID)
 	}
-	if !slices.Equal(ids, []string{"72dae194fc92bf828f32cde7744e51a1", "d1498e7d189fbe6c7110ceaabb7473e6", "20e0fc959f1f1704bed501f23bdae76f"}) {
+	if !slices.Equal(ids, []string{"72dae194fc92bf828f32cde7744e51a1", "72dae194fc92bf828f32cde7744e51a1", "d1498e7d189fbe6c7110ceaabb7473e6", "20e0fc959f1f1704bed501f23bdae76f"}) {
 		t.Fatalf("profiles = %v", ids)
 	}
-	uhd := series.QualityProfiles[1]
+	// Recyclarr v8.8.0 refuses a shared trash_id unless every entry has a
+	// name. WEB-1080p keeps the guide's name, so Sonarr's profile stays.
+	if web := series.QualityProfiles[0]; web.Name != "WEB-1080p" || len(web.Qualities) != 0 {
+		t.Fatalf("WEB-1080p changed: %+v", web)
+	}
+	// Any resolution shares the WEB-1080p base, so it needs its own name.
+	// It takes every SD and HD quality, the highest first, and upgrades
+	// until WEB 1080p. Nothing at 2160p, no remux, no Raw-HD.
+	anyRes := series.QualityProfiles[1]
+	var names []string
+	for _, q := range anyRes.Qualities {
+		names = append(names, q.Name)
+	}
+	if anyRes.Name != "Any resolution (Iglo-OS)" || !anyRes.Upgrade.Allowed || anyRes.Upgrade.UntilQuality != "WEB 1080p" || anyRes.QualitySort != "top" ||
+		!slices.Equal(names, []string{"WEB 1080p", "Bluray-1080p", "WEB 720p", "Bluray-720p", "HDTV-720p", "Bluray-576p", "Bluray-480p", "WEB 480p", "DVD", "SDTV"}) ||
+		!slices.Equal(anyRes.Qualities[7].Qualities, []string{"WEBDL-480p", "WEBRip-480p"}) {
+		t.Fatalf("any resolution profile = %+v", anyRes)
+	}
+	uhd := series.QualityProfiles[2]
 	var qualities []string
 	for _, q := range uhd.Qualities {
 		qualities = append(qualities, q.Name)
