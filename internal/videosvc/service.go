@@ -144,6 +144,11 @@ func read[T any](ctx context.Context, s *Service, method, path string, input any
 		return output, err
 	}
 	err = s.client.call(ctx, connection, method, path, input, &output)
+	s.recoverConnection(err)
+	return output, err
+}
+
+func (s *Service) recoverConnection(err error) {
 	var failure *Error
 	if errors.As(err, &failure) {
 		switch failure.Code {
@@ -151,7 +156,6 @@ func read[T any](ctx context.Context, s *Service, method, path string, input any
 			signal(s.recover)
 		}
 	}
-	return output, err
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {

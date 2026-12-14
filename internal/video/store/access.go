@@ -115,6 +115,34 @@ func (s *Store) Viewers(ctx context.Context) ([]Viewer, error) {
 	return result, err
 }
 
+// CatalogueScope grants a control read the selected viewer's current library
+// grants. An empty viewer grants all configured libraries without watch state.
+func (s *Store) CatalogueScope(ctx context.Context, viewerID string) (Scope, error) {
+	scope := Scope{ViewerID: viewerID}
+	err := s.read(ctx, func(tx *sql.Tx) error {
+		if viewerID == "" {
+			return eachRow(ctx, tx, "SELECT id FROM libraries WHERE configured ORDER BY id", nil, func(row *sql.Rows) error {
+				var id string
+				if err := row.Scan(&id); err != nil {
+					return dbError(err)
+				}
+				scope.LibraryIDs = append(scope.LibraryIDs, id)
+				return nil
+			})
+		}
+		viewers, err := readViewers(ctx, tx, " WHERE v.id=?", viewerID)
+		if err != nil {
+			return err
+		}
+		if len(viewers) == 0 {
+			return video.ErrNotFound
+		}
+		scope.LibraryIDs = viewers[0].LibraryIDs
+		return nil
+	})
+	return scope, err
+}
+
 func (s *Store) Devices(ctx context.Context) ([]Device, error) {
 	result := []Device{}
 	err := s.read(ctx, func(tx *sql.Tx) error {

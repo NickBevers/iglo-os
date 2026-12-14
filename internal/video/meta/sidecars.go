@@ -28,19 +28,21 @@ type NFO struct {
 }
 
 type nfoXML struct {
-	XMLName     xml.Name
-	Title       string `xml:"title"`
-	Year        string `xml:"year"`
-	Plot        string `xml:"plot"`
-	Runtime     string `xml:"runtime"`
-	Season      string `xml:"season"`
-	Episode     string `xml:"episode"`
-	Absolute    string `xml:"absolute_number"`
-	AbsoluteDVD string `xml:"absoluteNumber"`
-	TMDB        string `xml:"tmdbid"`
-	TVDB        string `xml:"tvdbid"`
-	IMDB        string `xml:"imdbid"`
-	ID          string `xml:"id"`
+	XMLName xml.Name
+	Title   string `xml:"title"`
+	Year    string `xml:"year"`
+	Plot    string `xml:"plot"`
+	Runtime string `xml:"runtime"`
+	// Sonarr v4.0.20.3014 and Radarr v6.4.4.10685 emit one element per genre. Checked 2026-12-14.
+	Genres      []string `xml:"genre"`
+	Season      string   `xml:"season"`
+	Episode     string   `xml:"episode"`
+	Absolute    string   `xml:"absolute_number"`
+	AbsoluteDVD string   `xml:"absoluteNumber"`
+	TMDB        string   `xml:"tmdbid"`
+	TVDB        string   `xml:"tvdbid"`
+	IMDB        string   `xml:"imdbid"`
+	ID          string   `xml:"id"`
 	IDs         []struct {
 		Type  string `xml:"type,attr"`
 		Value string `xml:",chardata"`
@@ -99,6 +101,14 @@ func (n nfoXML) metadata() NFO {
 	}
 	if runtime, err := strconv.ParseInt(strings.SplitN(strings.TrimSpace(n.Runtime), " ", 2)[0], 10, 32); err == nil && runtime > 0 {
 		result.Metadata.DurationMS = new(runtime * 60_000)
+	}
+	seenGenres := make(map[string]bool)
+	for _, raw := range n.Genres {
+		genre := strings.TrimSpace(raw)
+		if genre != "" && !seenGenres[genre] {
+			result.Metadata.Genres = append(result.Metadata.Genres, genre)
+			seenGenres[genre] = true
+		}
 	}
 	for provider, id := range map[string]string{"tmdb": n.TMDB, "tvdb": n.TVDB, "imdb": n.IMDB} {
 		if id = strings.TrimSpace(id); id != "" {

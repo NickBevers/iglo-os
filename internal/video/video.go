@@ -91,6 +91,7 @@ type Metadata struct {
 	Synopsis    *string           `json:"synopsis"`
 	DurationMS  *int64            `json:"duration_ms"`
 	ProviderIDs map[string]string `json:"provider_ids,omitempty"`
+	Genres      []string          `json:"genres,omitempty"`
 }
 
 // WithFallback fills fields missing from the higher priority source.
@@ -106,6 +107,9 @@ func (m Metadata) WithFallback(other Metadata) Metadata {
 	}
 	if m.DurationMS == nil {
 		m.DurationMS = other.DurationMS
+	}
+	if len(m.Genres) == 0 {
+		m.Genres = other.Genres
 	}
 	providers := make(map[string]string)
 	for key, id := range other.ProviderIDs {
