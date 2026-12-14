@@ -177,6 +177,15 @@
     * {
         @apply border-border outline-ring/50;
     }
+    /* Native scrollbars and form controls follow the theme. Without
+       color-scheme, Chrome draws a light track on Polar night. */
+    html {
+        color-scheme: light;
+        scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
+    }
+    html.dark {
+        color-scheme: dark;
+    }
     body {
         @apply bg-background text-foreground;
         -webkit-font-smoothing: antialiased;

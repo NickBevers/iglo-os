@@ -106,7 +106,7 @@ function RecentlyAdded({ items }: { items: Jellyfin['recent'] }) {
     }
 
     return (
-        <ul className="flex gap-4 overflow-x-auto pb-2">
+        <ul className="flex [scrollbar-width:thin] gap-4 overflow-x-auto pb-2">
             {items.map((item) => (
                 <li key={item.id} className="w-32 shrink-0">
                     {/* Without a poster, the empty frame stays. */}
