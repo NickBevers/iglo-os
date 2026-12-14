@@ -48,6 +48,7 @@ export const navigation: { label: string; items: NavItem[] }[] = [
                     { to: '/apps/video-tools', label: 'Video tools', icon: InboxIcon },
                 ],
             },
+            { to: '/video-library', label: 'Video library', icon: FilmIcon },
             { to: '/requests', label: 'Requests', icon: ListPlusIcon },
             { to: '/shrink', label: 'Shrink', icon: ShrinkIcon },
             { to: '/upscale', label: 'Upscale', icon: ImageUpscaleIcon },

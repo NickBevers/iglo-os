@@ -21,21 +21,22 @@ import (
 )
 
 type fakeVideo struct {
-	mu       sync.Mutex
-	server   *http.Server
-	port     int
-	secret   string
-	manager  string
-	cert     *tls.Certificate
-	pem      []byte
-	pairing  *videosvc.Pairing
-	viewers  []videosvc.Viewer
-	devices  []videosvc.Device
-	scan     *videosvc.ActiveScan
-	last     *videosvc.ScanResult
-	share    string
-	approval *videosvc.Approval
-	imports  *mockVideoImports
+	mu             sync.Mutex
+	server         *http.Server
+	port           int
+	secret         string
+	manager        string
+	cert           *tls.Certificate
+	pem            []byte
+	pairing        *videosvc.Pairing
+	viewers        []videosvc.Viewer
+	devices        []videosvc.Device
+	scan           *videosvc.ActiveScan
+	last           *videosvc.ScanResult
+	share          string
+	approval       *videosvc.Approval
+	imports        *mockVideoImports
+	catalogueState string
 
 	arrVMID        int
 	arrIP          string
@@ -83,6 +84,7 @@ func (f *fakeVideo) reset() error {
 		f.imports.close()
 	}
 	f.imports = imports
+	f.catalogueState = "ok"
 	f.secret, f.manager, f.share = credential, "", ""
 	f.arrVMID, f.arrIP = 0, ""
 	f.cert, f.pem, f.scan, f.last, f.approval = nil, nil, nil, nil, nil
@@ -211,6 +213,28 @@ func (f *fakeVideo) control(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != "Bearer "+f.secret {
 		mockVideoError(w, 401, "unauthorized", "")
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v1/control/catalogue/") {
+		if videoSwitch("video-catalogue-unsupported") {
+			mockVideoError(w, 404, "not_found", "")
+			return
+		}
+		status := f.status()
+		if status.State == "unavailable" {
+			mockVideoError(w, 503, "library_unavailable", "mount_missing")
+			return
+		}
+		if status.State != f.catalogueState {
+			for _, library := range f.imports.libraries {
+				if err := f.imports.store.SetLibraryState(r.Context(), library.ID, status.State, ""); err != nil {
+					mockVideoError(w, 500, "internal_error", "")
+					return
+				}
+			}
+			f.catalogueState = status.State
+		}
+		f.imports.control.ServeHTTP(w, r)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/v1/control/import") {

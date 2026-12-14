@@ -6,6 +6,8 @@
 // with the clock, so a backup from a day ago stays a day ago. The usage
 // charts are made up here instead, because their points are most of the data.
 // Anything that would change something fails with a message.
+import type { CatalogueItem } from '@/lib/video-catalogue'
+
 import fixtures from './fixtures.json'
 
 const answers = fixtures.answers as Record<string, unknown>
@@ -63,6 +65,26 @@ function usage(path: string, timeframe: string) {
     return { points }
 }
 
+function searchVideo(url: URL) {
+    const viewer = url.searchParams.get('viewer_id') ?? ''
+    const scope = viewer ? `?viewer_id=${encodeURIComponent(viewer)}` : ''
+    const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    const term = fold(url.searchParams.get('q')?.trim() ?? '')
+    const items = Object.entries(answers)
+        .filter(([key]) => {
+            const [path] = key.split('?')
+            return /^\/video\/catalogue\/items\/[^/]+$/.test(path) && key === path + scope
+        })
+        .map(([, detail]) => (detail as { item: CatalogueItem }).item)
+        .filter((item) => item.kind !== 'season' && fold(item.title).includes(term))
+        .sort((a, b) => {
+            const x = fold(a.title)
+            const y = fold(b.title)
+            return Number(y === term) - Number(x === term) || x.localeCompare(y)
+        })
+    return { items, state: items.length ? 'ok' : 'empty', next_cursor: null }
+}
+
 function answer(method: string, url: URL, body: BodyInit | null | undefined) {
     const path = url.pathname.slice('/api'.length)
     const key = path + url.search
@@ -90,6 +112,9 @@ function answer(method: string, url: URL, body: BodyInit | null | undefined) {
     }
     if (key in answers) {
         return json(200, moveTimes(answers[key]))
+    }
+    if (path === '/video/catalogue/search') {
+        return json(200, moveTimes(searchVideo(url)))
     }
     return json(404, { error: 'The demo has no data for this.' })
 }

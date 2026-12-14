@@ -32,36 +32,53 @@ func (s *Server) routes() {
 	s.route("DELETE", "/control/imports/{import_id}", control, "", s.rollbackImport)
 	s.route("GET", "/control/status", control, "", s.status)
 
-	s.route("GET", "/libraries", device, "", s.libraries)
-	s.route("GET", "/libraries/{library_id}/browse", device, "limit cursor sort", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
+	s.catalogueRoute("/libraries", "", s.libraries)
+	s.catalogueRoute("/libraries/{library_id}/browse", "limit cursor sort", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
 		return s.store.Browse(r.Context(), r.scope, r.PathValue("library_id"), r.query.Get("sort"), p)
 	}))
-	s.route("GET", "/search", device, "limit cursor q", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
+	s.catalogueRoute("/search", "limit cursor q", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
 		term := strings.TrimSpace(r.query.Get("q"))
 		if !utf8.ValidString(term) {
 			return store.Page[video.Item]{}, video.ErrInvalidRequest
 		}
 		return s.store.Search(r.Context(), r.scope, term, p)
 	}))
-	s.route("GET", "/items/{item_id}", device, "", s.item)
-	s.route("GET", "/series/{series_id}/seasons", device, "limit cursor", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
+	s.catalogueRoute("/items/{item_id}", "", s.item)
+	s.catalogueRoute("/series/{series_id}/seasons", "limit cursor", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
 		return s.store.Seasons(r.Context(), r.scope, r.PathValue("series_id"), p)
 	}))
-	s.route("GET", "/seasons/{season_id}/episodes", device, "limit cursor", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
+	s.catalogueRoute("/seasons/{season_id}/episodes", "limit cursor", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
 		return s.store.Episodes(r.Context(), r.scope, r.PathValue("season_id"), p)
 	}))
-	s.route("GET", "/libraries/{library_id}/recently-added", device, "limit cursor", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
+	s.catalogueRoute("/libraries/{library_id}/recently-added", "limit cursor", s.paged(func(r *request, p store.PageRequest) (store.Page[video.Item], error) {
 		return s.store.RecentlyAdded(r.Context(), r.scope, r.PathValue("library_id"), p)
 	}))
+	s.catalogueRoute("/items/{item_id}/artwork/{kind}", "width rev", s.artwork)
 	s.route("GET", "/continue-watching", device, "limit cursor", s.collection(s.store.ContinueWatching))
 	s.route("GET", "/next-up", device, "limit cursor", s.collection(s.store.NextUp))
-	s.route("GET", "/items/{item_id}/artwork/{kind}", device, "width rev", s.artwork)
 	s.route("POST", "/items/{item_id}/playback-info", device, "", s.playback)
 	s.route("GET", "/streams/{stream_id}", device, "", s.stream)
 	s.route("GET", "/subtitles/{subtitle_id}", device, "", s.subtitle)
 	s.route("POST", "/items/{item_id}/progress", device, "", s.progress)
 	s.route("POST", "/items/{item_id}/watched", device, "", s.watched(true))
 	s.route("POST", "/items/{item_id}/unwatched", device, "", s.watched(false))
+}
+
+// Register each catalogue read on both listeners with its own scope.
+func (s *Server) catalogueRoute(path, keys string, fn handler) {
+	s.route(http.MethodGet, path, device, keys, fn)
+	s.route(http.MethodGet, "/control/catalogue"+path, control, strings.TrimSpace(keys+" viewer_id"), func(r *request) error {
+		viewer := r.query.Get("viewer_id")
+		if viewer != "" && !validID(viewer) {
+			return video.ErrInvalidRequest
+		}
+		scope, err := s.store.CatalogueScope(r.Context(), viewer)
+		if err != nil {
+			return err
+		}
+		r.scope = scope
+		return fn(r)
+	})
 }
 
 func (r *request) cached(tag string) bool {
