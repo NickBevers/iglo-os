@@ -964,7 +964,15 @@ export type ShrinkRefusal = { path: string; paths: string[]; title: string; stat
 export type ShrinkSubmission = { jobs: ShrinkJob[]; refused: ShrinkRefusal[] }
 
 export type RequestKind = 'film' | 'series'
-export type RequestStatus = 'not-in-library' | 'missing' | 'downloading' | 'available' | 'unmonitored'
+export type RequestStatus =
+    | 'not-in-library'
+    | 'missing'
+    | 'partial'
+    | 'downloading'
+    | 'importing'
+    | 'import-problem'
+    | 'available'
+    | 'unmonitored'
 export type RequestTitle = {
     kind: RequestKind
     id: number
@@ -976,6 +984,11 @@ export type RequestTitle = {
     anime: boolean
     status: RequestStatus
     progress?: number
+    // reason says why an import is stuck. It is plain text from Sonarr or Radarr.
+    reason?: string
+    // episodeFiles and episodes are the counted episodes of a series.
+    episodeFiles?: number
+    episodes?: number
     added?: string
     profile?: string
     routing?: {

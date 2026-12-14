@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"iglo/internal/requests"
 )
@@ -141,7 +142,7 @@ func (a RequestApp) Search(ctx context.Context, in requests.Search) ([]requests.
 		return nil, err
 	}
 
-	var queue map[int]*int
+	var queue map[int]queuedTitle
 	var library []requestMedia
 	if slices.ContainsFunc(found, func(m requestMedia) bool { return m.ID > 0 }) {
 		reads.Go(func() { queue, errs[0] = a.queue(ctx) })
@@ -452,7 +453,7 @@ func (a RequestApp) List(ctx context.Context) ([]requests.Title, error) {
 	}
 	var library []requestMedia
 	var profiles []seerrProfile
-	var queue map[int]*int
+	var queue map[int]queuedTitle
 	var errs [3]error
 	var reads sync.WaitGroup
 	reads.Go(func() { library, errs[0] = a.library(ctx, 0) })
@@ -481,25 +482,35 @@ func (a RequestApp) List(ctx context.Context) ([]requests.Title, error) {
 	return titles, nil
 }
 
-func (a RequestApp) applyStatus(t *requests.Title, m requestMedia, queue map[int]*int) {
-	if progress, queued := queue[m.ID]; queued {
-		t.Status, t.Progress = requests.Downloading, progress
-		return
-	}
+func (a RequestApp) applyStatus(t *requests.Title, m requestMedia, queue map[int]queuedTitle) {
+	files, episodes := 0, 0
 	available := m.HasFile
 	if a.kind == requests.Series {
-		files, episodes := 0, 0
 		for _, season := range m.Seasons {
 			if season.SeasonNumber > 0 && (season.Monitored || !m.Monitored) {
 				files += season.Statistics.EpisodeFileCount
 				episodes += season.Statistics.EpisodeCount
 			}
 		}
+		// Checked on 2026-12-14 in SeriesStatisticsRepository of Sonarr
+		// v4.0.20.3014: episodeCount counts monitored aired episodes and every
+		// episode with a file. So a file count at or above it means nothing
+		// is missing, even if the count is 0.
 		available = files > 0 && files >= episodes
+		t.EpisodeFiles, t.Episodes = files, episodes
+	}
+	if queued, ok := queue[m.ID]; ok {
+		t.Status, t.Reason = queued.status, queued.reason
+		if queued.status == requests.Downloading {
+			t.Progress = queued.progress
+		}
+		return
 	}
 	switch {
 	case available:
 		t.Status = requests.Available
+	case m.Monitored && files > 0:
+		t.Status = requests.Partial
 	case m.Monitored:
 		t.Status = requests.Missing
 	default:
@@ -507,17 +518,58 @@ func (a RequestApp) applyStatus(t *requests.Title, m requestMedia, queue map[int
 	}
 }
 
+// queuedTitle is the queue of one title, collapsed over its records.
+type queuedTitle struct {
+	status   requests.Status
+	progress *int
+	reason   string
+}
+
+// queueRecord holds the QueueResource fields that set a title's state.
+// Checked on 2026-12-14 against Sonarr v4.0.20.3014 and Radarr v6.4.4.10685:
+// QueueResource has status (QueueStatus), trackedDownloadStatus (ok, warning,
+// error), trackedDownloadState (downloading, importBlocked, importPending,
+// importing, imported, failedPending, failed, ignored) and statusMessages,
+// each with a title and messages. STJson writes enums in camel case.
+type queueRecord struct {
+	ID                    int
+	SeriesID              int
+	MovieID               int
+	DownloadID            string
+	Size                  float64
+	SizeLeft              float64
+	Status                string
+	TrackedDownloadStatus string
+	TrackedDownloadState  string
+	StatusMessages        []struct {
+		Title    string
+		Messages []string
+	}
+}
+
+// queueStatus ranks a record: an import problem beats importing, and
+// importing beats downloading. A state from a newer Arr counts as
+// downloading. The tracked fields are nullable upstream, so a queue status of
+// failed or warning on its own is a problem too.
+func queueStatus(d queueRecord) requests.Status {
+	is := strings.EqualFold
+	switch {
+	case is(d.TrackedDownloadStatus, "warning") || is(d.TrackedDownloadStatus, "error") ||
+		is(d.TrackedDownloadState, "importBlocked") || is(d.TrackedDownloadState, "failedPending") ||
+		is(d.TrackedDownloadState, "failed") || is(d.Status, "failed") || is(d.Status, "warning"):
+		return requests.ImportProblem
+	case is(d.TrackedDownloadState, "importPending") || is(d.TrackedDownloadState, "importing") ||
+		is(d.Status, "completed"):
+		return requests.Importing
+	}
+	return requests.Downloading
+}
+
+var queueRank = map[requests.Status]int{requests.Downloading: 0, requests.Importing: 1, requests.ImportProblem: 2}
+
 // Both QueueControllers return paged records. QueueResource uses bytes for
 // size and sizeleft. A Sonarr download can have one record per episode.
-func (a RequestApp) queue(ctx context.Context) (map[int]*int, error) {
-	type download struct {
-		ID         int
-		SeriesID   int
-		MovieID    int
-		DownloadID string
-		Size       float64
-		SizeLeft   float64
-	}
+func (a RequestApp) queue(ctx context.Context) (map[int]queuedTitle, error) {
 	type downloadKey struct {
 		title int
 		id    string
@@ -525,10 +577,13 @@ func (a RequestApp) queue(ctx context.Context) (map[int]*int, error) {
 	type sizes struct{ total, left float64 }
 	seen := map[downloadKey]bool{}
 	totals := map[int]sizes{}
+	states := map[int]requests.Status{}
+	titles := map[int][]string{}
+	messages := map[int][]string{}
 	for page := 1; ; page++ {
 		const pageSize = 100
 		var result struct {
-			Records      []download
+			Records      []queueRecord
 			TotalRecords int
 		}
 		path := fmt.Sprintf("/queue?page=%d&pageSize=%d", page, pageSize)
@@ -537,8 +592,23 @@ func (a RequestApp) queue(ctx context.Context) (map[int]*int, error) {
 		}
 		for _, d := range result.Records {
 			id := max(d.MovieID, d.SeriesID)
-			if id == 0 {
+			// Checked on 2026-12-14: DownloadMonitoringService drops imported
+			// downloads on its next refresh, but QueueService can still list
+			// one in between. The library decides the state of those files.
+			if id == 0 || strings.EqualFold(d.TrackedDownloadState, "imported") {
 				continue
+			}
+			// Every record counts for the state, even one of a download seen
+			// before. Only the sizes are counted once per download.
+			status := queueStatus(d)
+			if current, ok := states[id]; !ok || queueRank[status] > queueRank[current] {
+				states[id] = status
+			}
+			if status == requests.ImportProblem {
+				for _, m := range d.StatusMessages {
+					titles[id] = append(titles[id], m.Title)
+					messages[id] = append(messages[id], m.Messages...)
+				}
 			}
 			key := downloadKey{id, d.DownloadID}
 			if key.id == "" {
@@ -557,13 +627,154 @@ func (a RequestApp) queue(ctx context.Context) (map[int]*int, error) {
 			break
 		}
 	}
-	progress := make(map[int]*int, len(totals))
+	queued := make(map[int]queuedTitle, len(totals))
 	for id, t := range totals {
-		progress[id] = nil
+		q := queuedTitle{status: states[id]}
 		if t.total > 0 {
 			p := int((t.total - t.left) * 100 / t.total)
-			progress[id] = &p
+			q.progress = &p
+		}
+		if q.status == requests.ImportProblem {
+			q.reason = problemReason(titles[id], messages[id], a.appName())
+		}
+		queued[id] = q
+	}
+	return queued, nil
+}
+
+func (a RequestApp) appName() string {
+	if a.kind == requests.Series {
+		return "Sonarr"
+	}
+	return "Radarr"
+}
+
+// problemReasons maps the start of a known queue warning to a fixed
+// explanation. "%s" becomes Sonarr or Radarr. Checked on 2026-12-14 against
+// Sonarr v4.0.20.3014 and Radarr v6.4.4.10685: CompletedDownloadService,
+// FailedDownloadService, TrackedDownloadService, the import specifications
+// and the import services. More specific entries come first.
+var problemReasons = []struct{ prefix, reason string }{
+	// CompletedDownloadService warns this way about a finished download.
+	{"Download wasn't grabbed by Sonarr and not in a category", "%s did not grab this download. Import it by hand in %s."},
+	{"Download wasn't grabbed by Radarr and not in a category", "%s did not grab this download. Import it by hand in %s."},
+	// Sonarr's FailedDownloadService says only this about a download that
+	// failed or is encrypted.
+	{"Download wasn't grabbed by", "%s did not grab this download, and it failed or is encrypted. Remove it in the download client."},
+	{"Series title mismatch", "The release name does not match the series. Import it by hand in %s."},
+	{"Movie title mismatch", "The release name does not match the film. Import it by hand in %s."},
+	{"Found matching series via grab history", "The release only matched by its grab. Import it by hand in %s."},
+	{"Found matching movie via grab history", "The release only matched by its grab. Import it by hand in %s."},
+	{"Unable to parse", "%s could not read the release name. Import it by hand."},
+	{"Unable to import automatically, found multiple", "The release matches more than one title. Import it by hand in %s."},
+	{"No files found are eligible for import", "The download has no files that can be imported."},
+	{"Download doesn't contain intermediate path", "The download client did not report a finished folder."},
+	{"Download is encrypted", "The download is encrypted and cannot be imported."},
+	{"Download has failed", "The download failed in the download client."},
+	{"Not an upgrade for existing", "The file is not better than the one in the library."},
+	{"Not a Custom Format upgrade for existing", "The file is not better than the one in the library."},
+	{"Not a quality revision upgrade", "The file is not a newer version of the one in the library."},
+	{"Episode file already imported", "This file was already imported."},
+	{"Movie file already imported", "This file was already imported."},
+	{"Episode has already been imported", "This file was already imported."},
+	{"Movie has already been imported", "This file was already imported."},
+	{"Episode file on disk contains more episodes", "The file in the library holds more episodes than this one."},
+	{"Single episode file contains all episodes", "One file seems to hold a whole season. Import it by hand in %s."},
+	{"Single episode split into multiple files", "The episode is split over several files."},
+	{"Not enough free space", "There is not enough free space to import."},
+	{"Episode does not have an absolute episode number", "The episode is too new. %s waits for its details."},
+	{"Episode does not have a title", "The episode is too new. %s waits for its details."},
+	{"Episode has a TBA title", "The episode is too new. %s waits for its details."},
+	{"This show has individual episode mappings on TheXEM", "The episode numbers wait for TheXEM."},
+	{"File is suspected multi-part file", "Films in several parts are not supported."},
+	{"No audio tracks detected", "The file has no audio."},
+	{"Unable to determine if file is a sample", "%s could not tell if the file is a sample."},
+	{"File is still being unpacked", "The download is still being unpacked."},
+	{"Invalid season or episode", "The file could not be matched. Import it by hand in %s."},
+	{"Invalid movie", "The file could not be matched. Import it by hand in %s."},
+	{"Episodes not selected", "The file could not be matched. Import it by hand in %s."},
+	{"Partial season packs are not supported", "Partial season packs are not supported."},
+	{"Extras are not supported", "Extras are not supported."},
+	{"Failed to import episode, Destination already exists", "A file with the same name is already in the library."},
+	{"Failed to import movie, Destination already exists", "A file with the same name is already in the library."},
+	{"Failed to import episode, Root folder missing", "The library folder is missing."},
+	{"Failed to import movie, Root folder missing", "The library folder is missing."},
+	{"Failed to import episode, unable to move existing file", "The old file could not be moved to the recycle bin."},
+	{"Failed to import movie, unable to move existing file", "The old file could not be moved to the recycle bin."},
+	{"Failed to import", "%s could not import the file."},
+	{"Unexpected error processing file", "%s could not import the file."},
+}
+
+// problemTitles are the only status message titles that are a summary.
+// Every other title is a release or file name, so titles never go through
+// the tables above.
+var problemTitles = map[string]string{
+	"one or more episodes expected in this release were not imported or missing from the release": "Some episodes in this release were not imported.",
+	"one or more movies expected in this release were not imported or missing":                    "Some films in this release were not imported.",
+}
+
+// problemContains holds known warnings whose fixed text is not at the start.
+var problemContains = []struct{ part, reason string }{
+	{"is not a valid local path", "%s cannot reach the download folder. Check the remote path mapping."},
+	{"not found in the grabbed release", "The file does not match the grabbed release. Import it by hand in %s."},
+	{"unexpected considering the", "The file does not match its folder name. Import it by hand in %s."},
+}
+
+const reasonLimit = 200
+
+// problemReason turns queue status messages into one short reason the user
+// can act on. Only known Sonarr and Radarr warnings count, and each becomes a
+// fixed explanation. No text from the queue reaches the browser, because it
+// can hold paths, release names, trackers and keys.
+func problemReason(titles, messages []string, app string) string {
+	var parts []string
+	add := func(reason string) {
+		reason = strings.ReplaceAll(reason, "%s", app)
+		if !slices.Contains(parts, reason) {
+			parts = append(parts, reason)
 		}
 	}
-	return progress, nil
+	for _, title := range titles {
+		if reason, ok := problemTitles[strings.ToLower(strings.TrimSpace(title))]; ok {
+			add(reason)
+		}
+	}
+	for _, message := range messages {
+		message = strings.TrimSpace(message)
+		// A release name can start with Sample, so this one must match whole.
+		if strings.EqualFold(message, "Sample") {
+			add("The file is a sample.")
+			continue
+		}
+		if i := slices.IndexFunc(problemReasons, func(r struct{ prefix, reason string }) bool {
+			return len(message) >= len(r.prefix) && strings.EqualFold(message[:len(r.prefix)], r.prefix)
+		}); i >= 0 {
+			add(problemReasons[i].reason)
+			continue
+		}
+		lower := strings.ToLower(message)
+		for _, c := range problemContains {
+			if strings.Contains(lower, c.part) {
+				add(c.reason)
+				break
+			}
+		}
+	}
+	reason := strings.Join(parts, " ")
+	if reason == "" {
+		return app + " could not import this download. Check its queue."
+	}
+	if utf8.RuneCountInString(reason) <= reasonLimit {
+		return reason
+	}
+	// Fixed sentences only, so cut after the last whole one that fits.
+	cut := ""
+	for _, part := range parts {
+		next := strings.TrimSpace(cut + " " + part)
+		if utf8.RuneCountInString(next) > reasonLimit {
+			break
+		}
+		cut = next
+	}
+	return cut
 }

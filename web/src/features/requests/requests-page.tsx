@@ -5,23 +5,46 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api, ApiError, type RequestKind, type RequestTitle } from '@/lib/api'
+import { api, ApiError, type RequestKind, type RequestStatus, type RequestTitle } from '@/lib/api'
 
 import { RequestForm } from './request-form'
 
 const listKey = ['media-requests'] as const
-const statusText = {
+const statusText: Record<RequestStatus, string> = {
     'not-in-library': 'Not in library',
     missing: 'Monitored and missing',
+    partial: 'Partly available',
     downloading: 'Downloading',
+    importing: 'Importing',
+    'import-problem': 'Needs attention',
     available: 'Available',
     unmonitored: 'In library',
 }
 
 function titleStatus(title: RequestTitle) {
-    return title.status === 'downloading' && title.progress !== undefined
-        ? `Downloading · ${title.progress}%`
-        : statusText[title.status]
+    if (title.status === 'downloading' && title.progress !== undefined) return `Downloading · ${title.progress}%`
+    // An older media stack can send a state this page does not know yet.
+    return statusText[title.status] ?? 'In library'
+}
+
+function statusVariant(status: RequestStatus, available: 'secondary' | 'outline') {
+    if (status === 'available') return available
+    return status === 'import-problem' ? 'warning' : 'outline'
+}
+
+function ProblemReason({ title }: { title: RequestTitle }) {
+    if (title.status !== 'import-problem' || !title.reason) return null
+    return <p className="text-sm wrap-anywhere text-warning">{title.reason}</p>
+}
+
+// The count sits outside the badge, because a badge does not wrap on a narrow screen.
+function EpisodeCount({ title }: { title: RequestTitle }) {
+    if (title.status !== 'partial' || !title.episodes) return null
+    return (
+        <span className="text-sm text-muted-foreground">
+            {title.episodeFiles ?? 0} of {title.episodes} episodes
+        </span>
+    )
 }
 
 export function RequestsPage() {
@@ -43,8 +66,10 @@ export function RequestsPage() {
         queryFn: api.listMediaRequests,
         refetchInterval: (query) => {
             const titles = query.state.data
-            if (titles?.some(({ status }) => status === 'downloading')) return 60_000
-            return titles?.some(({ status }) => status === 'missing') ? 300_000 : false
+            if (titles?.some(({ status }) => status === 'downloading' || status === 'importing')) return 60_000
+            return titles?.some(({ status }) => ['missing', 'partial', 'import-problem'].includes(status))
+                ? 300_000
+                : false
         },
         retry: false,
     })
@@ -58,6 +83,9 @@ export function RequestsPage() {
                               ...row,
                               status: added.status,
                               progress: added.progress,
+                              reason: added.reason,
+                              episodeFiles: added.episodeFiles,
+                              episodes: added.episodes,
                               profile: added.profile,
                               anime: added.anime,
                           }
@@ -161,15 +189,17 @@ export function RequestsPage() {
                                             <span className="text-sm text-muted-foreground">{title.year}</span>
                                         )}
                                     </div>
-                                    <div className="flex flex-wrap gap-1">
-                                        <Badge variant={title.status === 'available' ? 'secondary' : 'outline'}>
+                                    <div className="flex flex-wrap items-center gap-1">
+                                        <Badge variant={statusVariant(title.status, 'secondary')}>
                                             {titleStatus(title)}
                                         </Badge>
+                                        <EpisodeCount title={title} />
                                         {title.anime && title.status !== 'not-in-library' && (
                                             <Badge variant="secondary">Anime</Badge>
                                         )}
                                         {title.language === 'Dutch' && <Badge variant="secondary">Dutch</Badge>}
                                     </div>
+                                    <ProblemReason title={title} />
                                     {title.overview && (
                                         <p className="line-clamp-3 text-sm text-muted-foreground">{title.overview}</p>
                                     )}
@@ -225,7 +255,7 @@ export function RequestsPage() {
                                 key={`${title.kind}:${title.id}`}
                                 className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3"
                             >
-                                <div>
+                                <div className="min-w-0">
                                     <p className="font-medium">
                                         {title.title}
                                         {title.year > 0 && (
@@ -236,6 +266,7 @@ export function RequestsPage() {
                                         {title.kind === 'film' ? 'Film' : 'Series'}
                                         {title.profile && ` · ${title.profile}`}
                                     </p>
+                                    <ProblemReason title={title} />
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     {title.status === 'downloading' && title.progress !== undefined && (
@@ -246,7 +277,8 @@ export function RequestsPage() {
                                             className="h-2 w-24 accent-primary"
                                         />
                                     )}
-                                    <Badge variant="outline">{titleStatus(title)}</Badge>
+                                    <EpisodeCount title={title} />
+                                    <Badge variant={statusVariant(title.status, 'outline')}>{titleStatus(title)}</Badge>
                                 </div>
                             </li>
                         ))}
