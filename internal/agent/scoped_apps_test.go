@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,5 +77,31 @@ func TestScopedInstallerKeepsShareIDsForRetry(t *testing.T) {
 		if bad.ValidateFor(PhotosApp) == nil {
 			t.Fatal("accepted invalid scoped answers")
 		}
+	}
+}
+
+func TestFDroidInstallAnswers(t *testing.T) {
+	valid := ScopedAnswers{Storage: "local-lvm", LibraryBinding: "apps", Cores: 1, MemoryMiB: 512, DiskGB: 8}
+	if err := valid.ValidateFor(FDroidApp); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*ScopedAnswers){
+		"storage":        func(a *ScopedAnswers) { a.Storage = "../local" },
+		"library":        func(a *ScopedAnswers) { a.LibraryBinding = "" },
+		"cores":          func(a *ScopedAnswers) { a.Cores = 2 },
+		"memory":         func(a *ScopedAnswers) { a.MemoryMiB = 256 },
+		"disk":           func(a *ScopedAnswers) { a.DiskGB = 32 },
+		"privileged":     func(a *ScopedAnswers) { a.Privileged = true },
+		"output binding": func(a *ScopedAnswers) { a.OutputBinding = "videos" },
+		"backup binding": func(a *ScopedAnswers) { a.BackupBinding = "backups" },
+		"password":       func(a *ScopedAnswers) { a.BackupPassword = "extra field" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := valid
+			change(&bad)
+			if err := bad.ValidateFor(FDroidApp); !errors.Is(err, ErrInvalidAnswers) {
+				t.Fatalf("error = %v, want invalid answers", err)
+			}
+		})
 	}
 }

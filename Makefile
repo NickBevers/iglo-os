@@ -69,6 +69,9 @@ bundle: build music-library
 	install -m 0644 deploy/stacks/inbox/iglo-inbox.service deploy/stacks/inbox/iglo-inbox-remote.socket $(BUNDLE)/stacks/inbox/
 	install -m 0755 deploy/stacks/video/install.sh deploy/stacks/video/guest.sh $(BUNDLE)/stacks/video/
 	install -m 0644 deploy/stacks/video/iglo-video.service $(BUNDLE)/stacks/video/
+	mkdir -p $(BUNDLE)/stacks/fdroid
+	install -m 0755 deploy/stacks/fdroid/install.sh $(BUNDLE)/stacks/fdroid/
+	install -m 0644 deploy/stacks/fdroid/repository.py deploy/stacks/fdroid/com.nickbevers.iglomusic.yml deploy/stacks/fdroid/nginx.conf deploy/stacks/fdroid/iglo-fdroid.service deploy/stacks/fdroid/iglo-fdroid-import.service deploy/stacks/fdroid/iglo-fdroid-import.timer $(BUNDLE)/stacks/fdroid/
 	mkdir -p $(BUNDLE)/stacks/gaming
 	install -m 0755 deploy/stacks/gaming/install.sh deploy/stacks/gaming/diagnose.sh $(BUNDLE)/stacks/gaming/
 	install -m 0644 deploy/stacks/gaming/compose.yaml deploy/stacks/gaming/config.toml $(BUNDLE)/stacks/gaming/
@@ -102,6 +105,7 @@ shellcheck:
 test:
 	go vet $(GO_PKGS)
 	go test $(GO_PKGS)
+	python3 -B -m unittest discover -s deploy/stacks/fdroid
 	cd web && npm test && npm run lint && npm run typecheck
 
 # Everything on this computer, with a fake Proxmox and host agent. Open http://localhost:5173.

@@ -998,6 +998,8 @@ export const api = {
     unpairShrinkEncoder: () => request<void>('DELETE', '/inbox/shrink/encoder'),
     runShrinkLocal: (id: string) => request<void>('POST', `/inbox/shrink/local/${encodeURIComponent(id)}`),
     cancelShrink: (id: string) => request<void>('POST', `/inbox/shrink/cancel/${encodeURIComponent(id)}`),
+    fdroidRepository: () =>
+        request<{ url: string; fingerprint: string; qrPng: string }>('GET', '/apps/fdroid/repository'),
     inboxJobs: () => request<InboxQueue>('GET', '/inbox'),
     submitInbox: (input: { path: string; profile: InboxProfile }) => request<InboxJob>('POST', '/inbox', input),
     inboxSettings: (input: { paused: boolean; profile: InboxProfile }) =>

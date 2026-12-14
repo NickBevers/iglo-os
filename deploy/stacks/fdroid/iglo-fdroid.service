@@ -1,0 +1,24 @@
+[Unit]
+Description=Serve the Iglo F-Droid repository
+After=network-online.target
+ConditionPathExists=/var/lib/iglo-fdroid/current/repo
+
+[Service]
+Type=exec
+User=www-data
+Group=www-data
+RuntimeDirectory=iglo-fdroid
+ExecStartPre=/usr/sbin/nginx -t -c /usr/local/lib/iglo-fdroid/nginx.conf
+ExecStart=/usr/sbin/nginx -c /usr/local/lib/iglo-fdroid/nginx.conf -g "daemon off;"
+Restart=on-failure
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+InaccessiblePaths=-/mnt/iglo-secrets
+ReadOnlyPaths=/var/lib/iglo-fdroid
+
+[Install]
+WantedBy=multi-user.target

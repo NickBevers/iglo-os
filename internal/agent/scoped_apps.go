@@ -40,7 +40,7 @@ type scopedAppAnswers struct {
 }
 
 func ScopedApp(app string) bool {
-	return app == PhotosApp || app == MusicApp || app == InboxApp || app == GamingApp
+	return app == PhotosApp || app == MusicApp || app == InboxApp || app == GamingApp || app == FDroidApp
 }
 func (a ScopedAnswers) ValidateFor(app string) error {
 	bad := func(message string) error { return fmt.Errorf("%w: %s", ErrInvalidAnswers, message) }
@@ -49,6 +49,15 @@ func (a ScopedAnswers) ValidateFor(app string) error {
 	}
 	if !storageID.MatchString(a.Storage) || !bindingID.MatchString(a.LibraryBinding) {
 		return bad("select container storage and a library share binding")
+	}
+	if app == FDroidApp {
+		if a.Cores != 1 || a.MemoryMiB != 512 || a.DiskGB != 8 || a.Privileged {
+			return bad("F-Droid uses one core, 512 MiB of RAM and an 8 GB disk in an unprivileged container")
+		}
+		if a.OutputBinding != "" || a.BackupBinding != "" || a.BackupPassword != "" {
+			return bad("F-Droid uses only the Apps share")
+		}
+		return nil
 	}
 	if app == PhotosApp && !bindingID.MatchString(a.BackupBinding) {
 		return bad("select a separate backups share binding")

@@ -24,6 +24,7 @@ export function ScopedForm({
 }) {
     const bindings = useQuery({ queryKey: ['storage-bindings'], queryFn: api.storageBindings })
     const client = useQueryClient()
+    const fdroid = id === 'fdroid'
     const [answers, set] = useState<ScopedAnswers>(
         saved?.scoped?.libraryBinding
             ? { ...saved.scoped, backupPassword: '' }
@@ -32,9 +33,17 @@ export function ScopedForm({
                   libraryBinding: '',
                   outputBinding: '',
                   backupBinding: '',
-                  cores: id === 'photos' || id === 'gaming' ? 4 : 2,
-                  memoryMiB: id === 'photos' ? 8192 : id === 'music' ? 1024 : id === 'gaming' ? 6144 : 2048,
-                  diskGB: id === 'photos' || id === 'gaming' ? 64 : id === 'inbox' ? 48 : 32,
+                  cores: fdroid ? 1 : id === 'photos' || id === 'gaming' ? 4 : 2,
+                  memoryMiB: fdroid
+                      ? 512
+                      : id === 'photos'
+                        ? 8192
+                        : id === 'music'
+                          ? 1024
+                          : id === 'gaming'
+                            ? 6144
+                            : 2048,
+                  diskGB: fdroid ? 8 : id === 'photos' || id === 'gaming' ? 64 : id === 'inbox' ? 48 : 32,
                   privileged: false,
               },
     )
@@ -74,20 +83,21 @@ export function ScopedForm({
         }
         install.mutate()
     }
-    const roles =
-        id === 'photos'
-            ? ([
-                  ['libraryBinding', 'photos', true],
-                  ['backupBinding', 'backups', true],
-              ] as const)
-            : id === 'music'
-              ? ([['libraryBinding', 'music', true]] as const)
-              : id === 'gaming'
-                ? ([['libraryBinding', 'games', false]] as const)
-                : ([
-                      ['libraryBinding', 'inbox', false],
-                      ['outputBinding', 'videos', true],
-                  ] as const)
+    const roles = fdroid
+        ? ([['libraryBinding', 'apps', true]] as const)
+        : id === 'photos'
+          ? ([
+                ['libraryBinding', 'photos', true],
+                ['backupBinding', 'backups', true],
+            ] as const)
+          : id === 'music'
+            ? ([['libraryBinding', 'music', true]] as const)
+            : id === 'gaming'
+              ? ([['libraryBinding', 'games', false]] as const)
+              : ([
+                    ['libraryBinding', 'inbox', false],
+                    ['outputBinding', 'videos', true],
+                ] as const)
     const storageItems = defaults.storages.map((value) => ({ value, label: value }))
     const storage = defaults.storages.includes(answers.storage) ? answers.storage : (defaults.storages[0] ?? null)
     // Base UI 1.8.0 anchors named validation inputs in the relative field. Checked 2026-12-12.
@@ -164,7 +174,12 @@ export function ScopedForm({
                     </SelectContent>
                 </Select>
             </Field>
-            <div className="grid gap-4 sm:grid-cols-3">
+            {fdroid && (
+                <p className="text-sm text-muted-foreground">
+                    Uses one CPU core, 512 MiB of RAM and an 8 GB local disk.
+                </p>
+            )}
+            <div className={fdroid ? 'hidden' : 'grid gap-4 sm:grid-cols-3'}>
                 {(['cores', 'memoryMiB', 'diskGB'] as const).map((key) => (
                     <Field
                         key={key}
@@ -175,6 +190,7 @@ export function ScopedForm({
                             id={key}
                             type="number"
                             required
+                            disabled={fdroid}
                             min={limits[key][0]}
                             max={limits[key][1]}
                             value={answers[key]}
@@ -287,6 +303,7 @@ export function ScopedForm({
                     Cancel
                 </Button>
                 <Button
+                    type="submit"
                     disabled={
                         install.isPending ||
                         !bindings.data ||

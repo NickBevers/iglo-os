@@ -38,7 +38,7 @@ def get(path):
 
 for path in ["/auth/me", "/overview", "/apps", "/logs/tasks", "/updates", "/inbox", "/music/jobs", "/gaming",
              "/gaming/pairing", "/gaming/games", "/storage/bindings", "/setup", "/workloads", "/jellyfin",
-             "/self-update", "/backups", "/tailscale", "/health"]:
+             "/self-update", "/backups", "/tailscale", "/health", "/apps/fdroid/repository"]:
     get(path)
 for vmid in [0] + [guest["vmid"] for guest in answers["/overview"]["guests"]]:
     for priority in range(8):
@@ -54,4 +54,5 @@ for app in answers["/apps"]["apps"]:
 recorded = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 with open(OUT, "w") as file:
     json.dump({"recordedAt": recorded, "answers": answers}, file, indent=1, sort_keys=True)
+    file.write("\n")
 print(len(answers), "answers in", OUT)

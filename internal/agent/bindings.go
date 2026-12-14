@@ -19,7 +19,7 @@ import (
 )
 
 var bindingID = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
-var BindingRoles = []string{"videos", "music", "photos", "games", "inbox", "cameras", "backups"}
+var BindingRoles = []string{"videos", "music", "photos", "games", "inbox", "cameras", "backups", "apps"}
 
 type BindingInput struct {
 	ID       string `json:"id"`

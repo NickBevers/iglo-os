@@ -30,7 +30,7 @@ const empty: Draft = {
 // list. The poll only notices a mount that dropped, and each check reads every
 // container config on the host.
 const bindingsQuery = { queryKey: ['storage-bindings'], queryFn: api.storageBindings, refetchInterval: 60000 }
-const roleItems = ['videos', 'music', 'photos', 'games', 'inbox', 'cameras', 'backups'].map((value) => ({
+const roleItems = ['videos', 'music', 'photos', 'games', 'inbox', 'cameras', 'backups', 'apps'].map((value) => ({
     value,
     label: value,
 }))

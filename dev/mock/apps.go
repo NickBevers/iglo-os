@@ -32,7 +32,7 @@ type fakeInstalls struct {
 
 func newAppInstaller(video *fakeVideo) (*agent.AppInstaller, error) {
 	stacks := statePath("stacks")
-	for _, dir := range []string{"arr", "jellyfin", "photos", "music", "inbox", "gaming", "headscale", "video"} {
+	for _, dir := range []string{"arr", "jellyfin", "photos", "music", "inbox", "gaming", "headscale", "video", "fdroid"} {
 		if err := os.MkdirAll(filepath.Join(stacks, dir), 0o700); err != nil {
 			return nil, err
 		}
@@ -342,13 +342,13 @@ func (f *fakeInstalls) playOnContainer(stack, action, answers, logPath, exitPath
 	}
 	finish := func(code int) { os.WriteFile(exitPath, []byte(fmt.Sprintln(code)), 0o600) }
 
-	installed := map[string]string{"arr": "media-installed", "jellyfin": "jellyfin-installed", "photos": "photos-installed", "music": "music-installed", "inbox": "inbox-installed", "gaming": "gaming-installed", "headscale": "headscale-installed", "video": "video-installed"}[stack]
+	installed := map[string]string{"arr": "media-installed", "jellyfin": "jellyfin-installed", "photos": "photos-installed", "music": "music-installed", "inbox": "inbox-installed", "gaming": "gaming-installed", "headscale": "headscale-installed", "video": "video-installed", "fdroid": "fdroid-installed"}[stack]
 	if action == "--backup" || action == "--verify" {
 		finish(playPhotosRecovery(photoBackups, action, write))
 		return
 	}
 	if action == "--remove" {
-		if id := map[string]string{"arr": "130", "jellyfin": "140", "photos": "170", "music": "160", "inbox": "180", "gaming": "190", "headscale": "210", "video": "220"}[stack]; id != "" {
+		if id := map[string]string{"arr": "130", "jellyfin": "140", "photos": "170", "music": "160", "inbox": "180", "gaming": "190", "headscale": "210", "video": "220", "fdroid": "230"}[stack]; id != "" {
 			os.Remove(statePath("binding-containers/" + id + ".conf"))
 		}
 		write("==> Shutting down the container")
@@ -377,7 +377,7 @@ func (f *fakeInstalls) playOnContainer(stack, action, answers, logPath, exitPath
 		write("==> Development simulation: scoped app update")
 	case "video":
 		write("==> Development simulation. Restarting Video and keeping its data and credential")
-	case "music", "inbox", "gaming":
+	case "music", "inbox", "gaming", "fdroid":
 		write("==> Development simulation: scoped app update")
 	case "arr":
 		write("==> Copying the stack of Iglo-OS dev into the container")
@@ -503,7 +503,7 @@ func (f *fakeInstalls) play(stack, answers, logPath, exitPath, keyFile string) {
 		steps = []string{"==> Development simulation: no host, DNS or router changes", "==> Checking memory budget and static address", "==> Starting native Headscale and Caddy in a 512 MiB guest", "==> Local health simulated; public reachability not verified"}
 	case "video":
 		steps = []string{"==> Development simulation. Checking the Videos share", "==> Creating the Video guest"}
-	case "photos", "music", "inbox":
+	case "photos", "music", "inbox", "fdroid":
 		steps = []string{"==> Development simulation: no host or NAS changes", "==> Checking scoped storage bindings", "==> Creating isolated app container", "==> Starting the stack"}
 	case "gaming":
 		steps = []string{"==> Development simulation: no host or NAS changes", "==> Checking the Games share, GPU and input devices",
@@ -561,8 +561,8 @@ func (f *fakeInstalls) play(stack, answers, logPath, exitPath, keyFile string) {
 	}
 
 	switch stack {
-	case "photos", "music", "inbox", "gaming":
-		id := map[string]int{"music": 160, "photos": 170, "inbox": 180, "gaming": 190}[stack]
+	case "photos", "music", "inbox", "gaming", "fdroid":
+		id := map[string]int{"music": 160, "photos": 170, "inbox": 180, "gaming": 190, "fdroid": 230}[stack]
 		if err := os.MkdirAll(statePath("binding-containers"), 0700); err != nil {
 			finish(1)
 			return

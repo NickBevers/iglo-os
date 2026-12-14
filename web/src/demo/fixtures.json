@@ -206,6 +206,19 @@
      "vmid": 190
     },
     {
+     "description": "Serve signed Iglo Music updates to your Android phone.",
+     "id": "fdroid",
+     "installed": true,
+     "links": [],
+     "name": "F-Droid",
+     "operation": null,
+     "planned": false,
+     "saved": null,
+     "status": "running",
+     "updateAvailable": false,
+     "vmid": 230
+    },
+    {
      "description": "Your own private network controller and relay. Native services in a 512 MiB container. Requires public HTTPS and a static LAN address.",
      "id": "headscale",
      "installed": false,
@@ -247,6 +260,11 @@
     "vpnLocations": "Netherlands",
     "vpnProvider": "protonvpn"
    }
+  },
+  "/apps/fdroid/repository": {
+   "fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+   "qrPng": "iVBORw0KGgoAAAANSUhEUgAAAeoAAAHqAQAAAADjFjCXAAAECUlEQVR4nO2cTY7bMAyFH2sDWcpAD9Cj2DfokeZMvYF9lDlAAWs5gA12QVJS0q5so4NMHhdBEuuDYIDgvySKE7J8O0MDxIkTJ06cOHHixK/FxaWHfUzYBcgiWAZAJgBYRESmHEun63Yn/mo4VFUVo6qqrp3qnDboDEB1jadIm32zJZWYn/rdiX82nsN8je89ZEKnWH6oypRFgNxDZHCrJyL9xbsTfy28f/gtSAogDwKkvccydJs/yHL57sSJN5I2ALk3X4tFenO4/2l34l8cD1tnFg4Acr+ZURt/DZBRAYwKYPmpEABo68pP/e7EPxlfRERkADCuAMa1UwCdWkg35R7y9t4DwG4p7KW7E38xPHLTEIy6Qee0AUCn1a/qnEquW4Q5LPFDUusgZuaQVHVOVbM21MqJM4mVE+KnxI1Wrcjp1vxnecUYRTvXtbKYWkf8kET1t/yRtojrkvta1bXTB4WjrSN+QtrehIV04VfHCPNahSvqSFtH/Li0uQE6C+7MuY6PFm5DKGHRxKd+d+KfhaNROCT1eonnFRssuSgWrvW61Dri53B5W3fB+C4CYBfXv+wFOiB9iM75pjrnmymmTNftTvzV8L9sndXrAPOwNn3ShHTxgB6W+AnxbGJFSRU09G+987Ve0uu0TWmf+t2JfxZ+l02Uitw/KsK22G0i4zriF+DLAAD5pliGXbCIiJu+3MOmii2aSx/iqnfh7sRfDC9xHVBNmjvc4nrr0+KJaeuIn5DwpqXTH7W5tmkR2USMBYD1OuLn8XHdRaakahPsMsCmn2Dlu/ebigy7Dbnb9MmVuxN/MbyZJdEZXTTDYr7ObN2oW/Gr7MMSv87WwTtdy9ApkD6sNizyY4OlGYAf1BEZdk51Ej8jNXxryyJrJA1zWTeja1u1zCaIH5eHUh2ATj1ys5OxNc3Qxv9S64ifkLB1xYatABANMp9bX+EzJyXDZVxH/IREK6LODfuRiZivK2PEK9pxT9o64seleljPUqPJ7/nqins3y/k64td1/+OKk9qq8Fk6979xjEKV83XEL/SwxX36R9Ppd6vXzKHQ1hE/LlrFew5dM+nUpBn1QAVPJhI/h5e7wtpOf+0+PAx5GsKpTuLn8H+c/S8nw9Zq4cowSixhXEf8LF7v6vSef74pFmuGSbnYpIzbXbw78VfDXYnGGQDy97iwyW53uqkg/e7bS5zKpNMluxN/TbwZ3qwJaq2mRNG49CZMGNcRPyUPWldvNwk1855/Uz6ud+9Q64gfkketq/ddN7c7rXEfQDMCQK0jflhq5tqch9A7qxdTnbirF1PriB+Wpizi8VrVMLdr0ZaI4I7zdcTP4ZbD1ixVozdR/qk/NX7W9U/97sSJEydOnDhx4l8J/wNxH7I+YvSOxgAAAABJRU5ErkJggg==",
+   "url": "http://192.168.1.230:8794/repo"
   },
   "/apps/gaming/update": {
    "node": "pve",

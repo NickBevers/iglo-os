@@ -29,6 +29,7 @@ import { Route as AppUpdatesRouteImport } from './routes/_app/updates'
 import { Route as AppUpscaleRouteImport } from './routes/_app/upscale'
 import { Route as AppWorkloadsRouteImport } from './routes/_app/workloads'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
+import { Route as AppAppsFdroidRouteImport } from './routes/_app/apps/fdroid'
 import { Route as AppAppsJellyfinRouteImport } from './routes/_app/apps/jellyfin'
 import { Route as AppAppsMusicRouteImport } from './routes/_app/apps/music'
 import { Route as AppAppsVideoRouteImport } from './routes/_app/apps/video'
@@ -134,6 +135,11 @@ const AppAppsIndexRoute = AppAppsIndexRouteImport.update({
   path: '/apps/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAppsFdroidRoute = AppAppsFdroidRouteImport.update({
+  id: '/apps/fdroid',
+  path: '/apps/fdroid',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAppsJellyfinRoute = AppAppsJellyfinRouteImport.update({
   id: '/apps/jellyfin',
   path: '/apps/jellyfin',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/updates': typeof AppUpdatesRoute
   '/upscale': typeof AppUpscaleRoute
   '/workloads': typeof AppWorkloadsRoute
+  '/apps/fdroid': typeof AppAppsFdroidRoute
   '/apps/jellyfin': typeof AppAppsJellyfinRoute
   '/apps/music': typeof AppAppsMusicRoute
   '/apps/video': typeof AppAppsVideoRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/upscale': typeof AppUpscaleRoute
   '/workloads': typeof AppWorkloadsRoute
   '/': typeof AppIndexRoute
+  '/apps/fdroid': typeof AppAppsFdroidRoute
   '/apps/jellyfin': typeof AppAppsJellyfinRoute
   '/apps/music': typeof AppAppsMusicRoute
   '/apps/video': typeof AppAppsVideoRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/_app/upscale': typeof AppUpscaleRoute
   '/_app/workloads': typeof AppWorkloadsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/apps/fdroid': typeof AppAppsFdroidRoute
   '/_app/apps/jellyfin': typeof AppAppsJellyfinRoute
   '/_app/apps/music': typeof AppAppsMusicRoute
   '/_app/apps/video': typeof AppAppsVideoRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/upscale'
     | '/workloads'
+    | '/apps/fdroid'
     | '/apps/jellyfin'
     | '/apps/music'
     | '/apps/video'
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/upscale'
     | '/workloads'
     | '/'
+    | '/apps/fdroid'
     | '/apps/jellyfin'
     | '/apps/music'
     | '/apps/video'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/_app/upscale'
     | '/_app/workloads'
     | '/_app/'
+    | '/_app/apps/fdroid'
     | '/_app/apps/jellyfin'
     | '/_app/apps/music'
     | '/_app/apps/video'
@@ -469,6 +481,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/apps/fdroid': {
+      id: '/_app/apps/fdroid'
+      path: '/apps/fdroid'
+      fullPath: '/apps/fdroid'
+      preLoaderRoute: typeof AppAppsFdroidRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/apps/jellyfin': {
       id: '/_app/apps/jellyfin'
       path: '/apps/jellyfin'
@@ -525,6 +544,7 @@ interface AppRouteChildren {
   AppUpscaleRoute: typeof AppUpscaleRoute
   AppWorkloadsRoute: typeof AppWorkloadsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAppsFdroidRoute: typeof AppAppsFdroidRoute
   AppAppsJellyfinRoute: typeof AppAppsJellyfinRoute
   AppAppsMusicRoute: typeof AppAppsMusicRoute
   AppAppsVideoRoute: typeof AppAppsVideoRoute
@@ -551,6 +571,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppUpscaleRoute: AppUpscaleRoute,
   AppWorkloadsRoute: AppWorkloadsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAppsFdroidRoute: AppAppsFdroidRoute,
   AppAppsJellyfinRoute: AppAppsJellyfinRoute,
   AppAppsMusicRoute: AppAppsMusicRoute,
   AppAppsVideoRoute: AppAppsVideoRoute,
