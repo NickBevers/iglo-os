@@ -78,3 +78,49 @@ func (s *server) approveMusic(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeAppsResult(w, err, http.StatusNoContent)
 }
+
+func (s *server) submitMusicBatch(w http.ResponseWriter, r *http.Request) {
+	var batch music.Batch
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, music.MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
+		writeError(w, http.StatusBadRequest, "Give 1 to 50 links")
+		return
+	}
+	a, ok := s.Apps.(interface {
+		SubmitMusicBatch(context.Context, music.Batch) ([]music.BatchResult, error)
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "Update Iglo-OS to manage music work")
+		return
+	}
+	results, err := a.SubmitMusicBatch(r.Context(), batch)
+	if err != nil {
+		s.writeAppsResult(w, err, 0)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, results)
+}
+
+func (s *server) actOnMusic(w http.ResponseWriter, r *http.Request) {
+	var action music.Action
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&action) != nil || !action.Valid() {
+		writeError(w, http.StatusBadRequest, "Invalid queue action")
+		return
+	}
+	a, ok := s.Apps.(interface {
+		ActOnMusic(context.Context, music.Action) (music.ActionResult, error)
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "Update Iglo-OS to manage music work")
+		return
+	}
+	result, err := a.ActOnMusic(r.Context(), action)
+	if err != nil {
+		s.writeAppsResult(w, err, 0)
+		return
+	}
+	if result.Error != "" {
+		writeError(w, http.StatusConflict, result.Error)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

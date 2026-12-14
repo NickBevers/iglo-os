@@ -44,10 +44,10 @@ export const navigation: { label: string; items: NavItem[] }[] = [
                 children: [
                     { to: '/apps/jellyfin', label: 'Jellyfin', icon: FilmIcon },
                     { to: '/apps/video', label: 'Video', icon: TvIcon },
-                    { to: '/apps/music', label: 'Music', icon: MusicIcon },
                     { to: '/apps/video-tools', label: 'Video tools', icon: InboxIcon },
                 ],
             },
+            { to: '/apps/music', label: 'Music', icon: MusicIcon },
             { to: '/requests', label: 'Requests', icon: ListPlusIcon },
             { to: '/shrink', label: 'Shrink', icon: ShrinkIcon },
             { to: '/upscale', label: 'Upscale', icon: ImageUpscaleIcon },

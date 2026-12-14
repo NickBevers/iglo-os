@@ -14,23 +14,35 @@ yt-dlp **2026.10.21** and Deno **v2.9.8** from their official releases. FFmpeg c
 from Debian. Upstream site changes can break downloads; tools update with a
 reviewed Iglo-OS release, not self-updates on every start.
 
-Use **Apps → Music** to queue an HTTPS link to one YouTube or YouTube Music
-video, an Archive.org item or file, or a Bandcamp track or album. The queue
-accepts audio or video. YouTube links always select one video. An Archive.org
-item or Bandcamp album can include up to 50 tracks. Each file can be up to
-20 minutes and 512 MiB. A job has up to 30 minutes to process. Downloads
-may need more local disk space than their final files.
+Open **Music** from the navigation or the Apps page. Paste up to 50 HTTPS
+links at a time, one per line. The form previews which links it supports.
+YouTube and YouTube Music links select one video. The worker also supports
+Archive.org items and files and Bandcamp albums and tracks. Use **Audio and
+video** to save an MP4 with sound when you want video. A job can include up to
+50 tracks and run for up to 30 minutes. Each track can be up to 20 minutes
+and 512 MiB. Downloads may need more local disk space than their final files.
 
 Downloads stage on SSD in `/var/lib/iglo-music/staging`. Archive.org audio
 prefers original FLAC, then original MP3. Other tracks keep the best source
-audio codec where supported. The worker copies each completed file to a
-hidden location on the Music share and flushes it. An album becomes visible
-under `audio/` or `videos/` in one rename after the whole job has finished.
-The album folder uses the job ID. Track files are numbered and keep embedded
-metadata. A failed job or a missing share prevents publication.
+audio codec where supported. Albums appear at `audio/Artist/Album/NN Title.ext`.
+Singles appear at `audio/Artist/Title.ext`. Videos use the same structure
+under `videos/`. The worker uses **Unknown Artist** when it has no artist
+and falls back to the source name or ID when it has no title. Names keep
+Unicode and replace characters that CIFS forbids. A collision adds a suffix
+such as ` (2)` to the album folder or single filename. Tags and cover art
+are embedded before the worker copies files to a hidden folder on the share.
+One exclusive rename publishes the completed album or single. The cancel
+button is disabled during that rename. A failed or canceled publish removes
+an empty artist folder created for the job. At startup the worker sweeps
+hidden incoming folders older than one day.
 
-The queue keeps up to 100 jobs. Pause holds new work and lets active jobs
-finish. An interrupted job fails on restart and needs a new submission.
+The queue keeps up to 100 jobs. Pause holds new work and lets the active
+job finish. Move queued jobs up and down to change their start order.
+Cancel stops the whole download process group and discards staging files.
+Undo a cancellation to queue the job again. Removing a job, including
+with **Clear finished**, leaves its media on the share. An interrupted job
+fails on restart and can be retried. Retry and undo start a fresh VPN attempt
+when they requeue a job.
 
 Jellyfin reads the Music share read-only at `/data/music`, with a **Music**
 library for `audio/` and a **Music Videos** library for `videos/`. Choose the
@@ -55,6 +67,7 @@ The music files stay on the NAS.
 - **Blocked** means the site refused the VPN request. The job waits for you
   to confirm **Run without VPN**.
 - **Succeeded** shows the published file or album path.
+- **Canceled** can be retried or removed from the list.
 - **Failed** shows a short reason when the job could not finish. The worker
   fails a job as soon as the proxy refuses its destination. Proxy credential
   and connection failures can use up to three attempts.
@@ -66,6 +79,34 @@ job you selected. The worker records an approval event with no job data.
 Update Music and the media stack from Apps to get the VPN connection.
 Music can update first and will wait for the media proxy. See
 [Music VPN proxy](media-stack.md#music-vpn-proxy).
+
+### Live progress and cost
+
+The worker reads yt-dlp progress in memory. It pushes state changes and
+track starts and finishes immediately. During steady downloads it pushes
+progress at most once every five seconds. The host agent and manager relay
+the existing Music topic. The page reads its usual queue endpoint. The worker
+saves metadata with job state changes and writes zero queue files per
+progress update.
+
+Budget up to 12 progress snapshots per minute per open tab, plus up to two
+per track for its start and finish and extra snapshots for queue changes.
+A 20 minute download with steady progress can send about 240 progress
+snapshots, plus those track and queue updates. With the stream up, the
+fallback is one request per minute while idle. With the stream down the tab
+polls up to 12 times per minute while work can run and twice per minute
+otherwise.
+
+On the host, one long-lived `pct exec` follows the worker while its container
+is running. A burst of tabs looking at the same update shares one `pct exec`
+queue read and one share check in the guest. Budget up to 12 of each per
+minute during steady progress, plus track and queue updates. Staggered
+fallback polls can miss the shared one-second snapshot. Guest validation
+uses the 30-second container config cache, up to two `pct config` calls per
+minute. The two-second Proxmox resources cache still caps reads across tabs
+at about 30 requests per minute. The VPN refresh keeps its own 40-second,
+one-minute or five-minute cadence. The dev mock relays the worker's Music
+events directly.
 
 ## Video tools
 

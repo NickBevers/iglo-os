@@ -2723,10 +2723,70 @@
   },
   "/music/jobs": {
    "admitted": true,
-   "jobs": [],
+   "jobs": [
+    {
+     "id": "00000000000000000000000000000001",
+     "url": "https://archive.org/details/DWK149",
+     "video": false,
+     "state": "running",
+     "title": "First Light",
+     "artist": "Example Artist",
+     "album": "Winter Field Recordings",
+     "tracks": [
+      "First Light",
+      "Balancing Act",
+      "Night Drive"
+     ],
+     "progress": {
+      "trackIndex": 2,
+      "trackCount": 3,
+      "percent": [
+       100,
+       40,
+       0
+      ]
+     },
+     "createdAt": "2026-12-14T08:00:00Z"
+    },
+    {
+     "id": "00000000000000000000000000000002",
+     "url": "https://example-artist.bandcamp.com/album/winter-lights",
+     "video": false,
+     "state": "queued",
+     "createdAt": "2026-12-14T08:00:00Z"
+    },
+    {
+     "id": "00000000000000000000000000000003",
+     "url": "https://archive.org/details/OpenGoldbergVariations",
+     "video": false,
+     "state": "succeeded",
+     "title": "Aria",
+     "artist": "Kimiko Ishizaka",
+     "album": "Open Goldberg Variations",
+     "tracks": [
+      "Aria",
+      "Variation 1",
+      "Variation 2"
+     ],
+     "file": "audio/Kimiko Ishizaka/Open Goldberg Variations",
+     "createdAt": "2026-12-14T08:00:00Z",
+     "finishedAt": "2026-12-14T08:00:00Z"
+    },
+    {
+     "id": "00000000000000000000000000000004",
+     "url": "https://www.youtube.com/watch?v=12345678901",
+     "video": false,
+     "state": "failed",
+     "title": "Live at the Harbour",
+     "error": "A track is live or exceeds 20 minutes",
+     "createdAt": "2026-12-14T08:00:00Z",
+     "finishedAt": "2026-12-14T08:00:00Z"
+    }
+   ],
    "paused": false,
    "sample": true,
-   "storageReady": true
+   "storageReady": true,
+   "vpnStatus": "ready"
   },
   "/overview": {
    "agent": {
