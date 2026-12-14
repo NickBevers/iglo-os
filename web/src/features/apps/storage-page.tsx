@@ -291,7 +291,7 @@ export function StoragePage() {
                         <div className="sm:col-span-2">
                             <FormError error={create.error} title="The share did not connect" />
                         </div>
-                        <Button className="justify-self-start" disabled={create.isPending}>
+                        <Button type="submit" className="justify-self-start" disabled={create.isPending}>
                             {create.isPending ? 'Connecting…' : 'Connect share'}
                         </Button>
                     </form>
