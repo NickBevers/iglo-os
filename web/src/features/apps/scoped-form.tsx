@@ -287,6 +287,7 @@ export function ScopedForm({
                     Cancel
                 </Button>
                 <Button
+                    type="submit"
                     disabled={
                         install.isPending ||
                         !bindings.data ||
