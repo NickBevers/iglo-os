@@ -144,3 +144,57 @@ func TestProbeBackoffSchedule(t *testing.T) {
 		t.Fatalf("new fingerprint backoff: %v, %v, %v", failed, pending, err)
 	}
 }
+
+func TestCursorLeasePoolsKeepControlAndDevicesIndependent(t *testing.T) {
+	s, device, library, _ := queryFixture(t, 12)
+	control := device
+	control.DeviceID = ""
+	ctx := t.Context()
+	first := func(scope Scope, limit int) *string {
+		t.Helper()
+		page, err := s.Browse(ctx, scope, library, "", PageRequest{Limit: limit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page.NextCursor
+	}
+	check := func(scope Scope, limit int, cursor *string, want error) {
+		t.Helper()
+		if cursor == nil {
+			t.Fatal("expected a cursor for a multi-page list")
+		}
+		_, err := s.Browse(ctx, scope, library, "", PageRequest{Limit: limit, Cursor: *cursor})
+		if !errors.Is(err, want) {
+			t.Fatalf("cursor error %v, want %v", err, want)
+		}
+	}
+
+	tvCursor := first(device, 1)
+	for i := range 31 {
+		other := device
+		other.DeviceID = fmt.Sprint(i)
+		first(other, 1)
+	}
+	oldControl := first(control, 1)
+	for limit := 2; limit <= 8; limit++ {
+		first(control, limit)
+	}
+	for limit := 12; limit <= 100; limit++ {
+		if cursor := first(control, limit); cursor != nil {
+			t.Fatal("a list that fits in one page returned a cursor")
+		}
+	}
+	check(control, 1, oldControl, nil)
+	newControl := first(control, 9)
+	check(control, 1, oldControl, video.ErrCursorExpired)
+	check(device, 1, tvCursor, nil)
+
+	other := device
+	other.DeviceID = "another TV"
+	first(other, 1)
+	check(device, 1, tvCursor, video.ErrCursorExpired)
+	check(control, 9, newControl, nil)
+	if len(s.firstPages) != 40 {
+		t.Fatalf("got %d leases, want 32 device leases and 8 control leases", len(s.firstPages))
+	}
+}

@@ -77,28 +77,12 @@ func newMockVideoImports(credential string) (*mockVideoImports, videosvc.Viewer,
 	if err != nil {
 		return nil, viewer, err
 	}
-	m.libraries[0].ItemCount, m.libraries[1].ItemCount = 24, 12
-	entries := []store.ScanFile{
-		{Path: mockImportFilm, Identity: "mock-film", Items: []store.ScanItem{
-			{Kind: video.FilmItem, Identity: "mock-film", Metadata: video.Metadata{Title: "Dune: Part Two"}},
-		}},
-		{Path: mockImportEpisode, Identity: "mock-episode", Items: []store.ScanItem{
-			{Kind: video.EpisodeItem, Identity: "mock-episode", Metadata: video.Metadata{Title: "The Arrival"},
-				SeriesKey: "mock-series", SeasonKey: "mock-season", Season: new(1), Episode: new(1)},
-		}},
+	if err := m.seedCatalogue(ctx); err != nil {
+		return nil, viewer, err
 	}
-	for i, entry := range entries {
-		update := store.ScanUpdate{Files: []store.ScanFile{entry}}
-		if i == 1 {
-			update.Parents = []store.ScanItem{
-				{Kind: video.SeriesItem, Identity: "mock-series", SeriesKey: "mock-series", Metadata: video.Metadata{Title: "Kite Observatory"}},
-				{Kind: video.SeasonItem, Identity: "mock-season", SeriesKey: "mock-series", SeasonKey: "mock-season",
-					Season: new(1), Metadata: video.Metadata{Title: "Season 1"}},
-			}
-		}
-		if err := m.store.Publish(ctx, m.libraries[i].ID, update); err != nil {
-			return nil, viewer, err
-		}
+	m.libraries, err = m.store.LibraryStatus(ctx)
+	if err != nil {
+		return nil, viewer, err
 	}
 	ids := []string{m.libraries[0].ID, m.libraries[1].ID}
 	saved, err := m.store.SaveViewer(ctx, "", "Household", ids)
