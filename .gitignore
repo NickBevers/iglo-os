@@ -5,3 +5,7 @@
 .DS_Store
 .vercel
 .env*
+
+# Python bytecode from local test runs.
+__pycache__/
+*.pyc
