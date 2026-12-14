@@ -1,4 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+
+import { buttonVariants } from '@/components/ui/button'
 
 import { isLive } from '@/lib/live'
 import { videoApi, videoKey } from '@/lib/video'
@@ -46,8 +49,11 @@ export function VideoPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <header>
+            <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="page-title">Video</h1>
+                <Link to="/video-library" className={buttonVariants({ variant: 'outline' })}>
+                    Browse library
+                </Link>
             </header>
             {status.isPending && <p role="status">Loading Video…</p>}
             {status.error && <VideoError error={status.error} />}

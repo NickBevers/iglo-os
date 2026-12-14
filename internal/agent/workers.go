@@ -130,6 +130,54 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 		w.WriteHeader(202)
 		json.NewEncoder(w).Encode(j)
 	})
+	mux.HandleFunc("POST /v1/music/{vmid}/jobs/batch", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.Atoi(r.PathValue("vmid"))
+		var batch music.Batch
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, music.MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
+			http.Error(w, "give 1 to 50 links", http.StatusBadRequest)
+			return
+		}
+		clean, results := batch.Canonical()
+		if len(clean.Links) > 0 {
+			var accepted []music.BatchResult
+			err := musicCall(r.Context(), id, http.MethodPost, "/jobs/batch", clean, &accepted)
+			if err != nil || len(accepted) != len(clean.Links) {
+				http.Error(w, "could not submit the Music batch", http.StatusBadGateway)
+				return
+			}
+			added := false
+			for i := range results {
+				if results[i].Error == "" {
+					results[i], accepted = accepted[0], accepted[1:]
+					added = added || results[i].Job != nil
+				}
+			}
+			if added {
+				vpn.wake(id)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		json.NewEncoder(w).Encode(results)
+	})
+	mux.HandleFunc("POST /v1/music/{vmid}/jobs/action", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.Atoi(r.PathValue("vmid"))
+		var action music.Action
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&action) != nil || !action.Valid() {
+			http.Error(w, "invalid queue action", http.StatusBadRequest)
+			return
+		}
+		var result music.ActionResult
+		if err := musicCall(r.Context(), id, http.MethodPost, "/jobs/action", action, &result); err != nil {
+			http.Error(w, "could not update the Music queue", http.StatusBadGateway)
+			return
+		}
+		if result.Error == "" && (action.Kind == "retry" || action.Kind == "undo") {
+			vpn.wake(id)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(result)
+	})
 	mux.HandleFunc("POST /v1/music/{vmid}/jobs/{id}/without-vpn", func(w http.ResponseWriter, r *http.Request) {
 		vmid, _ := strconv.Atoi(r.PathValue("vmid"))
 		id := r.PathValue("id")
@@ -221,6 +269,18 @@ func (c *Client) SubmitMusic(ctx context.Context, vmid int, in music.Input) (mus
 	err := c.do(ctx, http.MethodPost, "/v1/music/"+strconv.Itoa(vmid), in, &j)
 	return j, err
 }
+func (c *Client) SubmitMusicBatch(ctx context.Context, vmid int, batch music.Batch) ([]music.BatchResult, error) {
+	var results []music.BatchResult
+	err := c.do(ctx, http.MethodPost, "/v1/music/"+strconv.Itoa(vmid)+"/jobs/batch", batch, &results)
+	return results, err
+}
+
+func (c *Client) ActOnMusic(ctx context.Context, vmid int, action music.Action) (music.ActionResult, error) {
+	var result music.ActionResult
+	err := c.do(ctx, http.MethodPost, "/v1/music/"+strconv.Itoa(vmid)+"/jobs/action", action, &result)
+	return result, err
+}
+
 func (c *Client) PauseMusic(ctx context.Context, vmid int, paused bool) error {
 	return c.do(ctx, http.MethodPut, "/v1/music/"+strconv.Itoa(vmid)+"/pause", map[string]bool{"paused": paused}, nil)
 }

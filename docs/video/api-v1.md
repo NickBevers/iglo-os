@@ -179,6 +179,11 @@ episode lists. Films, series and episodes expose `provider_ids` when a
 local NFO file or media tag supplies an ID for that item. Keys are `tmdb`,
 `tvdb` and `imdb`. Values are strings. Omit unknown keys and omit the
 object if none are known. An episode's provider IDs identify that episode.
+`genres` is an optional array of genre names from the local NFO file.
+Existing titles pick up these names on their next scan. Genre elements
+were checked against Sonarr v4.0.20.3014 and Radarr v6.4.4.10685 on
+2026-12-14. [Sonarr NFO writer](https://github.com/Sonarr/Sonarr/blob/cab419ade8ac7fcab5bf80394ee492abd35d5f5a/src/NzbDrone.Core/Extras/Metadata/Consumers/Xbmc/XbmcMetadata.cs#L177-L180)
+[Radarr NFO writer](https://github.com/Radarr/Radarr/blob/a96bf7c3ecb23cb76993770727285dc17a613fbc/src/NzbDrone.Core/Extras/Metadata/Consumers/Xbmc/XbmcMetadata.cs#L245-L248)
 
 The service assigns stable opaque library and item IDs and persists the
 association. IDs contain no filesystem path. Keep the item ID when the
@@ -208,8 +213,10 @@ collection has `state`, `items`, `revision`, `snapshot` and
 `next_cursor`. A null cursor ends the traversal. Libraries uses this same
 shape without pagination and always returns a null cursor.
 
-The first page pins a published catalogue snapshot and a consistent view of
-the viewer fields for that traversal. Every sort ends with item ID ascending
+When a list needs more than one page, the first page pins a published
+catalogue snapshot and a consistent view of the viewer fields for that
+traversal. The device pool holds up to 32 traversals, with up to 8 per
+device. Control has its own pool of 8 traversals. Every sort ends with item ID ascending
 as a tie-breaker. Cursor values bind the route, filters, sort, limit, device,
 effective scope and snapshot. Pass the original query with the next cursor.
 Pages stay in the same order with the same rows and viewer fields as scans
@@ -415,6 +422,33 @@ an empty library.
 The absolute order fixtures show a later scan of Kite Observatory with
 both a real season folder and a synthetic Episodes season. Episodes 99
 and 100 have only absolute numbers. Next Up picks 100 after 99 is watched.
+
+### Control catalogue
+
+The restricted control listener registers the catalogue reads below. It uses
+the same paging, sort, snapshot, conditional requests and error envelopes
+as the device listener.
+
+| Method and path | Query |
+| --- | --- |
+| `GET /control/catalogue/libraries` | `viewer_id` |
+| `GET /control/catalogue/libraries/{library_id}/browse` | `viewer_id`, `page`, `sort` |
+| `GET /control/catalogue/search` | `viewer_id`, `page`, `q` |
+| `GET /control/catalogue/items/{item_id}` | `viewer_id` |
+| `GET /control/catalogue/series/{series_id}/seasons` | `viewer_id`, `page` |
+| `GET /control/catalogue/seasons/{season_id}/episodes` | `viewer_id`, `page` |
+| `GET /control/catalogue/libraries/{library_id}/recently-added` | `viewer_id`, `page` |
+| `GET`, `HEAD /control/catalogue/items/{item_id}/artwork/{kind}` | `viewer_id`, required `width`, optional `rev` |
+
+An optional `viewer_id` selects that viewer's current library grants and
+watch state. Control uses `viewer_libraries` alone. A device can see a
+library only if it appears in both its pairing grants (`device_libraries`)
+and the viewer's current grants (`viewer_libraries`). An older device
+paired before a grant was added may see fewer libraries. An unknown viewer ID returns `404 not_found`. Omitting
+`viewer_id` includes all configured libraries and returns `viewer: null`
+for every item. See the [control item example](fixtures/control-item-no-viewer.json).
+Keep the same viewer when following a cursor. The control catalogue only
+serves the reads in this table.
 
 ## Home collections
 
@@ -639,8 +673,8 @@ revocation requires pairing again.
   the candidate is already resumable or unplayable. A viewer with no watched
   regular episode in a series has no Next Up entry for that series.
 - Watch state belongs to the viewer. Devices paired to the same viewer
-  share it. Device routes expose it only to the scoped viewer. The control
-  import previews only report match actions.
+  share it. Catalogue reads with a viewer scope expose that viewer's state. The
+  control import previews only report match actions.
   `last_played_at` records playback activity. Record watched activity when an episode
   becomes watched. Use the most recent such time among the series' watched
   regular episodes for Next Up ordering.

@@ -19,6 +19,8 @@ import (
 )
 
 type Video interface {
+	Catalogue(context.Context, string, string) (json.RawMessage, error)
+	CatalogueArtwork(context.Context, string, string, string, int64) (videosvc.CatalogueImage, error)
 	Status(context.Context) (videosvc.Status, error)
 	Pairings(context.Context) (videosvc.Items[videosvc.Pairing], error)
 	Approve(context.Context, videosvc.ApproveRequest) (videosvc.Approval, error)
@@ -81,6 +83,7 @@ func (s *server) configureVideo() {
 }
 
 func (s *server) registerVideo(mux *http.ServeMux) {
+	s.registerVideoCatalogue(mux)
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		mux.Handle(method+" /api/video/arr", s.requireSession(s.videoRoute(s.videoArr)))
 	}

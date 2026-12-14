@@ -16,7 +16,7 @@ import (
 	"iglo/internal/video"
 )
 
-// Scope is trusted authorization from the current device request.
+// Scope is trusted authorization for a device or control catalogue request.
 type Scope struct {
 	DeviceID   string
 	ViewerID   string
@@ -152,7 +152,7 @@ func (s *Store) Libraries(ctx context.Context, scope Scope) (Page[video.Library]
 	return result, err
 }
 
-func readItem(rows interface{ Scan(...any) error }) (video.Item, error) {
+func readItem(rows interface{ Scan(...any) error }, viewerID string) (video.Item, error) {
 	var item video.Item
 	var data string
 	var viewer video.ViewerState
@@ -163,7 +163,8 @@ func readItem(rows interface{ Scan(...any) error }) (video.Item, error) {
 	if err := decode(data, &item); err != nil {
 		return item, err
 	}
-	if item.Kind == video.FilmItem || item.Kind == video.EpisodeItem {
+	item.Viewer = nil
+	if viewerID != "" && (item.Kind == video.FilmItem || item.Kind == video.EpisodeItem) {
 		viewer.LastPlayedAt = timePtr(played)
 		item.Viewer = &viewer
 	}
@@ -192,7 +193,7 @@ func readPageItems(ctx context.Context, tx *sql.Tx, scope Scope, ids []string, v
 		WHERE i.library_id IN (SELECT value FROM json_each(?))
 		ORDER BY ids.key LIMIT ?
 	`, []any{scope.ViewerID, encode(ids), version, version, encode(scope.LibraryIDs), len(ids)}, func(rows *sql.Rows) error {
-		item, err := readItem(rows)
+		item, err := readItem(rows, scope.ViewerID)
 		if err == nil {
 			items = append(items, item)
 		}
@@ -273,7 +274,7 @@ func (s *Store) Item(ctx context.Context, scope Scope, id string) (Detail, error
 		item, err := readItem(tx.QueryRowContext(ctx, `
 			SELECT i.data,COALESCE(p.watched,0),COALESCE(p.resume,0),p.last_played FROM items i
 			LEFT JOIN progress p ON p.item_id=i.id AND p.viewer_id=? WHERE i.id=?
-		`, scope.ViewerID, id))
+		`, scope.ViewerID, id), scope.ViewerID)
 		if err != nil {
 			return err
 		}
@@ -599,10 +600,20 @@ func (s *Store) firstPage(scope Scope, q query, limit int, state string, snapsho
 	l := s.firstPages[key]
 	if l == nil {
 		const perDevice = 8
-		const global = 32
+		const devicePool = 32
+		const controlPool = 8
+		poolLimit := devicePool
+		isControl := scope.DeviceID == ""
+		if isControl {
+			poolLimit = controlPool
+		}
 		var oldest, oldestDevice *lease
-		deviceCount := 0
+		poolCount, deviceCount := 0, 0
 		for _, existing := range s.firstPages {
+			if (existing.device == "") != isControl {
+				continue
+			}
+			poolCount++
 			if oldest == nil || existing.expires.Before(oldest.expires) {
 				oldest = existing
 			}
@@ -614,9 +625,9 @@ func (s *Store) firstPage(scope Scope, q query, limit int, state string, snapsho
 			}
 		}
 		switch {
-		case deviceCount >= perDevice:
+		case !isControl && deviceCount >= perDevice:
 			s.removeLease(oldestDevice)
-		case len(s.firstPages) >= global:
+		case poolCount >= poolLimit:
 			s.removeLease(oldest)
 		}
 		l = &lease{device: scope.DeviceID, scope: signature, query: q, limit: limit, expires: started.Add(leaseLifetime),

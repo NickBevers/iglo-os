@@ -285,6 +285,7 @@ type Service struct {
 	autoShrinkWake  chan struct{}
 	autoLibrary     chan struct{}
 	shrinkStatus    shrinkStatusCache
+	musicStatus     musicStatusCache
 	shrinkVMID      int
 	shrinkRescans   map[string]bool
 	upscaleWarnings map[string]bool

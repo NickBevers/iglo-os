@@ -78,6 +78,27 @@ For a Pi, use the guest IP, port 8791 and the manager's root CA. The Pi
 verifies the CA and the service name before pairing. See
 [Transport and access](api-v1.md#transport-and-access).
 
+## Browse the Video library
+
+Sign in to the manager and open **Video library** under **Media**, or
+choose **Browse library** on the Video app page. Choose a library to see
+its posters, or search across the libraries you can see. Open a title for
+its overview and any available year, runtime and genres. Series details
+show their seasons and episodes. This page is for browsing.
+
+The first viewer is selected initially. The manager remembers your choice
+in this browser. Choose **No watch status** to see all configured libraries.
+With a viewer selected, the page uses their library grants and shows
+progress from the TV for films and episodes.
+
+The page refreshes on navigation and on the existing Video live event.
+TV progress can change between events. Each visible tab adds up to two
+requests per minute to the manager and Video, one for the libraries and
+one for the first page of the active library or search. After you load
+more pages, that refresh updates watch status on the first page and keeps
+your place in the list. Hidden tabs add zero polls. Artwork uses resized
+JPEGs from Video through the signed-in manager session.
+
 ## Update and roll back
 
 Upgrade Iglo-OS to stage the new Video binary. Then update Video from

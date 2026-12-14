@@ -4,7 +4,6 @@ package music
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -39,13 +38,17 @@ type Job struct {
 	File             string    `json:"file,omitempty"`
 	CreatedAt        time.Time `json:"createdAt"`
 	FinishedAt       time.Time `json:"finishedAt,omitzero"`
+	*Metadata
+	Progress   *Progress `json:"progress,omitempty"`
+	Committing bool      `json:"committing,omitempty"`
 }
 type View struct {
-	StorageReady bool  `json:"storageReady"`
-	Paused       bool  `json:"paused"`
-	Admitted     bool  `json:"admitted"`
-	Jobs         []Job `json:"jobs"`
-	Sample       bool  `json:"sample,omitempty"`
+	StorageReady bool   `json:"storageReady"`
+	Paused       bool   `json:"paused"`
+	VPNStatus    string `json:"vpnStatus"`
+	Admitted     bool   `json:"admitted"`
+	Jobs         []Job  `json:"jobs"`
+	Sample       bool   `json:"sample,omitempty"`
 }
 
 func (v View) NeedsVPN() bool {
@@ -69,6 +72,8 @@ type Service struct {
 	state         disk
 	wake          chan struct{}
 	vpnCheckAfter time.Time
+	running       *runningJob
+	undo          map[string]undoJob
 	// watchers are the open event streams. Each hears when the queue changes.
 	watchMu  sync.Mutex
 	watchers map[chan struct{}]struct{}
@@ -99,14 +104,19 @@ func New(dir, library string) (*Service, error) {
 	if err := os.RemoveAll(filepath.Join(dir, "staging")); err != nil {
 		return nil, err
 	}
+	changed := len(data) == 0
 	for n := range s.state.Jobs {
 		if s.state.Jobs[n].State == "running" || (s.state.Jobs[n].State == "queued" && s.state.Jobs[n].WithoutVPN) {
 			s.state.Jobs[n].State = "failed"
-			s.state.Jobs[n].Error = "Worker restarted before the job finished. Submit it again to retry"
+			s.state.Jobs[n].Error = "Worker restarted before the job finished"
+			s.state.Jobs[n].FinishedAt = time.Now()
+			changed = true
 		}
 	}
-	if err = s.save(); err != nil {
-		return nil, err
+	if changed {
+		if err = s.save(); err != nil {
+			return nil, err
+		}
 	}
 	return s, nil
 }
@@ -130,8 +140,8 @@ func (s *Service) notify() {
 	}
 }
 
-// watch returns a channel that hears when the queue changes, and a function that ends it.
-func (s *Service) watch() (<-chan struct{}, func()) {
+// Watch returns a channel that hears when the queue changes, and a function that ends it.
+func (s *Service) Watch() (<-chan struct{}, func()) {
 	watcher := make(chan struct{}, 1)
 	s.watchMu.Lock()
 	if s.watchers == nil {
@@ -149,72 +159,69 @@ func (s *Service) admitted() bool { return worker.Admitted(s.Dir) }
 
 func (s *Service) Status() View {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	jobs := slices.Clone(s.state.Jobs)
-	noVPN := false
-	if slices.ContainsFunc(jobs, func(j Job) bool { return j.State == "vpn" }) {
-		_, err := s.VPN()
-		noVPN = errors.Is(err, ErrNoVPN)
+	view := View{Paused: s.state.Paused, Jobs: slices.Clone(s.state.Jobs)}
+	if run := s.running; run != nil {
+		for i := range view.Jobs {
+			if view.Jobs[i].ID == run.id && view.Jobs[i].State == "running" {
+				view.Jobs[i].Committing = run.committing || run.committed
+				if run.progress.TrackCount > 0 {
+					progress := run.progress
+					progress.Percent = slices.Clone(progress.Percent)
+					view.Jobs[i].Progress = &progress
+				}
+				if run.metadata != nil {
+					meta := *run.metadata
+					meta.Tracks = slices.Clone(meta.Tracks)
+					view.Jobs[i].Metadata = &meta
+				}
+				break
+			}
+		}
 	}
-	for i := range jobs {
-		jobs[i].VPNTries = 0
-		jobs[i].CanRunWithoutVPN = !jobs[i].WithoutVPN &&
-			(jobs[i].State == "blocked" || (jobs[i].State == "vpn" && noVPN))
+	s.mu.Unlock()
+
+	proxy, err := s.VPN()
+	view.VPNStatus = "waiting"
+	switch {
+	case errors.Is(err, ErrNoVPN):
+		view.VPNStatus = "off"
+	case err == nil && proxy != "":
+		view.VPNStatus = "ready"
 	}
-	return View{Paused: s.state.Paused, Admitted: s.admitted(), StorageReady: s.MountOK(), Jobs: jobs}
+	for i := range view.Jobs {
+		job := &view.Jobs[i]
+		job.VPNTries = 0
+		job.CanRunWithoutVPN = !job.WithoutVPN &&
+			(job.State == "blocked" || (job.State == "vpn" && errors.Is(err, ErrNoVPN)))
+	}
+	view.Admitted = s.admitted()
+	view.StorageReady = s.MountOK()
+	return view
 }
+
+func (s *Service) wakeQueue() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Service) Pause(paused bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old := s.state.Paused
+	if old == paused {
+		return nil
+	}
 	s.state.Paused = paused
 	if err := s.save(); err != nil {
 		s.state.Paused = old
 		return err
 	}
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
+	s.wakeQueue()
 	return nil
 }
-func (s *Service) Submit(in Input) (Job, error) {
-	canonical, err := Canonical(in.URL)
-	if err != nil {
-		return Job{}, err
-	}
-	in.URL = canonical
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, j := range s.state.Jobs {
-		if j.URL == in.URL && j.Video == in.Video && j.State != "failed" {
-			return Job{}, errors.New("this link is already queued or completed")
-		}
-	}
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return Job{}, err
-	}
-	j := Job{ID: hex.EncodeToString(id[:]), Input: in, State: "queued", CreatedAt: time.Now()}
-	old := slices.Clone(s.state.Jobs)
-	if len(s.state.Jobs) >= 100 {
-		n := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "succeeded" || j.State == "failed" })
-		if n < 0 {
-			return Job{}, errors.New("the queue is full")
-		}
-		s.state.Jobs = slices.Delete(s.state.Jobs, n, n+1)
-	}
-	s.state.Jobs = append(s.state.Jobs, j)
-	if err = s.save(); err != nil {
-		s.state.Jobs = old
-		return Job{}, err
-	}
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-	return j, nil
-}
+
 func ValidJobID(id string) bool {
 	if len(id) != 32 {
 		return false
@@ -249,14 +256,15 @@ func (s *Service) Approve(id string) error {
 		return err
 	}
 	slog.Info("music_without_vpn_approved")
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
+	s.wakeQueue()
 	return nil
 }
 
 func (s *Service) Run(ctx context.Context) {
+	if ctx.Err() == nil && s.MountOK() {
+		count, err := worker.SweepIncoming(ctx, s.Library, time.Now().Add(-24*time.Hour), "audio", "videos")
+		slog.Info("music_incoming_sweep", "removed", count, "error", err)
+	}
 	// New jobs and pausing wake the loop. The ticker only notices a new
 	// admission lease or a share that came back.
 	ticker := time.NewTicker(10 * time.Second)
@@ -332,7 +340,7 @@ func (s *Service) step(ctx context.Context) bool {
 	// Look for a job first. The admission and share checks read a file and
 	// start findmnt, which an empty queue does not need.
 	index := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "queued" })
-	if index < 0 || s.state.Paused || !s.admitted() || !s.MountOK() {
+	if index < 0 || s.running != nil || s.state.Paused || !s.admitted() || !s.MountOK() {
 		s.mu.Unlock()
 		return false
 	}
@@ -368,16 +376,28 @@ func (s *Service) step(ctx context.Context) bool {
 		s.mu.Unlock()
 		return false
 	}
-	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	file, err := s.process(ctx, j, proxy)
+	run := &runningJob{id: j.ID, cancel: cancel, album: IsAlbum(j.URL)}
+	s.running = run
+	s.mu.Unlock()
+	ctx = context.WithValue(ctx, reportKey{}, progressReporter(func(update TrackUpdate) { s.report(run, update) }))
+	file, err := s.process(ctx, j, proxy, run)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	index = slices.IndexFunc(s.state.Jobs, func(job Job) bool { return job.ID == j.ID })
-	if index < 0 {
-		return false
+	if run.timer != nil {
+		run.timer.Stop()
 	}
+	s.running = nil
+	index = slices.IndexFunc(s.state.Jobs, func(job Job) bool { return job.ID == j.ID })
+	if index < 0 || s.state.Jobs[index].State != "running" {
+		return true
+	}
+	if run.metadata != nil {
+		j.Metadata = run.metadata
+	}
+
 	j.State = "succeeded"
 	j.File = file
 	j.FinishedAt = time.Now()
@@ -406,7 +426,7 @@ func (s *Service) step(ctx context.Context) bool {
 	}
 	return true
 }
-func (s *Service) process(ctx context.Context, j Job, proxy string) (string, error) {
+func (s *Service) process(ctx context.Context, j Job, proxy string, run *runningJob) (string, error) {
 	if !ValidJobID(j.ID) {
 		return "", errors.New("invalid job ID")
 	}
@@ -423,43 +443,35 @@ func (s *Service) process(ctx context.Context, j Job, proxy string) (string, err
 	if err := s.Execute(ctx, j.Input, stage, proxy); err != nil {
 		return "", err
 	}
-	if IsAlbum(j.URL) {
-		folder := "audio"
-		if j.Video {
-			folder = "videos"
-		}
-		return publishAlbum(ctx, stage, s.Library, folder, j.ID, j.Video, s.MountOK)
+	s.mu.Lock()
+	meta := run.metadata
+	s.mu.Unlock()
+	return publishDownload(ctx, stage, s.Library, j, meta, s.MountOK, func(publish func() error) error {
+		return s.commit(ctx, run, publish)
+	})
+}
+
+func (s *Service) commit(ctx context.Context, run *runningJob, publish func() error) error {
+	s.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return err
 	}
-	ext, folder := ".m4a", "audio"
-	if j.Video {
-		ext, folder = ".mp4", "videos"
-	} else {
-		// Preserve the best source audio codec. Extraction/remuxing should not
-		// introduce an extra lossy conversion just to enforce one extension.
-		entries, err := os.ReadDir(stage)
-		if err != nil {
-			return "", err
-		}
-		found := false
-		for _, entry := range entries {
-			candidate := filepath.Ext(entry.Name())
-			if strings.TrimSuffix(entry.Name(), candidate) == "clip" && audioExtension(candidate) {
-				if found {
-					return "", errors.New("download produced multiple audio outputs")
-				}
-				found = true
-				ext = candidate
-			}
-		}
-		if !found {
-			return "", errors.New("download produced no supported audio output")
-		}
+	run.committing = true
+	if run.timer != nil {
+		run.timer.Stop()
+		run.timer = nil
 	}
-	source := filepath.Join(stage, "clip"+ext)
-	if !boundedFile(source) {
-		return "", errors.New("download did not produce a valid bounded media file")
-	}
-	return worker.Publish(ctx, source, s.Library, folder, j.ID+ext, maxFile, s.MountOK)
+	s.notify()
+	s.mu.Unlock()
+
+	err := publish()
+
+	s.mu.Lock()
+	run.committing = false
+	run.committed = err == nil
+	s.mu.Unlock()
+	return err
 }
 
 func (s *Service) Handler() http.Handler {
@@ -472,7 +484,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /jobs", func(w http.ResponseWriter, r *http.Request) { write(w, 200, s.Status()) })
 	// /events says "jobs" when the queue changes, for the manager.
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
-		changed, stop := s.watch()
+		changed, stop := s.Watch()
 		// Only the host agent asks for this private event. It wakes its VPN
 		// refresh after reconnecting to a worker that already has active jobs.
 		initialVPN := r.URL.Query().Get("vpn") == "1"
@@ -524,6 +536,32 @@ func (s *Service) Handler() http.Handler {
 			return
 		}
 		write(w, 202, j)
+	})
+	mux.HandleFunc("POST /jobs/batch", func(w http.ResponseWriter, r *http.Request) {
+		var batch Batch
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
+			http.Error(w, "give 1 to 50 links", http.StatusBadRequest)
+			return
+		}
+		results, err := s.SubmitBatch(batch)
+		if err != nil {
+			http.Error(w, "could not save the queue", http.StatusInternalServerError)
+			return
+		}
+		write(w, http.StatusAccepted, results)
+	})
+	mux.HandleFunc("POST /jobs/action", func(w http.ResponseWriter, r *http.Request) {
+		var action Action
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&action) != nil || !action.Valid() {
+			http.Error(w, "invalid queue action", http.StatusBadRequest)
+			return
+		}
+		result, err := s.Act(action)
+		if err != nil {
+			http.Error(w, "could not save the queue", http.StatusInternalServerError)
+			return
+		}
+		write(w, http.StatusOK, result)
 	})
 	mux.HandleFunc("PUT /pause", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

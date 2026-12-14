@@ -98,7 +98,7 @@ func Publish(ctx context.Context, source, root, folder, base string, limit int64
 		return "", err
 	}
 	dest := filepath.Join(dir, base)
-	temp := filepath.Join(dir, ".iglo-incoming-"+base)
+	temp := filepath.Join(dir, incomingPrefix+base)
 	if err := copyMedia(ctx, source, temp, info, limit); err != nil {
 		return "", err
 	}
@@ -115,23 +115,17 @@ func PublishFolder(ctx context.Context, source, root, folder, base string, files
 	if err := publicationDir(dir, mountOK); err != nil {
 		return "", err
 	}
-	temp, err := os.MkdirTemp(dir, ".iglo-incoming-"+base+"-")
+	temp, err := os.MkdirTemp(dir, incomingPrefix+base+"-")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(temp)
-	for _, name := range files {
-		if name == "." || name == ".." || name != filepath.Base(name) {
-			return "", errors.New("invalid media filename")
-		}
-		path := filepath.Join(source, name)
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > limit {
-			return "", errors.New("processing produced no valid bounded media file")
-		}
-		if err := copyMedia(ctx, path, filepath.Join(temp, name), info, limit); err != nil {
-			return "", err
-		}
+	media := make([]MediaFile, len(files))
+	for i, name := range files {
+		media[i] = MediaFile{Source: name, Name: name}
+	}
+	if err := copyAlbum(ctx, source, temp, media, limit); err != nil {
+		return "", err
 	}
 	if err := shareMode(temp); err != nil {
 		return "", err
@@ -159,6 +153,19 @@ func shareMode(dir string) error {
 func publicationDir(dir string, mountOK func() bool) error {
 	if !mountOK() {
 		return errors.New("output share is unavailable; nothing was published")
+	}
+	// Check the existing ancestor before MkdirAll can follow a symlink.
+	for current := dir; ; current = filepath.Dir(current) {
+		resolved, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			if resolved != current {
+				return errors.New("output must not be a symbolic link")
+			}
+			break
+		}
+		if !os.IsNotExist(err) || filepath.Dir(current) == current {
+			return errors.New("could not resolve the output folder")
+		}
 	}
 	if err := os.MkdirAll(dir, 0775); err != nil {
 		return err

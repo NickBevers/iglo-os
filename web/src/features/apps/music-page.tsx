@@ -1,189 +1,203 @@
-import { useState, type SubmitEvent } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { PauseIcon, PlayIcon, ShieldCheckIcon, ShieldIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { api } from '@/lib/api'
+import { api, type MusicAction, type MusicJob } from '@/lib/api'
 import { isLive } from '@/lib/live'
-import { Field } from './form-parts'
+import { MusicAdd } from './music-add'
+import { MusicJobRow } from './music-job-row'
+import { activeMusicJob, musicTitle } from './music-job'
+import { MusicVPNDialog } from './music-vpn-dialog'
+
+const filters = [
+    { label: 'All', matches: () => true },
+    { label: 'Active', matches: activeMusicJob },
+    { label: 'Finished', matches: (job: MusicJob) => job.state === 'succeeded' },
+    { label: 'Failed', matches: (job: MusicJob) => job.state === 'failed' },
+] as const
 
 export function MusicPage() {
-    // Each check asks the worker in its container, so poll fast only while jobs wait or run.
-    // The live stream says when a job changes, so then the poll is only a fallback.
     const query = useQuery({
         queryKey: ['music-jobs'],
         queryFn: api.musicJobs,
-        refetchInterval: (query) =>
-            isLive()
-                ? 60000
-                : query.state.data?.jobs.some((job) => job.state === 'queued' || job.state === 'running')
-                  ? 5000
-                  : 30000,
+        refetchInterval: ({ state: { data } }) => {
+            if (isLive()) return 60000
+            const working = data?.jobs.some(
+                (job) =>
+                    job.state === 'running' ||
+                    (job.state === 'queued' && !data.paused && data.admitted && data.storageReady !== false),
+            )
+            return working ? 5000 : 30000
+        },
     })
     const client = useQueryClient()
-    const [url, setURL] = useState('')
-    const [video, setVideo] = useState(false)
-    const [approval, setApproval] = useState<string | null>(null)
+    const [filter, setFilter] = useState<(typeof filters)[number]['label']>('All')
+    const [approval, setApproval] = useState<MusicJob | null>(null)
     const refresh = () => client.invalidateQueries({ queryKey: ['music-jobs'] })
-    const submit = useMutation({
-        mutationFn: () => api.submitMusic({ url, video }),
-        onSuccess: () => {
-            setURL('')
-            refresh()
-            toast.success('Added to the music queue')
-        },
-        onError: (e) => toast.error(e.message),
-    })
+    const showError = (error: Error) => {
+        void refresh()
+        toast.error(error.message)
+    }
     const pause = useMutation({
         mutationFn: api.pauseMusic,
         onSuccess: refresh,
-        onError: (e) => toast.error(e.message),
+        onError: showError,
     })
     const runWithoutVPN = useMutation({
         mutationFn: api.approveMusic,
         onSuccess: refresh,
-        onError: (e) => {
-            refresh()
-            toast.error(e.message)
-        },
+        onError: showError,
     })
-    function send(e: SubmitEvent) {
-        e.preventDefault()
-        submit.mutate()
-    }
+    const action = useMutation({
+        mutationFn: ({ kind, job }: { kind: MusicAction; job?: MusicJob }) => api.actOnMusic(kind, job?.id),
+        onSuccess: (_, { kind, job }) => {
+            void refresh()
+            if (job && (kind === 'cancel' || kind === 'remove')) {
+                toast(
+                    kind === 'cancel' ? `Canceled ${musicTitle(job)}.` : `Removed ${musicTitle(job)} from the list.`,
+                    {
+                        duration: 6000,
+                        action: {
+                            label: 'Undo',
+                            onClick: () => {
+                                void api.actOnMusic('undo', job.id).then(refresh, showError)
+                            },
+                        },
+                    },
+                )
+            }
+        },
+        onError: showError,
+    })
+    const queue = query.data
+    const jobs = queue?.jobs ?? []
+    const queued = jobs.filter((job) => job.state === 'queued')
+    const finished = jobs.filter((job) => job.state === 'succeeded').length
+    const visible = jobs.filter(filters.find(({ label }) => label === filter)?.matches ?? filters[0].matches)
+    const connected = queue?.vpnStatus === 'ready'
+    const busy = action.isPending || runWithoutVPN.isPending
+
     return (
-        <div className="flex flex-col gap-6">
-            <header>
-                <h1 className="page-title">Music work</h1>
-                <p className="text-sm text-muted-foreground">
-                    One download at a time, with metadata and cover art. Add files to your Jellyfin library after
-                    publication.
-                </p>
+        <div className="flex min-w-0 flex-col gap-5">
+            <header className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="page-title">Music</h1>
+                    <p className="text-sm text-muted-foreground">Downloads go to the Music share.</p>
+                </div>
+                {queue && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={connected ? 'success' : 'warning'} className="h-8 gap-1.5 px-2.5 text-xs">
+                            {connected ? <ShieldCheckIcon /> : <ShieldIcon />}
+                            {connected
+                                ? 'VPN connected'
+                                : queue.vpnStatus === 'off'
+                                  ? 'VPN unavailable'
+                                  : 'Waiting for VPN'}
+                        </Badge>
+                        <Button
+                            variant="outline"
+                            disabled={pause.isPending}
+                            onClick={() => pause.mutate(!queue.paused)}
+                        >
+                            {queue.paused ? <PlayIcon /> : <PauseIcon />}
+                            {queue.paused ? 'Resume queue' : 'Pause queue'}
+                        </Button>
+                    </div>
+                )}
             </header>
-            {query.isPending && <p>Loading the worker…</p>}
+            {query.isPending && <p role="status">Loading the worker…</p>}
             {query.error && (
-                <p role="alert">{query.error.message}. Install Music from Apps and start its container first.</p>
+                <p role="alert" className="text-sm text-destructive">
+                    {query.error.message}. Install Music from Apps and start its container first.
+                </p>
             )}
-            {query.data && (
+            {queue && (
                 <>
-                    {query.data.sample && (
+                    {queue.sample && (
                         <p className="text-sm text-muted-foreground">Development simulation. No media is downloaded.</p>
                     )}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>
-                                {query.data.paused
-                                    ? 'Paused manually'
-                                    : query.data.storageReady === false
-                                      ? 'Music share unavailable'
-                                      : !query.data.admitted
-                                        ? 'Waiting for processing admission'
-                                        : 'Ready to process'}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-4">
-                            <p className="text-sm text-muted-foreground">
-                                Pause defers new jobs. Active downloads finish. Background work can also hold admission
-                                for gaming, the daily window or host RAM.
-                            </p>
-                            <Button
-                                variant="outline"
-                                className="self-start"
-                                disabled={pause.isPending}
-                                onClick={() => pause.mutate(!query.data.paused)}
-                            >
-                                {query.data.paused ? 'Resume queue' : 'Pause queue'}
-                            </Button>
-                            <form onSubmit={send} className="flex flex-col gap-4">
-                                <Field id="music-url" label="YouTube, Archive.org or Bandcamp URL">
-                                    <Input
-                                        id="music-url"
-                                        type="url"
-                                        required
-                                        value={url}
-                                        onChange={(e) => setURL(e.target.value)}
-                                        placeholder="https://music.youtube.com/watch?v=…"
-                                    />
-                                </Field>
-                                <label className="flex items-center gap-3 text-sm">
-                                    <Switch checked={video} onCheckedChange={setVideo} />
-                                    Include video (up to 1080p)
-                                </label>
-                                <p className="text-xs text-muted-foreground">
-                                    Each file can be up to 20 minutes and 512 MiB. Archive.org items and Bandcamp albums
-                                    can include up to 50 tracks.
-                                </p>
-                                <Button className="self-start" disabled={submit.isPending}>
-                                    Add to queue
-                                </Button>
-                            </form>
-                        </CardContent>
-                    </Card>
-                    {[...query.data.jobs].reverse().map((j) => (
-                        <Card key={j.id}>
-                            <CardContent className="flex flex-col gap-2 pt-6 text-sm">
-                                <p>
-                                    {j.video ? 'Video' : 'Audio'} · {j.state === 'vpn' ? 'Waiting for VPN' : j.state}
-                                </p>
-                                <a className="break-all underline" href={j.url} target="_blank" rel="noreferrer">
-                                    {j.url}
-                                </a>
-                                {j.withoutVPN && <p>This job runs without the VPN.</p>}
-                                {j.file && <p>Published: {j.file}</p>}
-                                {j.error && (
-                                    <p role="alert" className="break-all whitespace-pre-wrap text-destructive">
-                                        {j.error}
-                                    </p>
-                                )}
-                                {j.canRunWithoutVPN && (
-                                    <Button
-                                        variant="outline"
-                                        className="self-start"
-                                        disabled={runWithoutVPN.isPending}
-                                        onClick={() => setApproval(j.id)}
-                                    >
-                                        Run without VPN
-                                    </Button>
-                                )}
-                            </CardContent>
-                        </Card>
-                    ))}
-                    <AlertDialog open={approval !== null} onOpenChange={(open) => !open && setApproval(null)}>
-                        <AlertDialogContent>
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>Run without VPN?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    This job will use your normal internet connection. The site can see your public IP
-                                    address. Your approval applies to one attempt for this job.
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                    onClick={() => {
-                                        if (approval) {
-                                            runWithoutVPN.mutate(approval)
-                                            setApproval(null)
-                                        }
-                                    }}
+                    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(16rem,1fr)_minmax(0,2.4fr)]">
+                        <MusicAdd
+                            onAdded={() => {
+                                setFilter('All')
+                                void refresh()
+                            }}
+                        />
+                        <section
+                            aria-labelledby="music-downloads"
+                            className="@container min-w-0 rounded-xl border bg-card text-card-foreground"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-2 p-3 sm:px-4">
+                                <h2 id="music-downloads" className="text-base font-semibold">
+                                    Downloads
+                                </h2>
+                                <div role="group" aria-label="Show downloads" className="flex flex-wrap gap-0.5">
+                                    {filters.map(({ label, matches }) => (
+                                        <Button
+                                            key={label}
+                                            size="sm"
+                                            variant={filter === label ? 'default' : 'ghost'}
+                                            aria-pressed={filter === label}
+                                            onClick={() => setFilter(label)}
+                                        >
+                                            {label} <span className="opacity-80">{jobs.filter(matches).length}</span>
+                                        </Button>
+                                    ))}
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    disabled={!finished || busy}
+                                    onClick={() => action.mutate({ kind: 'clear' })}
                                 >
-                                    Run without VPN
-                                </AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
+                                    Clear finished
+                                </Button>
+                            </div>
+                            {queue.paused && (
+                                <p role="status" className="border-t bg-warning/10 px-4 py-2 text-sm text-warning">
+                                    The queue is paused. The current download finishes before the next job can start.
+                                </p>
+                            )}
+                            {queue.storageReady === false && (
+                                <p role="status" className="border-t px-4 py-2 text-sm text-warning">
+                                    Music share unavailable.
+                                </p>
+                            )}
+                            {!queue.paused && queue.storageReady && !queue.admitted && (
+                                <p role="status" className="border-t px-4 py-2 text-sm text-muted-foreground">
+                                    Waiting for processing admission.
+                                </p>
+                            )}
+                            {visible.length ? (
+                                <ol>
+                                    {visible.map((job) => (
+                                        <MusicJobRow
+                                            key={job.id}
+                                            job={job}
+                                            position={queued.findIndex(({ id }) => id === job.id)}
+                                            queuedCount={queued.length}
+                                            busy={busy}
+                                            onAction={(kind, job) => action.mutate({ kind, job })}
+                                            onApprove={setApproval}
+                                        />
+                                    ))}
+                                </ol>
+                            ) : (
+                                <p className="border-t px-4 py-9 text-center text-sm text-muted-foreground">
+                                    {jobs.length ? 'Nothing here.' : 'Paste links to start a download.'}
+                                </p>
+                            )}
+                        </section>
+                    </div>
+                    <MusicVPNDialog
+                        job={approval}
+                        close={() => setApproval(null)}
+                        approve={(id) => {
+                            runWithoutVPN.mutate(id)
+                            setApproval(null)
+                        }}
+                    />
                 </>
             )}
         </div>

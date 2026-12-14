@@ -88,14 +88,6 @@ func NewClient(roots *x509.CertPool, hostname string, dev bool) *Client {
 }
 
 func (c *Client) call(ctx context.Context, guest agent.VideoConnection, method, path string, input, output any) error {
-	ip, err := netip.ParseAddr(guest.Address)
-	if err != nil || !ip.Is4() || !ip.IsPrivate() || guest.Credential == "" {
-		return serviceDown()
-	}
-	port := agent.VideoControlPort
-	if c.dev && guest.DevPort > 0 && guest.DevPort <= 65535 {
-		port = guest.DevPort
-	}
 	var body io.Reader
 	if input != nil {
 		data, err := json.Marshal(input)
@@ -107,22 +99,9 @@ func (c *Client) call(ctx context.Context, guest agent.VideoConnection, method, 
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://"+net.JoinHostPort(ip.String(), strconv.Itoa(port))+"/api/v1/control/"+path, body)
+	res, err := c.controlRequest(ctx, guest, method, path, body, "")
 	if err != nil {
-		return serviceDown()
-	}
-	req.Header.Set("Authorization", "Bearer "+guest.Credential)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		var verification *tls.CertificateVerificationError
-		var hostname x509.HostnameError
-		if errors.As(err, &verification) || errors.As(err, &hostname) {
-			return certificateError()
-		}
-		return serviceDown()
+		return err
 	}
 	defer res.Body.Close()
 	var limit int64 = 1 << 20
@@ -131,15 +110,68 @@ func (c *Client) call(ctx context.Context, guest agent.VideoConnection, method, 
 	}
 	data := io.LimitReader(res.Body, limit)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return controlError(res, data)
+		return controlError(res, data, strings.HasPrefix(path, "catalogue/"))
 	}
 	if err := json.NewDecoder(data).Decode(output); err != nil {
-		return &Error{Status: 502, Code: "bad_response", Message: "Video returned an unreadable response. Check that the guest is up to date."}
+		return badResponse()
 	}
 	return nil
 }
 
-func controlError(res *http.Response, data io.Reader) *Error {
+func (c *Client) controlRequest(ctx context.Context, guest agent.VideoConnection, method, path string, body io.Reader, etag string) (*http.Response, error) {
+	ip, err := netip.ParseAddr(guest.Address)
+	if err != nil || !ip.Is4() || !ip.IsPrivate() || guest.Credential == "" {
+		return nil, serviceDown()
+	}
+	port := agent.VideoControlPort
+	if c.dev && guest.DevPort > 0 && guest.DevPort <= 65535 {
+		port = guest.DevPort
+	}
+	path, query, _ := strings.Cut(path, "?")
+	req, err := http.NewRequestWithContext(ctx, method, "https://"+net.JoinHostPort(ip.String(), strconv.Itoa(port))+"/api/v1/control/"+path, body)
+	if err != nil {
+		return nil, serviceDown()
+	}
+	req.URL.RawQuery = query
+	req.Header.Set("Authorization", "Bearer "+guest.Credential)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		var verification *tls.CertificateVerificationError
+		var hostname x509.HostnameError
+		if errors.As(err, &verification) || errors.As(err, &hostname) {
+			return nil, certificateError()
+		}
+		return nil, serviceDown()
+	}
+	return res, nil
+}
+
+func badResponse() *Error {
+	return &Error{Status: 502, Code: "bad_response", Message: "Video returned an unreadable response. Check that the guest is up to date."}
+}
+
+func missingControlRoute() *Error {
+	return &Error{Status: 502, Code: "control_route_missing", Message: "The Video control route is missing. Update Video from Apps."}
+}
+
+func variesByAuthorization(headers http.Header) bool {
+	for _, value := range headers.Values("Vary") {
+		for token := range strings.SplitSeq(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "Authorization") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func controlError(res *http.Response, data io.Reader, catalogue bool) *Error {
 	var response struct {
 		Error struct {
 			Code, Reason string
@@ -153,7 +185,23 @@ func controlError(res *http.Response, data io.Reader) *Error {
 	case "invalid_request":
 		return &Error{Status: 400, Code: code, Message: "Check the Video request fields."}
 	case "not_found":
+		if catalogue {
+			// Video adds Vary before handling any registered control route.
+			// An older guest returns the same 404 envelope before routing.
+			if res.StatusCode == http.StatusNotFound && !variesByAuthorization(res.Header) {
+				return missingControlRoute()
+			}
+			return &Error{Status: 404, Code: code, Message: "The Video library, item or viewer was not found."}
+		}
 		return &Error{Status: 404, Code: code, Message: "The selected viewer or device no longer exists."}
+	case "invalid_cursor":
+		return &Error{Status: 400, Code: code, Message: "This cursor does not match the request."}
+	case "cursor_expired":
+		return &Error{Status: 410, Code: code, Message: "Start again from the first page."}
+	case "scan_in_progress":
+		return &Error{Status: 503, Code: code, Message: "The first library scan is still running."}
+	case "artwork_missing":
+		return &Error{Status: 404, Code: code, Message: "This item has no artwork of that kind."}
 	case "import_conflict":
 		return &Error{Status: 409, Code: code, Message: "This import ID already has another request. Run a new preview."}
 	case "import_not_found":
@@ -170,7 +218,7 @@ func controlError(res *http.Response, data io.Reader) *Error {
 		return &Error{Status: 502, Code: "control_unauthorized", Message: "Video rejected the manager credential. Check the private control file in the guest."}
 	default:
 		if res.StatusCode == 404 || res.StatusCode == 405 {
-			return &Error{Status: 502, Code: "control_route_missing", Message: "The Video control route is missing. Update Video from Apps."}
+			return missingControlRoute()
 		}
 		return serviceDown()
 	}

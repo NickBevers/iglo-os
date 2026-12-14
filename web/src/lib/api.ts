@@ -93,7 +93,13 @@ export type MusicJob = {
     id: string
     url: string
     video: boolean
-    state: string
+    state: 'queued' | 'running' | 'vpn' | 'blocked' | 'succeeded' | 'failed' | 'canceled'
+    title?: string
+    artist?: string
+    album?: string
+    tracks?: string[]
+    progress?: { trackIndex: number; trackCount: number; percent: number[] }
+    committing?: boolean
     error?: string
     file?: string
     canRunWithoutVPN?: boolean
@@ -101,10 +107,13 @@ export type MusicJob = {
     createdAt: string
     finishedAt?: string
 }
+export type MusicAction = 'cancel' | 'remove' | 'retry' | 'up' | 'down' | 'undo' | 'clear'
+export type MusicBatchResult = { job?: MusicJob; error?: string }
 export type MusicQueue = {
     paused: boolean
     admitted: boolean
     storageReady?: boolean
+    vpnStatus?: 'ready' | 'off' | 'waiting'
     jobs: MusicJob[]
     sample?: boolean
 }
@@ -1007,7 +1016,9 @@ export const api = {
     scanInbox: () => request<void>('POST', '/inbox/scan'),
     retryInbox: (id: string) => request<void>('POST', `/inbox/retry/${encodeURIComponent(id)}`),
     musicJobs: () => request<MusicQueue>('GET', '/music/jobs'),
-    submitMusic: (input: { url: string; video: boolean }) => request<MusicJob>('POST', '/music/jobs', input),
+    submitMusicBatch: (links: string[], video: boolean) =>
+        request<MusicBatchResult[]>('POST', '/music/jobs/batch', { links, video }),
+    actOnMusic: (action: MusicAction, id?: string) => request<void>('POST', '/music/jobs/action', { action, id }),
     approveMusic: (id: string) => request<void>('POST', `/music/jobs/${id}/without-vpn`),
     pauseMusic: (paused: boolean) => request<void>('PUT', '/music/pause', { paused }),
     photosRecovery: (action: 'backup' | 'verify') => request<void>('POST', `/photos/recovery/${action}`),

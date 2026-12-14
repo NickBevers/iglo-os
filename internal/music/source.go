@@ -71,3 +71,15 @@ func IsAlbum(canonical string) bool {
 	return (u.Host == "archive.org" && strings.Count(u.Path, "/") == 2) ||
 		(bandcampHost.MatchString(u.Host) && strings.HasPrefix(u.Path, "/album/"))
 }
+
+func sourceLabel(canonical string) string {
+	u, err := url.Parse(canonical)
+	if err != nil {
+		return "Untitled"
+	}
+	if id := u.Query().Get("v"); id != "" {
+		return safeName(id, "Untitled")
+	}
+	label := u.Path[strings.LastIndex(u.Path, "/")+1:]
+	return safeName(label, "Untitled")
+}
