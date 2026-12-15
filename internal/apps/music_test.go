@@ -5,40 +5,41 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/NickBevers/iglo-music/downloader"
+
 	"iglo/internal/agent"
-	"iglo/internal/music"
 	"iglo/internal/proxmox"
 )
 
 type fakeMusicAgent struct {
 	fakeAgent
 	vmid  int
-	batch music.Batch
-	last  music.Action
+	batch downloader.Batch
+	last  downloader.Action
 	reads int
 }
 
-func (f *fakeMusicAgent) MusicJobs(context.Context, int) (music.View, error) {
+func (f *fakeMusicAgent) MusicJobs(context.Context, int) (downloader.View, error) {
 	f.reads++
-	return music.View{}, nil
+	return downloader.View{}, nil
 }
 
-func (f *fakeMusicAgent) SubmitMusic(context.Context, int, music.Input) (music.Job, error) {
-	return music.Job{}, nil
+func (f *fakeMusicAgent) SubmitMusic(context.Context, int, downloader.Input) (downloader.Job, error) {
+	return downloader.Job{}, nil
 }
 
 func (f *fakeMusicAgent) PauseMusic(context.Context, int, bool) error {
 	return nil
 }
 
-func (f *fakeMusicAgent) SubmitMusicBatch(_ context.Context, vmid int, batch music.Batch) ([]music.BatchResult, error) {
+func (f *fakeMusicAgent) SubmitMusicBatch(_ context.Context, vmid int, batch downloader.Batch) ([]downloader.BatchResult, error) {
 	f.vmid, f.batch = vmid, batch
 	return nil, nil
 }
 
-func (f *fakeMusicAgent) ActOnMusic(_ context.Context, vmid int, action music.Action) (music.ActionResult, error) {
+func (f *fakeMusicAgent) ActOnMusic(_ context.Context, vmid int, action downloader.Action) (downloader.ActionResult, error) {
 	f.vmid, f.last = vmid, action
-	return music.ActionResult{}, nil
+	return downloader.ActionResult{}, nil
 }
 
 func TestMusicOperationsUseManagedRunningGuest(t *testing.T) {
@@ -49,7 +50,7 @@ func TestMusicOperationsUseManagedRunningGuest(t *testing.T) {
 	)
 	service := New(Options{Agent: fake, Proxmox: &fakeProxmox{resources: resources}})
 	ctx := t.Context()
-	batch := music.Batch{Links: []string{"https://youtu.be/12345678901"}, Video: true}
+	batch := downloader.Batch{Links: []string{"https://youtu.be/12345678901"}, Video: true}
 	for range 2 {
 		if _, err := service.MusicJobs(ctx); err != nil {
 			t.Fatal(err)
@@ -70,7 +71,7 @@ func TestMusicOperationsUseManagedRunningGuest(t *testing.T) {
 	if _, err := service.MusicJobs(ctx); err != nil || fake.reads != 2 {
 		t.Fatal("batch did not invalidate the cached queue", err)
 	}
-	action := music.Action{Kind: "clear"}
+	action := downloader.Action{Kind: "clear"}
 	if _, err := service.ActOnMusic(ctx, action); err != nil || fake.last != action {
 		t.Fatal("action did not reach the tagged Music guest", err)
 	}

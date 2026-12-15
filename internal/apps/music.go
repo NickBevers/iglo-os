@@ -6,14 +6,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/NickBevers/iglo-music/downloader"
+
 	"iglo/internal/agent"
 	"iglo/internal/events"
-	"iglo/internal/music"
 )
 
 type musicAgent interface {
-	MusicJobs(context.Context, int) (music.View, error)
-	SubmitMusic(context.Context, int, music.Input) (music.Job, error)
+	MusicJobs(context.Context, int) (downloader.View, error)
+	SubmitMusic(context.Context, int, downloader.Input) (downloader.Job, error)
 	PauseMusic(context.Context, int, bool) error
 }
 
@@ -22,11 +23,11 @@ type musicStatusCache struct {
 	mu             sync.Mutex
 	generation     atomic.Uint64
 	readGeneration uint64
-	view           music.View
+	view           downloader.View
 	at             time.Time
 }
 
-func (s *Service) MusicJobs(ctx context.Context) (music.View, error) {
+func (s *Service) MusicJobs(ctx context.Context) (downloader.View, error) {
 	cache := &s.musicStatus
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
@@ -36,11 +37,11 @@ func (s *Service) MusicJobs(ctx context.Context) (music.View, error) {
 	}
 	_, g, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
 	if err != nil {
-		return music.View{}, err
+		return downloader.View{}, err
 	}
 	a, ok := s.Agent.(musicAgent)
 	if !ok {
-		return music.View{}, ErrPlanned
+		return downloader.View{}, ErrPlanned
 	}
 	view, err := a.MusicJobs(ctx, g.VMID)
 	if err == nil {
@@ -54,17 +55,17 @@ func (s *Service) musicChanged() {
 	s.Changed(events.Music)
 }
 
-func (s *Service) SubmitMusic(ctx context.Context, in music.Input) (music.Job, error) {
+func (s *Service) SubmitMusic(ctx context.Context, in downloader.Input) (downloader.Job, error) {
 	_, g, err := s.runningApp(ctx, "music", "music")
 	if err != nil {
-		return music.Job{}, err
+		return downloader.Job{}, err
 	}
 	if err = s.checkIdle(ctx); err != nil {
-		return music.Job{}, err
+		return downloader.Job{}, err
 	}
 	a, ok := s.Agent.(musicAgent)
 	if !ok {
-		return music.Job{}, ErrPlanned
+		return downloader.Job{}, ErrPlanned
 	}
 	job, err := a.SubmitMusic(ctx, g.VMID, in)
 	if err == nil {
@@ -106,7 +107,7 @@ func (s *Service) ApproveMusic(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Service) SubmitMusicBatch(ctx context.Context, batch music.Batch) ([]music.BatchResult, error) {
+func (s *Service) SubmitMusicBatch(ctx context.Context, batch downloader.Batch) ([]downloader.BatchResult, error) {
 	_, guest, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
 	if err != nil {
 		return nil, err
@@ -115,7 +116,7 @@ func (s *Service) SubmitMusicBatch(ctx context.Context, batch music.Batch) ([]mu
 		return nil, err
 	}
 	a, ok := s.Agent.(interface {
-		SubmitMusicBatch(context.Context, int, music.Batch) ([]music.BatchResult, error)
+		SubmitMusicBatch(context.Context, int, downloader.Batch) ([]downloader.BatchResult, error)
 	})
 	if !ok {
 		return nil, ErrPlanned
@@ -127,21 +128,21 @@ func (s *Service) SubmitMusicBatch(ctx context.Context, batch music.Batch) ([]mu
 	return results, err
 }
 
-func (s *Service) ActOnMusic(ctx context.Context, action music.Action) (music.ActionResult, error) {
+func (s *Service) ActOnMusic(ctx context.Context, action downloader.Action) (downloader.ActionResult, error) {
 	_, guest, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
 	if err != nil {
-		return music.ActionResult{}, err
+		return downloader.ActionResult{}, err
 	}
 	if action.Kind == "undo" || action.Kind == "retry" {
 		if err := s.checkIdle(ctx); err != nil {
-			return music.ActionResult{}, err
+			return downloader.ActionResult{}, err
 		}
 	}
 	a, ok := s.Agent.(interface {
-		ActOnMusic(context.Context, int, music.Action) (music.ActionResult, error)
+		ActOnMusic(context.Context, int, downloader.Action) (downloader.ActionResult, error)
 	})
 	if !ok {
-		return music.ActionResult{}, ErrPlanned
+		return downloader.ActionResult{}, ErrPlanned
 	}
 	result, err := a.ActOnMusic(ctx, guest.VMID, action)
 	if err == nil && result.Error == "" {

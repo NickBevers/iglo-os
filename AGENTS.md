@@ -11,6 +11,9 @@ and memory choices for people.
   Serves the web app and the API, talks to Proxmox with a limited token.
 - **Host agent** (`cmd/iglo-agent`, `internal/agent`): Go, root on the host,
   only on a Unix socket. Does what the API can't: `pct`, installs, mounts.
+- The **Music** download worker and library service come from
+  [iglo-music](https://github.com/NickBevers/iglo-music), pinned in `go.mod`.
+  Release changes in iglo-music first, then update the pin here.
 - **Video tools** worker and PC encoder live in
   [iglo-remote](https://github.com/NickBevers/iglo-remote), pinned in `go.mod`.
   Release API changes there first, then update the pin here.

@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 func TestMusicVPNRefreshOnlyWhileWorkIsActive(t *testing.T) {
@@ -29,12 +29,12 @@ func TestMusicVPNRefreshOnlyWhileWorkIsActive(t *testing.T) {
 				var refreshes atomic.Int32
 				vpn := &musicVPNRefresh{
 					active: make(map[int]*musicVPNWork),
-					refresh: func(context.Context, int) (music.View, bool, error) {
+					refresh: func(context.Context, int) (downloader.View, bool, error) {
 						state := tc.state
 						if refreshes.Add(1) > 1 {
 							state = "succeeded"
 						}
-						return music.View{Jobs: []music.Job{{State: state}}}, tc.ready, nil
+						return downloader.View{Jobs: []downloader.Job{{State: state}}}, tc.ready, nil
 					},
 				}
 				time.Sleep(6 * time.Minute)

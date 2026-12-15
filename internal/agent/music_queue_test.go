@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 func TestMusicBatchPassesOnlyCanonicalLinksInOneGuestCall(t *testing.T) {
@@ -35,9 +35,9 @@ printf '%s\n' '[{"job":{"id":"0123456789abcdef0123456789abcdef"}},{"error":"dupl
 	started := make(chan int, 1)
 	vpn := &musicVPNRefresh{
 		active: make(map[int]*musicVPNWork),
-		refresh: func(_ context.Context, id int) (music.View, bool, error) {
+		refresh: func(_ context.Context, id int) (downloader.View, bool, error) {
 			started <- id
-			return music.View{}, false, nil
+			return downloader.View{}, false, nil
 		},
 	}
 	mux := http.NewServeMux()
@@ -51,7 +51,7 @@ printf '%s\n' '[{"job":{"id":"0123456789abcdef0123456789abcdef"}},{"error":"dupl
 	if err != nil || string(raw) != want {
 		t.Fatal("expected one canonical batch on stdin", string(raw), err)
 	}
-	var results []music.BatchResult
+	var results []downloader.BatchResult
 	if err := json.Unmarshal(recorder.Body.Bytes(), &results); recorder.Code != http.StatusAccepted || err != nil ||
 		len(results) != 3 || results[0].Job == nil || results[1].Error == "" || results[2].Error != "duplicate" {
 		t.Fatal(recorder.Code, recorder.Body.String(), err)

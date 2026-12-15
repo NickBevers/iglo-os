@@ -86,23 +86,19 @@ The installers only run on a Proxmox host. Test them in a nested Proxmox VM on y
 
 ### Bundle the Music library
 
-Put a local checkout of iglo-music beside this repository, or set
-`MUSIC_LIBRARY_DIR=/path/to/iglo-music` when running `make bundle` or
-`make deploy`. The Makefile builds its pinned commit, so local edits in the
-companion checkout do not enter the signed bundle. Fetch that commit before
-building. With no checkout, `make bundle` still installs the Music download
-worker alone, but `make deploy` stops. Run `make deploy HOST=... NO_MUSIC_LIBRARY=1`
-to deploy without the library on purpose.
+`make bundle` builds the download worker and library service from the same
+[iglo-music](https://github.com/NickBevers/iglo-music) version in `go.mod`.
+Iglo-OS supplies both systemd units and the installer in `deploy/stacks/music`.
+Release changes in iglo-music first, then update the pin here.
 
-After upgrading Iglo-OS with a bundle that includes the library, use **Update**
-on the Music app to install it in the existing Music container. New Music
-installs start it alongside the worker. Point the Pi player at the Music
-container: port 8792 with the fingerprint below, or plain HTTP on port 8790.
-The worker keeps its API on container loopback port
-8788. Keep the library ports on a trusted network. If you configure a library
-token, give it to the Pi player.
+After upgrading Iglo-OS, choose **Update** on the Music app to install both
+services in an existing Music container. New installs start both services.
+Point the Pi player at the Music container on port 8792 with the fingerprint
+below, or use plain HTTP on port 8790. Keep the library ports on a trusted
+network. If you configure a library token, give it to the Pi player.
+The worker only listens on loopback port 8788.
 
-The library also serves HTTPS on port 8792 with its own key. The Android app
+The library serves HTTPS on port 8792 with its own key. The Android app
 only uses this port, and the Pi player uses it when it has a fingerprint. To
 read the fingerprint, run this in the Music container:
 

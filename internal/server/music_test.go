@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 type approvalApps struct {
@@ -40,7 +40,7 @@ func TestMusicApprovalRoute(t *testing.T) {
 	if response.StatusCode != http.StatusNoContent || len(fake.ids) != 1 || fake.ids[0] != id {
 		t.Fatal("approval did not reach the requested job", response.Status)
 	}
-	fake.err = music.ErrApproval
+	fake.err = downloader.ErrApproval
 	response = request(t, http.MethodPost, path, "", cookie)
 	response.Body.Close()
 	if response.StatusCode != http.StatusConflict {
@@ -50,18 +50,18 @@ func TestMusicApprovalRoute(t *testing.T) {
 
 type queueApps struct {
 	Apps
-	batch  music.Batch
-	action music.Action
+	batch  downloader.Batch
+	action downloader.Action
 }
 
-func (a *queueApps) SubmitMusicBatch(_ context.Context, batch music.Batch) ([]music.BatchResult, error) {
+func (a *queueApps) SubmitMusicBatch(_ context.Context, batch downloader.Batch) ([]downloader.BatchResult, error) {
 	a.batch = batch
-	return []music.BatchResult{{Job: &music.Job{Input: music.Input{URL: batch.Links[0]}}}}, nil
+	return []downloader.BatchResult{{Job: &downloader.Job{Input: downloader.Input{URL: batch.Links[0]}}}}, nil
 }
 
-func (a *queueApps) ActOnMusic(_ context.Context, action music.Action) (music.ActionResult, error) {
+func (a *queueApps) ActOnMusic(_ context.Context, action downloader.Action) (downloader.ActionResult, error) {
 	a.action = action
-	return music.ActionResult{Error: "This job has already finished"}, nil
+	return downloader.ActionResult{Error: "This job has already finished"}, nil
 }
 
 func TestMusicQueueRoutes(t *testing.T) {

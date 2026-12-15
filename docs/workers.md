@@ -7,74 +7,56 @@ budget within its physical RAM.
 
 ## Music
 
-Music uses a native Go service, **one worker**, two CPU cores, a 768 MiB systemd
-memory ceiling and a 1024 MiB guest by default. No Docker daemon is needed.
-The release bundle includes `iglo-music`; the installer downloads checksum-pinned
-yt-dlp **2026.10.21** and Deno **v2.9.8** from their official releases. FFmpeg comes
-from Debian. Upstream site changes can break downloads; tools update with a
-reviewed Iglo-OS release, not self-updates on every start.
+The bundle includes the download worker (`iglo-music`) and library service
+(`iglo-music-library`) from one iglo-music release. See the
+[download worker guide](https://github.com/NickBevers/iglo-music/blob/main/docs/download-worker.md)
+for supported sources, limits, file names and how downloads reach the share.
 
-Open **Music** from the navigation or the Apps page. Paste up to 50 HTTPS
-links at a time, one per line. The form previews which links it supports.
-YouTube and YouTube Music links select one video. The worker also supports
-Archive.org items and files and Bandcamp albums and tracks. Use **Audio and
-video** to save an MP4 with sound when you want video. A job can include up to
-50 tracks and run for up to 30 minutes. Each track can be up to 20 minutes
-and 512 MiB. Downloads may need more local disk space than their final files.
+Install Music from **Apps**. For an existing Music guest, choose **Update**
+after upgrading Iglo-OS. Both services run in the same guest without Docker.
+The default guest has two CPU cores and 1024 MiB of memory. systemd limits
+the worker to 768 MiB and the library to 256 MiB.
 
-Downloads stage on SSD in `/var/lib/iglo-music/staging`. Archive.org audio
-prefers original FLAC, then original MP3. Other tracks keep the best source
-audio codec where supported. Albums appear at `audio/Artist/Album/NN Title.ext`.
-Singles appear at `audio/Artist/Title.ext`. Videos use the same structure
-under `videos/`. The worker uses **Unknown Artist** when it has no artist
-and falls back to the source name or ID when it has no title. Names keep
-Unicode and replace characters that CIFS forbids. A collision adds a suffix
-such as ` (2)` to the album folder or single filename. Tags and cover art
-are embedded before the worker copies files to a hidden folder on the share.
-One exclusive rename publishes the completed album or single. The cancel
-button is disabled during that rename. A failed or canceled publish removes
-an empty artist folder created for the job. At startup the worker sweeps
-hidden incoming folders older than one day.
+The installer verifies checksums for yt-dlp **2026.10.21** and Deno
+**v2.9.8**. FFmpeg comes from Debian. If a site change breaks downloads,
+update Music when an Iglo-OS release includes the fix.
 
-The queue keeps up to 100 jobs. Pause holds new work and lets the active
-job finish. Move queued jobs up and down to change their start order.
-Cancel stops the whole download process group and discards staging files.
-Undo a cancellation to queue the job again. Removing a job, including
-with **Clear finished**, leaves its media on the share. An interrupted job
-fails on restart and can be retried. Retry and undo start a fresh VPN attempt
-when they requeue a job.
+Open **Music** from the navigation or **Apps**. Paste up to 50 HTTPS links,
+one per line. The form previews which links it supports. Choose **Audio and
+video** to save an MP4 with sound. Move queued jobs up or down to change
+their order. **Pause** lets the active job finish. You can undo a cancellation
+or removal for 15 seconds. **Clear finished** leaves the media on the share.
+If publishing fails or you cancel it, the worker removes the artist folder
+only if it created that folder for the job and the folder is still empty.
 
-Jellyfin reads the Music share read-only at `/data/music`, with a **Music**
-library for `audio/` and a **Music Videos** library for `videos/`. Choose the
-Music share in the Jellyfin install form; the guided setup does it by itself.
-For a Jellyfin that is installed already, connect the Music share and update
-Jellyfin on the Apps page. The share mounts before the container starts, as for
-the scoped guests. See [jellyfin.md](jellyfin.md#music-and-home-videos). The
-worker itself never changes Jellyfin. Finamp connects to Jellyfin, rather than
-to the worker.
+The manager reaches the worker through the host agent on `127.0.0.1:8788`
+inside the guest. Guest backups include the queue. Music files stay on the
+NAS. The Pi and Android players connect to the
+[library service](development.md#bundle-the-music-library).
 
-The worker API binds to `127.0.0.1:8788` inside the guest. The signed in
-manager reaches it through the host agent. Guest backups include the queue.
-The music files stay on the NAS.
+Jellyfin can mount the Music share read only at `/data/music`. It reads
+`audio/` for **Music** and `videos/` for **Music Videos**. Select the share
+when installing Jellyfin. Guided setup selects it for you. For an existing
+install, connect the share and update Jellyfin from **Apps**. The download
+worker never changes Jellyfin. Finamp connects to Jellyfin.
+See [Jellyfin libraries](jellyfin.md#music-and-home-videos).
 
 ### Download states and VPN
 
-- **Queued** waits for the worker and any admission or pause settings.
-- **Running** is downloading or publishing the job.
-- **Waiting for VPN** holds the job until the media VPN and its proxy are ready.
-  If there is no media guest, you may confirm **Run without VPN**. A media
-  guest with an unavailable VPN or proxy keeps the job waiting.
-- **Blocked** means the site refused the VPN request. The job waits for you
-  to confirm **Run without VPN**.
-- **Succeeded** shows the published file or album path.
-- **Canceled** can be retried or removed from the list.
-- **Failed** shows a short reason when the job could not finish. The worker
-  fails a job as soon as the proxy refuses its destination. Proxy credential
-  and connection failures can use up to three attempts.
+**Queued** jobs wait for the worker, the Music share and permission to
+start. [Background work](#shared-processing-admission) can hold new jobs.
+The agent writes the Music lease to `/var/lib/iglo-music/admit-until`.
+
+**Waiting for VPN** means the worker needs the media VPN and its proxy.
+If there is no media guest, you can confirm **Run without VPN**. If the
+media guest exists but its VPN or proxy is down, the job keeps waiting.
+**Blocked** means the site refused the VPN request. You can then approve
+a direct attempt.
 
 **Run without VPN** sends one attempt over your normal internet connection.
 The site can see your public IP address. This approval applies only to the
-job you selected. The worker records an approval event with no job data.
+job you selected. The worker records the approval without job data.
+Retry and undo start a fresh VPN attempt when they requeue a job.
 
 Update Music and the media stack from Apps to get the VPN connection.
 Music can update first and will wait for the media proxy. See
@@ -82,12 +64,10 @@ Music can update first and will wait for the media proxy. See
 
 ### Live progress and cost
 
-The worker reads yt-dlp progress in memory. It pushes state changes and
-track starts and finishes immediately. During steady downloads it pushes
-progress at most once every five seconds. The host agent and manager relay
-the existing Music topic. The page reads its usual queue endpoint. The worker
-saves metadata with job state changes and writes zero queue files per
-progress update.
+The host agent and manager relay the Music topic when the queue changes,
+a track starts or finishes, or the worker reports progress. The page reads
+its usual queue endpoint. During steady downloads, progress updates arrive
+at most once every five seconds.
 
 Budget up to 12 progress snapshots per minute per open tab, plus up to two
 per track for its start and finish and extra snapshots for queue changes.
@@ -205,8 +185,8 @@ A Moonlight session holds new work, but there is no hard GPU reservation.
 
 ## Checks completed and still required
 
-Go tests cover URL restrictions, durable publication, failed download/NAS-loss
-behavior, symlink rejection, manual pause and expired leases. Controller tests
+Tests in iglo-music cover download and publication failures. Iglo-OS tests
+cover queue actions, VPN approvals and proxy refreshes. Controller tests
 cover worker leases without Immich, gaming, low RAM and the daily window.
 The development fixture uses explicit simulated jobs and downloads no media.
 Real YouTube extraction, Intel VAAPI encoding, Proxmox guest installation,

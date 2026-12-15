@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 func TestMusicApprovalAgentRoute(t *testing.T) {
@@ -36,9 +36,9 @@ exit 22
 	started := make(chan int, 1)
 	vpn := &musicVPNRefresh{
 		active: make(map[int]*musicVPNWork),
-		refresh: func(_ context.Context, id int) (music.View, bool, error) {
+		refresh: func(_ context.Context, id int) (downloader.View, bool, error) {
 			started <- id
-			return music.View{}, false, nil
+			return downloader.View{}, false, nil
 		},
 	}
 	mux := http.NewServeMux()
@@ -57,7 +57,7 @@ exit 22
 		if w.Code != tc.status {
 			t.Fatalf("job %s received %d, want %d", tc.job, w.Code, tc.status)
 		}
-		if w.Code == http.StatusConflict && strings.TrimSpace(w.Body.String()) != music.ErrApproval.Error() {
+		if w.Code == http.StatusConflict && strings.TrimSpace(w.Body.String()) != downloader.ErrApproval.Error() {
 			t.Fatal("the worker conflict did not reach the caller")
 		}
 	}
