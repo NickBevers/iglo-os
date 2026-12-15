@@ -32,12 +32,11 @@ Video through this name goes through the manager container. For heavy 4K streams
 
 ## Names in Iglo-OS
 
-**Video tools** is the display name of the app with ID `inbox`. Apps, the
-install dialog, navigation and the page use this name. Its page has an
-**Inbox** section for importing local videos. Replacing selected library files
-with smaller versions has its own **Shrink** page at `/shrink`.
+**Video tools** has an **Import** section for home videos. Import reads the
+**Inbox** share at `/data/inbox`. [Shrink](library-shrink.md) and Upscale
+have their own pages.
 
-The ID, `/inbox` page, `/api/inbox` routes, container tags, stored data and Inbox
-share keep their names. Existing installations need no migration. Inbox imports
-keep their existing behaviour and controls. See [Library shrink](library-shrink.md)
-for the confirmation and media refresh flow.
+The app ID stays `inbox` so saved settings and container tags need no
+migration. The `/inbox` route still redirects to `/apps/video-tools` for
+existing bookmarks. The API keeps its `/api/inbox` routes. The
+[worker update](updates.md#video-tools) moves state inside the container.

@@ -12,8 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"iglo/internal/inbox"
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/importer"
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/stacks/arr"
 )
 
@@ -22,7 +23,7 @@ func TestLibraryShrinkMockFlow(t *testing.T) {
 	admission := t.TempDir()
 	os.WriteFile(filepath.Join(admission, "admit-until"), []byte("-1"), 0600)
 	mux := http.NewServeMux()
-	s, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: admission})
+	s, err := addShrinkRoutes(mux, &importer.Service{AdmissionDir: admission})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestShrinkMockAdmissionBecomesAvailable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		mux := http.NewServeMux()
-		if _, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: t.TempDir()}); err != nil {
+		if _, err := addShrinkRoutes(mux, &importer.Service{AdmissionDir: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 		admitted := func() bool {

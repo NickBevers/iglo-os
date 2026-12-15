@@ -7,14 +7,14 @@ import (
 	"net/http"
 	"strconv"
 
-	"iglo/internal/inbox"
+	"github.com/NickBevers/iglo-remote/importer"
 )
 
 func inboxCall(ctx context.Context, id int, method, path string, in, out any) error {
 	return nativeWorkerCall(ctx, InboxApp, id, method, path, in, out)
 }
-func InboxJobs(ctx context.Context, id int) (inbox.View, error) {
-	var view inbox.View
+func InboxJobs(ctx context.Context, id int) (importer.View, error) {
+	var view importer.View
 	err := inboxCall(ctx, id, "GET", "/jobs", nil, &view)
 	return view, err
 }
@@ -33,7 +33,7 @@ func RegisterInbox(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/inbox/{vmid}/events", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
 		if err := workerGuest(r.Context(), InboxApp, id); err != nil {
-			http.Error(w, "Inbox is unavailable", 502)
+			http.Error(w, "Video tools is unavailable", 502)
 			return
 		}
 		relayGuestStream(w, r, id, []string{"http://127.0.0.1:8789/events"}, "inbox", func(name string) bool { return name == "jobs" || name == "library" || name == "shrink" }, inboxEventTopic)
@@ -50,15 +50,15 @@ func RegisterInbox(mux *http.ServeMux) {
 			var body any
 			switch path {
 			case "/jobs":
-				var in inbox.Input
-				if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil || inbox.Validate(in) != nil {
+				var in importer.Input
+				if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil || importer.Validate(in) != nil {
 					http.Error(w, "invalid video request", 400)
 					return
 				}
 				body = in
 			case "/settings":
-				var in inbox.Settings
-				if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&in) != nil || in.Paused == nil || inbox.Validate(inbox.Input{Path: "clip.mp4", Profile: in.Profile}) != nil {
+				var in importer.Settings
+				if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&in) != nil || in.Paused == nil || importer.Validate(importer.Input{Path: "clip.mp4", Profile: in.Profile}) != nil {
 					http.Error(w, "give paused and a supported profile", 400)
 					return
 				}
@@ -74,7 +74,7 @@ func RegisterInbox(mux *http.ServeMux) {
 			}
 			var out any
 			if path == "/jobs" {
-				out = &inbox.Job{}
+				out = &importer.Job{}
 			}
 			if err := inboxCall(r.Context(), id, route.method, path, body, out); err != nil {
 				http.Error(w, err.Error(), 502)
@@ -90,8 +90,8 @@ func RegisterInbox(mux *http.ServeMux) {
 		})
 	}
 }
-func (c *Client) InboxJobs(ctx context.Context, id int) (inbox.View, error) {
-	var v inbox.View
+func (c *Client) InboxJobs(ctx context.Context, id int) (importer.View, error) {
+	var v importer.View
 	err := c.do(ctx, "GET", "/v1/inbox/"+strconv.Itoa(id), nil, &v)
 	return v, err
 }
@@ -102,8 +102,8 @@ func (c *Client) InboxCommand(ctx context.Context, id int, command string, in an
 	}
 	return c.do(ctx, method, "/v1/inbox/"+strconv.Itoa(id)+"/"+command, in, nil)
 }
-func (c *Client) SubmitInbox(ctx context.Context, id int, in inbox.Input) (inbox.Job, error) {
-	var j inbox.Job
+func (c *Client) SubmitInbox(ctx context.Context, id int, in importer.Input) (importer.Job, error) {
+	var j importer.Job
 	err := c.do(ctx, "POST", "/v1/inbox/"+strconv.Itoa(id), in, &j)
 	return j, err
 }

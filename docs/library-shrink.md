@@ -1,27 +1,27 @@
 # Library shrink
 
-Video tools can shrink selected library files in place. Its app ID stays
-`inbox`, and the page stays at `/inbox`. Inbox imports and their API keep
-working. Inbox uses Debian FFmpeg;
-shrink uses Jellyfin FFmpeg 7, including its Intel driver and oneVPL runtime.
+Video tools can shrink selected library files in place. The
+[iglo-remote worker](https://github.com/NickBevers/iglo-remote/blob/main/docs/video-tools.md)
+runs both Import and Shrink. Import uses Debian FFmpeg.
+Shrink uses Jellyfin FFmpeg 7, including its Intel driver and oneVPL runtime.
 Jellyfin FFmpeg is GPL software. The installer uses the same repository key
 and deb822 sources file as the Jellyfin installer. No extra container is needed.
 
 Shrink starts paused. It only accepts requests with
 `"confirm": "replace-originals"`. This replaces originals, so keep a NAS backup.
-The worker serializes encodes with Inbox conversion. Both use the guest's
+Import and Shrink take turns encoding locally. Both use the guest's
 existing two-core CPU quota and 1536 MiB systemd limit. Shrink runs with nice 15
 and idle I/O priority. A manual pause or held admission lease interrupts shrink,
 removes the temporary file, and queues that file again. Cancellation removes
-the temporary file and ends that job. Existing Inbox pause behaviour stays as it
-was. Admission comes from the agent's host memory and PSI policy, through the
+the temporary file and ends that job. A paused Import queue lets its active job finish.
+Admission comes from the agent's host memory and PSI policy, through the
 same `admit-until` file. An expired lease holds work.
 
 ## Pick files and start
 
 Open **Media → Shrink**. Shrink runs in the Video tools worker, but has
-its own page. Inbox imports stay on the **Video tools** page with their own
-controls. Each queue starts paused and has its own pause button.
+its own page. Import stays on the **Video tools** page. Each queue starts
+paused and has its own pause button.
 
 Shrink and Upscale share one layout. **Queue** comes first, with a card for
 each device and its jobs: the Elite Mini and the paired PC on Shrink, the PC
@@ -130,7 +130,7 @@ The installer creates the default library directories and a hidden
 `.iglo-shrink` directory inside each kind, using the existing share permissions.
 The unit has one optional write path for each kind, without a separate write
 path for staging. This keeps both rename endpoints on the same systemd bind
-mount. Missing kind folders are skipped and do not prevent Inbox from starting.
+mount. Missing kind folders are skipped and do not prevent Import from starting.
 Restart Video tools after adding a previously missing folder.
 
 The view groups kind, title, season where present, and files. It reports size,
@@ -300,7 +300,8 @@ when it has no file record. Sonarr only unmonitors episodes it can link.
 
 ## Manager and worker contract
 
-Types are in **`iglo/internal/shrink`**:
+The manager and worker share types from
+[`github.com/NickBevers/iglo-remote/shrink`](https://github.com/NickBevers/iglo-remote/tree/main/shrink).
 
 - `Input { paths: string[], profile: "standard" | "high" | "upscale", confirm: "replace-originals", auto?: bool }`.
 - `Settings { paused?: *bool, autoAnime?: *("" | "standard" | "high") }`. At least one field is required; a missing field keeps its value.
@@ -341,7 +342,7 @@ The worker API retains its separate pause setting; the confirmation dialog
 resumes it through the existing settings route.
 
 Agent relays use the same methods and suffixes under **`/v1/inbox/{vmid}`**.
-The existing event stream stays `/v1/inbox/{vmid}/events`: Inbox jobs map to
+On `/v1/inbox/{vmid}/events`, Import jobs map to
 `inbox`, while `library` and `shrink` stay distinct. Only names pass through.
 The manager and all tabs share worker status for 30 seconds. During an encode,
 `shrink` emits at most twice a minute. Status reads are shared across tabs, so
@@ -477,7 +478,7 @@ The worker records the `upscale` profile in its done cache after replacement.
 This protects results from older encoders too. New encoders also write the
 global Matroska tag `IGLO_PROFILE=upscale`, which stays with the file if the
 worker cache is lost. Verification accepts results with or without the tag.
-The Inbox guest does not install `mkvpropedit`, so the tag is written by the
+The Video tools guest does not install `mkvpropedit`, so the tag is written by the
 encoder. Shrink skips known upscales during scans, at selection and before
 encoding. The automatic anime pass also skips them.
 
@@ -503,64 +504,33 @@ through the scale, which is untested.
 ## Remote encoder
 
 The worker listens on the LAN on port 8790 with TLS 1.3. Its certificate is
-self-signed and kept in `remote-tls.pem` in the worker folder (0600). The
-encoder pins its SHA-256 fingerprint when it pairs, so no certificate authority
-is involved.
+self-signed. The worker keeps it in
+`/var/lib/iglo-videotools/worker/shrink/remote-tls.pem` (0600). The PC pins
+the SHA-256 fingerprint when it pairs.
 
-systemd opens the port with `iglo-inbox-remote.socket` and hands it to the
+systemd opens the port with `iglo-videotools-remote.socket` and hands it to the
 worker. The socket's access list allows private address ranges. The worker's
 own list stays localhost only, and it covers FFmpeg too, so neither can reach
 the LAN or the internet. A socket unit's list applies only to its own sockets
 (systemd 257, `systemd.resource-control(5)`, checked 2026-12-03).
 
-Pairing:
+See [Pair from Shrink](remote-encoder.md#pair-from-shrink) for the command,
+the queue controls and how to remove a pairing. The manager asks for a code
+through `POST /api/inbox/shrink/encoder/pairing`. The agent relays this to
+`POST /remote/pairing` on the loopback API.
 
-1. **Add encoder** in the **4K encoder** card on the Shrink or Upscale page asks the
-   worker for a code (`POST /remote/pairing` on the loopback API, relayed as
-   `POST /api/inbox/shrink/encoder/pairing`). The page shows the command to
-   run on the encoder, with the worker's address and certificate fingerprint.
-   The code has 10 characters and is valid for 10 minutes. Five wrong tries end
-   it. The token it buys never reaches the browser.
-2. The encoder sends the code and its name to `POST /remote/pair` and gets a
-   token. The worker keeps only a SHA-256 hash of the token. A new pairing
-   replaces the old encoder. **Remove encoder** (`DELETE /remote`) forgets it.
-
-The card shows the encoder as working, online (it asked for work in the last 2
-minutes), or when it was last seen. A waiting 4K job shows **Waiting for PC**
-with a **Run on Elite Mini** button.
-
-Every other route needs the token as `Authorization: Bearer`:
-
-- `POST /remote/lease` gives the first waiting 4K job: its ID, file name, kind,
-  profile and size. No answer (204) means nothing to do, or the queue is
-  paused. There is one lease at a time.
-- `GET /remote/jobs/{id}/source` serves the source the worker opened, with
-  ranges, so a download can resume.
-- `PUT /remote/jobs/{id}/result` writes the result into the `.iglo-shrink`
-  staging folder. A result as large as the source is refused (413).
-- `POST /remote/jobs/{id}/progress` reports progress and keeps the lease alive.
-- `POST /remote/jobs/{id}/release` gives the job back.
-- `POST /remote/jobs/{id}/fail` ends a job the encoder can't finish, with its
-  error, or as not smaller, so it isn't offered again.
-
-A lease without word from the encoder for 2 minutes goes back to waiting.
-Progress calls and moving bytes both count. A transfer that moves nothing for 2
-minutes ends. Every other request must arrive within 30 seconds.
-
-There is one upload per lease. Once the result is in, a second upload is
-refused, and the lease can't be lost or released any more. The worker verifies,
-swaps and rescans as for a local job. Pausing the queue or unpairing stops new
-leases, but a result that is in still finishes. Cancel stops the job at any
-point before the swap. The encoder only makes a candidate file.
-
-The encoder never gets a command line. It builds its FFmpeg arguments from the
-kind and profile with the same code (`shrink.ArgumentsFor`).
+The PC sends a candidate file. The worker verifies it and handles replacement
+as for a local job. Pausing the queue or removing the encoder stops new leases.
+A result that has already arrived can finish. See the
+[remote protocol](https://github.com/NickBevers/iglo-remote/blob/main/docs/remote-encoder.md#protocol)
+for transfers and leases.
 
 ## Validation and hardware limits
 
-Tests use sparse files and fake probes and encoders. Fault tests interrupt every
-swap and recovery step, inject rename and state-write failures, and check that
-remaining copies survive. A generated one-second clip tests FFmpeg statistics
+Worker tests in iglo-remote use sparse files and fake probes and encoders.
+Fault tests interrupt each swap and recovery step. They simulate failures
+when renaming files or saving state and check that the remaining copies
+survive. A generated one-second clip tests FFmpeg statistics
 cleanup and metadata retention without using library media. Other tests cover
 stream and chapter verification, file selection, limits, history protection,
 progress event rate, profile guards and rescan command bodies.

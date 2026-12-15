@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/agent"
-	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
 )
 

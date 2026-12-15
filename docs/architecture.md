@@ -8,6 +8,19 @@
 - **Memory**: the manager runs with `GOMEMLIMIT=360MiB` in its 512 MiB container. The host agent runs with `GOMEMLIMIT=128MiB`, `MemoryHigh=512M` and `MemoryMax=1G`. Installs run in systemd units of their own, so these limits don't cover them. `install.sh --zram` adds compressed swap in RAM on the host. Photos, Music, Video, Video tools and Gaming have no swap of their own, so they don't use it; the manager, Jellyfin and the media stack can.
 - **Live updates**: an open page keeps one Server-Sent Events stream to the manager, `GET /api/events`. An event only names what changed, like `apps` or `gaming`, and the page then asks for it the normal way. The manager hears of changes from its own services, from an event stream of the host agent (installs that move on, the sessions of Wolf, the queue of the Music worker) and from the WebSocket of Jellyfin (playback that starts or stops). Every page still polls, slower while its stream is up, so a dropped stream only makes it slower. [performance.md](performance.md) explains these choices and what they gained.
 
+## Video tools
+
+The bundle builds `iglo-videotools` from the version of
+[iglo-remote](https://github.com/NickBevers/iglo-remote) pinned in `go.mod`.
+Iglo-OS installs the worker and its systemd units. The host agent reaches
+Import, Shrink and Upscale on port 8789 inside the guest. The
+[paired PC](remote-encoder.md) connects directly to the guest on port 8790.
+Video files never pass through the manager.
+
+The agent, manager and dev mock use the module's `importer` and `shrink`
+packages. Music uses its shared `worker` package. Release any API changes
+in iglo-remote before updating the pin here.
+
 ## Permissions
 
 The API token of the manager has the role `IgloManager` with these privileges:

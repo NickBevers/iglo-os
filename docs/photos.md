@@ -127,7 +127,7 @@ checks its SHA-256 digest. Each backup:
 
 The nightly backup waits while Proxmox backups or updates run, and tries
 again each minute for 6 hours. While a Photos backup or check runs, Background
-work starts no new heavy work: no Immich analysis, no Inbox conversions and no
+work starts no new heavy work: no Immich analysis, no video imports and no
 Music downloads. The manager asks the host agent what runs, so this also
 holds after the manager restarted, and during the backup at the start of a
 Photos update. A backup by hand from the card always starts at once.

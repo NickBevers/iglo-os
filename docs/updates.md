@@ -94,6 +94,28 @@ To do that from away from home, see
 The Updates page shows the running version, and how the last upgrade went,
 with its log.
 
+## Video tools
+
+**Once you update Video tools, you cannot roll back to an older Iglo-OS.**
+The older agent writes admission to the old directory. The older installer
+fails because the service account has been renamed.
+
+Deploying Iglo-OS updates the manager and agent first. Until you choose
+**Update** for **Video tools** on the Apps page, the agent keeps sending
+admission to the old worker. It uses the new admission directory as soon as
+it exists.
+
+The app update replaces `iglo-inbox` with `iglo-videotools`. It renames the
+service account and moves `/var/lib/iglo-inbox` to `/var/lib/iglo-videotools`
+only if the destination does not exist. Both queues, staging files, the
+admission lease and the TLS certificate move together. The paired PC keeps
+working without a new code. Check `iglo-videotools.service` and
+`iglo-videotools-remote.socket` in the container after the update.
+
+If both directories exist and the old one still contains a queue, the update
+stops before changing either directory. Check both queues and the pairing
+certificate before retrying.
+
 ## Headscale controller
 
 Headscale updates keep checked local recovery points. A verified local recovery is not overwritten with an older snapshot. Unsupported version changes need a reviewed upgrade path. See [controller updates](headscale.md#updates-backups-and-removal).

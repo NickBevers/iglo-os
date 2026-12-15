@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/shrink"
 )
 
 const upscaleTag = "iglo-upscaled"

@@ -10,53 +10,54 @@ import (
 	"sync"
 	"time"
 
+	"github.com/NickBevers/iglo-remote/importer"
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/events"
-	"iglo/internal/inbox"
 	"iglo/internal/proxmox"
-	"iglo/internal/shrink"
 )
 
 type inboxAgent interface {
-	InboxJobs(context.Context, int) (inbox.View, error)
-	SubmitInbox(context.Context, int, inbox.Input) (inbox.Job, error)
+	InboxJobs(context.Context, int) (importer.View, error)
+	SubmitInbox(context.Context, int, importer.Input) (importer.Job, error)
 	InboxCommand(context.Context, int, string, any) error
 }
 
-func (s *Service) InboxJobs(ctx context.Context) (inbox.View, error) {
+func (s *Service) InboxJobs(ctx context.Context) (importer.View, error) {
 	_, g, err := s.runningApp(ctx, "inbox", "inbox")
 	if err != nil {
-		return inbox.View{}, err
+		return importer.View{}, err
 	}
 	a, ok := s.Agent.(inboxAgent)
 	if !ok {
-		return inbox.View{}, ErrPlanned
+		return importer.View{}, ErrPlanned
 	}
 	return a.InboxJobs(ctx, g.VMID)
 }
-func (s *Service) SubmitInbox(ctx context.Context, in inbox.Input) (inbox.Job, error) {
-	if err := inbox.Validate(in); err != nil {
-		return inbox.Job{}, err
+func (s *Service) SubmitInbox(ctx context.Context, in importer.Input) (importer.Job, error) {
+	if err := importer.Validate(in); err != nil {
+		return importer.Job{}, err
 	}
 	_, g, err := s.runningApp(ctx, "inbox", "inbox")
 	if err != nil {
-		return inbox.Job{}, err
+		return importer.Job{}, err
 	}
 	a, ok := s.Agent.(inboxAgent)
 	if !ok {
-		return inbox.Job{}, ErrPlanned
+		return importer.Job{}, ErrPlanned
 	}
 	return a.SubmitInbox(ctx, g.VMID, in)
 }
-func (s *Service) InboxCommand(ctx context.Context, command string, in inbox.Settings) error {
+func (s *Service) InboxCommand(ctx context.Context, command string, in importer.Settings) error {
 	if command != "scan" && command != "settings" {
 		id, ok := strings.CutPrefix(command, "retry/")
 		decoded, err := hex.DecodeString(id)
 		if !ok || err != nil || len(decoded) != 16 {
-			return inbox.ErrInvalid
+			return importer.ErrInvalid
 		}
 	}
-	if command == "settings" && (in.Paused == nil || inbox.Validate(inbox.Input{Path: "clip.mp4", Profile: in.Profile}) != nil) {
-		return inbox.ErrInvalid
+	if command == "settings" && (in.Paused == nil || importer.Validate(importer.Input{Path: "clip.mp4", Profile: in.Profile}) != nil) {
+		return importer.ErrInvalid
 	}
 	_, g, err := s.runningApp(ctx, "inbox", "inbox")
 	if err != nil {

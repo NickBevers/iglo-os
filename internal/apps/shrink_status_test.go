@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/shrink"
 )
 
 type shrinkLogs struct {

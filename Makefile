@@ -3,6 +3,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 # Listed explicitly so Go doesn't scan web/node_modules.
 GO_PKGS := ./cmd/... ./internal/... ./dev/... ./web
 BUNDLE := dist/iglo-$(VERSION)-linux-amd64
+REMOTE_MODULE := github.com/NickBevers/iglo-remote
 MUSIC_LIBRARY_DIR ?= $(wildcard ../iglo-music)
 MUSIC_LIBRARY_REV := d3c45319c11c6b3584c241bd7685c98f2f6927cc
 
@@ -18,13 +19,16 @@ build: web
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/jellyfin/iglo-jellyfin ./cmd/iglo-jellyfin
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/music/iglo-music ./cmd/iglo-music
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/video/iglo-video ./cmd/iglo-video
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/inbox/iglo-inbox ./cmd/iglo-inbox
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/inbox/iglo-videotools $(REMOTE_MODULE)/cmd/iglo-videotools
 
-# encoder builds iglo-encoder for the home PC, with its user unit. It is not
-# part of the bundle: copy it to the PC, see docs/remote-encoder.md.
+# Package the PC binary and its user unit from the same module release.
 encoder:
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/iglo-encoder-$(VERSION)-linux-amd64/iglo-encoder ./cmd/iglo-encoder
-	install -m 0644 deploy/encoder/iglo-encoder.service dist/iglo-encoder-$(VERSION)-linux-amd64/
+	@set -eu; \
+	version=$$(go list -m -f '{{.Version}}' $(REMOTE_MODULE)); \
+	output="dist/iglo-encoder-$$version-linux-amd64"; \
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$$version" -o "$$output/iglo-encoder" $(REMOTE_MODULE)/cmd/iglo-encoder; \
+	module=$$(go list -m -f '{{.Dir}}' $(REMOTE_MODULE)); \
+	install -m 0644 "$$module/deploy/encoder/iglo-encoder.service" "$$output/"
 
 # Build the pinned source from a local checkout. Public builds need no private
 # Git credentials when they omit the companion checkout.
@@ -66,7 +70,7 @@ bundle: build music-library
 	install -m 0755 deploy/stacks/music/install.sh $(BUNDLE)/stacks/music/
 	install -m 0644 deploy/stacks/music/iglo-music.service $(BUNDLE)/stacks/music/
 	install -m 0755 deploy/stacks/inbox/install.sh $(BUNDLE)/stacks/inbox/
-	install -m 0644 deploy/stacks/inbox/iglo-inbox.service deploy/stacks/inbox/iglo-inbox-remote.socket $(BUNDLE)/stacks/inbox/
+	install -m 0644 deploy/stacks/inbox/iglo-videotools.service deploy/stacks/inbox/iglo-videotools-remote.socket $(BUNDLE)/stacks/inbox/
 	install -m 0755 deploy/stacks/video/install.sh deploy/stacks/video/guest.sh $(BUNDLE)/stacks/video/
 	install -m 0644 deploy/stacks/video/iglo-video.service $(BUNDLE)/stacks/video/
 	mkdir -p $(BUNDLE)/stacks/fdroid

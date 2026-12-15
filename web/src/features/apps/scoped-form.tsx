@@ -272,7 +272,7 @@ export function ScopedForm({
             )}
             {id === 'inbox' && (
                 <p className="text-sm text-muted-foreground">
-                    Open Video tools. In Inbox, review the profile and resume the paused queue. Inbox sources stay read
+                    Open Video tools. In Import, review the profile and resume the paused queue. Inbox sources stay read
                     only. Imports stage on SSD and publish to Videos/home-videos. The Shrink page has its own queue and
                     replaces selected originals only after confirmation.
                 </p>

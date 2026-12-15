@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strconv"
 
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/shrink"
 )
 
-// RegisterShrink relays through the existing Inbox loopback transport. The
+// RegisterShrink relays through the Video tools loopback transport. The
 // worker repeats filesystem checks because only it can inspect the share.
 func RegisterShrink(mux *http.ServeMux) {
 	for _, route := range []struct{ method, path string }{

@@ -12,11 +12,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NickBevers/iglo-remote/encode"
+	"github.com/NickBevers/iglo-remote/importer"
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/agent"
-	"iglo/internal/inbox"
-	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
-	"iglo/pkg/encode"
 )
 
 const mockShrinkAdmissionDelay = 3 * time.Second
@@ -44,7 +45,7 @@ func mockShrinkAdmission(dir string) error {
 }
 
 // These sparse files and probes simulate the pipeline. They contain no video.
-func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, error) {
+func addShrinkRoutes(mux *http.ServeMux, in *importer.Service) (*shrink.Service, error) {
 	root, err := filepath.Abs(statePath("shrink-videos"))
 	if err != nil {
 		return nil, err
@@ -281,7 +282,7 @@ func mockShrinkChanged(before, after shrink.View, elapsed time.Duration) bool {
 	}
 	return !reflect.DeepEqual(before, after) || elapsed >= 30*time.Second
 }
-func streamInboxChanges(w http.ResponseWriter, r *http.Request, in *inbox.Service, s *shrink.Service) {
+func streamInboxChanges(w http.ResponseWriter, r *http.Request, in *importer.Service, s *shrink.Service) {
 	snapshot := func() map[string]string {
 		a, _ := json.Marshal(in.Status())
 		b, _ := json.Marshal(s.Library())

@@ -28,7 +28,7 @@ MODE="install"
 VIDEOS_BINDING=""
 MUSIC_BINDING=""
 JELLYFIN_API_KEY=""
-# HOME_VIDEOS_FOLDER is where Inbox publishes on the Videos share (cmd/iglo-inbox).
+# HOME_VIDEOS_FOLDER is where Import publishes on the Videos share.
 HOME_VIDEOS_FOLDER="home-videos"
 # The Music app publishes songs and music videos in these folders of the
 # Music share (internal/music).
@@ -174,9 +174,8 @@ optional_folder() {
     return 1
 }
 
-# extra_libraries sets LIBRARY_FLAGS to the libraries of the home videos of
-# Inbox on the Videos share, and of the Music app on the Music share, for the
-# folders that are there.
+# extra_libraries adds the Home Videos and Music libraries to LIBRARY_FLAGS
+# when the folders exist on their shares.
 extra_libraries() {
     LIBRARY_FLAGS=()
     require_binding "$VIDEOS_BINDING" videos ro

@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"iglo/internal/inbox"
+	"github.com/NickBevers/iglo-remote/importer"
 )
 
-// inboxLease is the Inbox worker's admit-until file.
+// inboxLease is the Video tools worker's admit-until file.
 var inboxLease string
 
 func addInboxRoutes(mux *http.ServeMux) error {
@@ -20,7 +20,7 @@ func addInboxRoutes(mux *http.ServeMux) error {
 			return err
 		}
 	}
-	s, err := inbox.New(statePath("inbox-worker"), source, output)
+	s, err := importer.New(statePath("inbox-worker"), source, output)
 	if err != nil {
 		return err
 	}

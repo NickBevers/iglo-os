@@ -6,13 +6,13 @@ import (
 	"errors"
 	"net/http"
 
-	"iglo/internal/inbox"
+	"github.com/NickBevers/iglo-remote/importer"
 )
 
 type inboxApps interface {
-	InboxJobs(context.Context) (inbox.View, error)
-	SubmitInbox(context.Context, inbox.Input) (inbox.Job, error)
-	InboxCommand(context.Context, string, inbox.Settings) error
+	InboxJobs(context.Context) (importer.View, error)
+	SubmitInbox(context.Context, importer.Input) (importer.Job, error)
+	InboxCommand(context.Context, string, importer.Settings) error
 }
 
 func (s *server) inboxWork(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +22,7 @@ func (s *server) inboxWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := func(err error, code int) {
-		if errors.Is(err, inbox.ErrInvalid) {
+		if errors.Is(err, importer.ErrInvalid) {
 			writeError(w, 400, err.Error())
 			return
 		}
@@ -39,8 +39,8 @@ func (s *server) inboxWork(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/api/inbox":
-		var in inbox.Input
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil || inbox.Validate(in) != nil {
+		var in importer.Input
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil || importer.Validate(in) != nil {
 			writeError(w, 400, "give a video path inside Inbox and a supported profile")
 			return
 		}
@@ -51,15 +51,15 @@ func (s *server) inboxWork(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 202, j)
 	case "/api/inbox/settings":
-		var in inbox.Settings
+		var in importer.Settings
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&in) != nil {
 			writeError(w, 400, "invalid settings")
 			return
 		}
 		result(a.InboxCommand(r.Context(), "settings", in), 204)
 	case "/api/inbox/scan":
-		result(a.InboxCommand(r.Context(), "scan", inbox.Settings{}), 202)
+		result(a.InboxCommand(r.Context(), "scan", importer.Settings{}), 202)
 	default:
-		result(a.InboxCommand(r.Context(), "retry/"+r.PathValue("id"), inbox.Settings{}), 202)
+		result(a.InboxCommand(r.Context(), "retry/"+r.PathValue("id"), importer.Settings{}), 202)
 	}
 }

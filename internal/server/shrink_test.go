@@ -11,9 +11,10 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/apps"
 	"iglo/internal/setup"
-	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
 )
 

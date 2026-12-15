@@ -17,13 +17,14 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/NickBevers/iglo-remote/importer"
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/agent"
 	"iglo/internal/apps"
 	"iglo/internal/auth"
-	"iglo/internal/inbox"
 	"iglo/internal/proxmox"
 	"iglo/internal/server"
-	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
 )
 
@@ -179,7 +180,7 @@ func TestLibraryShrinkThroughManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	worker, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: admission})
+	worker, err := addShrinkRoutes(mux, &importer.Service{AdmissionDir: admission})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +352,7 @@ func TestLegacyUpscaleBackfillThroughManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	worker, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: t.TempDir()})
+	worker, err := addShrinkRoutes(mux, &importer.Service{AdmissionDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +413,7 @@ func TestLegacyUpscaleBackfillThroughManager(t *testing.T) {
 func TestUntaggedUpscaleThroughManager(t *testing.T) {
 	t.Chdir(t.TempDir())
 	mux := http.NewServeMux()
-	worker, err := addShrinkRoutes(mux, &inbox.Service{AdmissionDir: t.TempDir()})
+	worker, err := addShrinkRoutes(mux, &importer.Service{AdmissionDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
