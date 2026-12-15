@@ -9,6 +9,23 @@ import (
 	"testing"
 )
 
+func TestGoModHasNoReplace(t *testing.T) {
+	if os.Getenv("IGLO_ALLOW_REPLACE") == "1" {
+		t.Skip("local development with a module replacement")
+	}
+	cmd := exec.Command("go", "mod", "edit", "-print", filepath.Join("..", "..", "go.mod"))
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	module, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("read go.mod: %v: %s", err, module)
+	}
+	for line := range strings.Lines(string(module)) {
+		if strings.HasPrefix(line, "replace ") {
+			t.Fatal("go.mod contains a replace directive. Pin the module version before merging.")
+		}
+	}
+}
+
 // Exercise the host copy step with a release-shaped fixture. Stack files
 // needed by app installations must reach the host staging directory.
 func TestHostStagesStackFiles(t *testing.T) {
@@ -77,10 +94,9 @@ func TestHostStagesStackFiles(t *testing.T) {
 			return err
 		}
 		compose := strings.HasPrefix(entry.Name(), "compose") && strings.HasSuffix(entry.Name(), ".yaml")
-		library := relative == musicLibrary || relative == musicLibrary+".service"
-		wholeStack := strings.HasPrefix(relative, "stacks/inbox/") ||
+		wholeStack := strings.HasPrefix(relative, "stacks/music/") || strings.HasPrefix(relative, "stacks/inbox/") ||
 			strings.HasPrefix(relative, "stacks/headscale/") || strings.HasPrefix(relative, "stacks/video/")
-		if entry.IsDir() || (!compose && !library && !wholeStack) {
+		if entry.IsDir() || (!compose && !wholeStack) {
 			return nil
 		}
 		data, err := os.ReadFile(filepath.Join(scripts, relative))
@@ -95,8 +111,7 @@ func TestHostStagesStackFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A later bundle can omit the companion checkout. Its worker still stages
-	// normally, without picking up a stale library binary from an older bundle.
+	// Installing an older bundle with only the worker must clear stale library files.
 	for _, name := range []string{musicLibrary, musicLibrary + ".service"} {
 		if err := os.Remove(filepath.Join(bundle, name)); err != nil {
 			t.Fatal(err)

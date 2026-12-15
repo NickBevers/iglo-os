@@ -6,12 +6,12 @@ import (
 	"errors"
 	"net/http"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 type musicApps interface {
-	MusicJobs(context.Context) (music.View, error)
-	SubmitMusic(context.Context, music.Input) (music.Job, error)
+	MusicJobs(context.Context) (downloader.View, error)
+	SubmitMusic(context.Context, downloader.Input) (downloader.Job, error)
 	PauseMusic(context.Context, bool) error
 }
 
@@ -31,12 +31,12 @@ func (s *server) musicJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		var in music.Input
+		var in downloader.Input
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil {
 			writeError(w, 400, "invalid request")
 			return
 		}
-		if _, err := music.Canonical(in.URL); err != nil {
+		if _, err := downloader.Canonical(in.URL); err != nil {
 			writeError(w, 400, err.Error())
 			return
 		}
@@ -60,7 +60,7 @@ func (s *server) musicJobs(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) approveMusic(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !music.ValidJobID(id) {
+	if !downloader.ValidJobID(id) {
 		writeError(w, http.StatusBadRequest, "invalid job ID")
 		return
 	}
@@ -72,7 +72,7 @@ func (s *server) approveMusic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := a.ApproveMusic(r.Context(), id)
-	if errors.Is(err, music.ErrApproval) {
+	if errors.Is(err, downloader.ErrApproval) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -80,13 +80,13 @@ func (s *server) approveMusic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) submitMusicBatch(w http.ResponseWriter, r *http.Request) {
-	var batch music.Batch
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, music.MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
+	var batch downloader.Batch
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, downloader.MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
 		writeError(w, http.StatusBadRequest, "Give 1 to 50 links")
 		return
 	}
 	a, ok := s.Apps.(interface {
-		SubmitMusicBatch(context.Context, music.Batch) ([]music.BatchResult, error)
+		SubmitMusicBatch(context.Context, downloader.Batch) ([]downloader.BatchResult, error)
 	})
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, "Update Iglo-OS to manage music work")
@@ -101,13 +101,13 @@ func (s *server) submitMusicBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) actOnMusic(w http.ResponseWriter, r *http.Request) {
-	var action music.Action
+	var action downloader.Action
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&action) != nil || !action.Valid() {
 		writeError(w, http.StatusBadRequest, "Invalid queue action")
 		return
 	}
 	a, ok := s.Apps.(interface {
-		ActOnMusic(context.Context, music.Action) (music.ActionResult, error)
+		ActOnMusic(context.Context, downloader.Action) (downloader.ActionResult, error)
 	})
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, "Update Iglo-OS to manage music work")

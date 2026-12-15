@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 func workerGuest(ctx context.Context, app string, vmid int) error {
@@ -59,8 +59,8 @@ func nativeWorkerCall(ctx context.Context, app string, vmid int, method, path st
 	cmd.Stdin = bytes.NewReader(data)
 	result, err := cmd.Output()
 	if err != nil {
-		if app == MusicApp && strings.HasSuffix(path, "/without-vpn") && strings.TrimSpace(string(result)) == music.ErrApproval.Error() {
-			return music.ErrApproval
+		if app == MusicApp && strings.HasSuffix(path, "/without-vpn") && strings.TrimSpace(string(result)) == downloader.ErrApproval.Error() {
+			return downloader.ErrApproval
 		}
 		return fmt.Errorf("worker refused the request: %s", strings.TrimSpace(string(result)))
 	}
@@ -127,18 +127,18 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 	})
 	mux.HandleFunc("POST /v1/music/{vmid}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
-		var in music.Input
+		var in downloader.Input
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in) != nil {
 			http.Error(w, "invalid request", 400)
 			return
 		}
-		canonical, err := music.Canonical(in.URL)
+		canonical, err := downloader.Canonical(in.URL)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
 		in.URL = canonical
-		var j music.Job
+		var j downloader.Job
 		if err = musicCall(r.Context(), id, "POST", "/jobs", in, &j); err != nil {
 			http.Error(w, err.Error(), 502)
 			return
@@ -150,14 +150,14 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 	})
 	mux.HandleFunc("POST /v1/music/{vmid}/jobs/batch", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
-		var batch music.Batch
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, music.MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
+		var batch downloader.Batch
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, downloader.MaxBatchBytes)).Decode(&batch) != nil || !batch.Valid() {
 			http.Error(w, "give 1 to 50 links", http.StatusBadRequest)
 			return
 		}
 		clean, results := batch.Canonical()
 		if len(clean.Links) > 0 {
-			var accepted []music.BatchResult
+			var accepted []downloader.BatchResult
 			err := musicCall(r.Context(), id, http.MethodPost, "/jobs/batch", clean, &accepted)
 			if err != nil || len(accepted) != len(clean.Links) {
 				http.Error(w, "could not submit the Music batch", http.StatusBadGateway)
@@ -180,12 +180,12 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 	})
 	mux.HandleFunc("POST /v1/music/{vmid}/jobs/action", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
-		var action music.Action
+		var action downloader.Action
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&action) != nil || !action.Valid() {
 			http.Error(w, "invalid queue action", http.StatusBadRequest)
 			return
 		}
-		var result music.ActionResult
+		var result downloader.ActionResult
 		if err := musicCall(r.Context(), id, http.MethodPost, "/jobs/action", action, &result); err != nil {
 			http.Error(w, "could not update the Music queue", http.StatusBadGateway)
 			return
@@ -199,13 +199,13 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 	mux.HandleFunc("POST /v1/music/{vmid}/jobs/{id}/without-vpn", func(w http.ResponseWriter, r *http.Request) {
 		vmid, _ := strconv.Atoi(r.PathValue("vmid"))
 		id := r.PathValue("id")
-		if !music.ValidJobID(id) {
+		if !downloader.ValidJobID(id) {
 			http.Error(w, "invalid job ID", http.StatusBadRequest)
 			return
 		}
 		err := musicCall(r.Context(), vmid, "POST", "/jobs/"+id+"/without-vpn", nil, nil)
 		switch {
-		case errors.Is(err, music.ErrApproval):
+		case errors.Is(err, downloader.ErrApproval):
 			http.Error(w, err.Error(), http.StatusConflict)
 		case err != nil:
 			http.Error(w, "could not approve the Music job", http.StatusBadGateway)
@@ -261,14 +261,14 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 		w.WriteHeader(204)
 	})
 }
-func (c *Client) MusicJobs(ctx context.Context, vmid int) (music.View, error) {
-	var v music.View
+func (c *Client) MusicJobs(ctx context.Context, vmid int) (downloader.View, error) {
+	var v downloader.View
 	err := c.do(ctx, http.MethodGet, "/v1/music/"+strconv.Itoa(vmid), nil, &v)
 	return v, err
 }
 
 func MusicStats(ctx context.Context, vmid int) (AppStats, error) {
-	var view music.View
+	var view downloader.View
 	if err := musicCall(ctx, vmid, "GET", "/jobs", nil, &view); err != nil {
 		return AppStats{}, err
 	}
@@ -282,19 +282,19 @@ func MusicStats(ctx context.Context, vmid int) (AppStats, error) {
 	}
 	return AppStats{Figures: []Figure{{Label: "Queued", Value: counts["queued"]}, {Label: "Running", Value: counts["running"]}, {Label: "Completed (recent jobs)", Value: counts["succeeded"]}, {Label: "Failed (recent jobs)", Value: counts["failed"]}}, Activity: activity}, nil
 }
-func (c *Client) SubmitMusic(ctx context.Context, vmid int, in music.Input) (music.Job, error) {
-	var j music.Job
+func (c *Client) SubmitMusic(ctx context.Context, vmid int, in downloader.Input) (downloader.Job, error) {
+	var j downloader.Job
 	err := c.do(ctx, http.MethodPost, "/v1/music/"+strconv.Itoa(vmid), in, &j)
 	return j, err
 }
-func (c *Client) SubmitMusicBatch(ctx context.Context, vmid int, batch music.Batch) ([]music.BatchResult, error) {
-	var results []music.BatchResult
+func (c *Client) SubmitMusicBatch(ctx context.Context, vmid int, batch downloader.Batch) ([]downloader.BatchResult, error) {
+	var results []downloader.BatchResult
 	err := c.do(ctx, http.MethodPost, "/v1/music/"+strconv.Itoa(vmid)+"/jobs/batch", batch, &results)
 	return results, err
 }
 
-func (c *Client) ActOnMusic(ctx context.Context, vmid int, action music.Action) (music.ActionResult, error) {
-	var result music.ActionResult
+func (c *Client) ActOnMusic(ctx context.Context, vmid int, action downloader.Action) (downloader.ActionResult, error) {
+	var result downloader.ActionResult
 	err := c.do(ctx, http.MethodPost, "/v1/music/"+strconv.Itoa(vmid)+"/jobs/action", action, &result)
 	return result, err
 }
@@ -303,7 +303,7 @@ func (c *Client) PauseMusic(ctx context.Context, vmid int, paused bool) error {
 	return c.do(ctx, http.MethodPut, "/v1/music/"+strconv.Itoa(vmid)+"/pause", map[string]bool{"paused": paused}, nil)
 }
 func (c *Client) ApproveMusic(ctx context.Context, vmid int, id string) error {
-	if !music.ValidJobID(id) {
+	if !downloader.ValidJobID(id) {
 		return ErrInvalidAnswers
 	}
 	path := "/v1/music/" + strconv.Itoa(vmid) + "/jobs/" + id + "/without-vpn"
@@ -320,7 +320,7 @@ func (c *Client) ApproveMusic(ctx context.Context, vmid int, id string) error {
 	case http.StatusNoContent:
 		return nil
 	case http.StatusConflict:
-		return music.ErrApproval
+		return downloader.ErrApproval
 	default:
 		return errors.New("could not approve the Music job")
 	}

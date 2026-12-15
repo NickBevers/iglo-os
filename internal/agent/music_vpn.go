@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 type musicVPNRefresh struct {
 	mu      sync.Mutex
 	active  map[int]*musicVPNWork
-	refresh func(context.Context, int) (music.View, bool, error)
+	refresh func(context.Context, int) (downloader.View, bool, error)
 }
 
 type musicVPNWork struct {
@@ -89,7 +89,7 @@ func (v *musicVPNRefresh) run(id int, job *musicVPNWork) {
 	}
 }
 
-func musicVPNRefreshInterval(view music.View, ready bool) time.Duration {
+func musicVPNRefreshInterval(view downloader.View, ready bool) time.Duration {
 	if !ready {
 		return musicVPNWaitingInterval
 	}
@@ -101,8 +101,8 @@ func musicVPNRefreshInterval(view music.View, ready bool) time.Duration {
 	return musicVPNReadyInterval
 }
 
-func readMusicJobs(ctx context.Context, id int) (music.View, error) {
-	var view music.View
+func readMusicJobs(ctx context.Context, id int) (downloader.View, error) {
+	var view downloader.View
 	err := musicCall(ctx, id, http.MethodGet, "/jobs", nil, &view)
 	return view, err
 }
@@ -194,18 +194,18 @@ func musicGuestCommand(ctx context.Context, id int, script string, args ...strin
 
 var musicProxyPassword = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
-func refreshMusicVPN(ctx context.Context, id int) (music.View, bool, error) {
+func refreshMusicVPN(ctx context.Context, id int) (downloader.View, bool, error) {
 	config, err := os.ReadFile(filepath.Join("/etc/pve/lxc", strconv.Itoa(id)+".conf"))
 	if err != nil || !musicConfigHasTag(string(config), "music") {
-		return music.View{}, false, ErrInvalidContainer
+		return downloader.View{}, false, ErrInvalidContainer
 	}
 	settings, ready := musicConnection(ctx, id, string(config))
 	cmd := musicGuestCommand(ctx, id, writeMusicConnection)
 	cmd.Stdin = bytes.NewReader(settings)
 	raw, err := cmd.Output()
-	var view music.View
+	var view downloader.View
 	if err != nil || json.Unmarshal(raw, &view) != nil {
-		return music.View{}, false, errors.New("could not refresh the Music proxy connection")
+		return downloader.View{}, false, errors.New("could not refresh the Music proxy connection")
 	}
 	return view, ready, nil
 }

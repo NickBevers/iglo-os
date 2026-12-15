@@ -8,6 +8,19 @@
 - **Memory**: the manager runs with `GOMEMLIMIT=360MiB` in its 512 MiB container. The host agent runs with `GOMEMLIMIT=128MiB`, `MemoryHigh=512M` and `MemoryMax=1G`. Installs run in systemd units of their own, so these limits don't cover them. `install.sh --zram` adds compressed swap in RAM on the host. Photos, Music, Video, Video tools and Gaming have no swap of their own, so they don't use it; the manager, Jellyfin and the media stack can.
 - **Live updates**: an open page keeps one Server-Sent Events stream to the manager, `GET /api/events`. An event only names what changed, like `apps` or `gaming`, and the page then asks for it the normal way. The manager hears of changes from its own services, from an event stream of the host agent (installs that move on, the sessions of Wolf, the queue of the Music worker) and from the WebSocket of Jellyfin (playback that starts or stops). Every page still polls, slower while its stream is up, so a dropped stream only makes it slower. [performance.md](performance.md) explains these choices and what they gained.
 
+## Music
+
+One [iglo-music](https://github.com/NickBevers/iglo-music) version in `go.mod`
+supplies the download worker, the library service and the `downloader`
+package. The manager, host agent and dev mock use that package. Release
+changes in iglo-music first, then update the pin here.
+
+Iglo-OS installs both services and their systemd units in the Music guest.
+The [Music page](workers.md#music) manages downloads through the manager
+and host agent. The agent reaches the worker on guest loopback port 8788.
+Players connect directly to the [library service](development.md#bundle-the-music-library)
+on HTTPS port 8792 or HTTP port 8790.
+
 ## Video tools
 
 The bundle builds `iglo-videotools` from the version of
@@ -18,8 +31,8 @@ Import, Shrink and Upscale on port 8789 inside the guest. The
 Video files never pass through the manager.
 
 The agent, manager and dev mock use the module's `importer` and `shrink`
-packages. Music uses its shared `worker` package. Release any API changes
-in iglo-remote before updating the pin here.
+packages. The Music download worker uses iglo-remote's `worker` package.
+Release API changes in iglo-remote before updating the pin here.
 
 ## Permissions
 

@@ -24,30 +24,19 @@ step() { echo "==> $*"; }
 cd "$(dirname "$0")/.."
 
 step "Checking the tree"
+# Build and sign with the dependencies pinned in this repository.
+export GOWORK=off
+module="$(go mod edit -print go.mod)" || die "could not read go.mod"
+if grep -q '^replace ' <<<"$module"; then
+    die "go.mod contains a replace directive. Pin the module version and remove the directive before deploying."
+fi
+
 # Everything that goes into the bundle must be committed, also new files.
 if [[ -n "$(git status --porcelain -- cmd internal web dev deploy Makefile go.mod go.sum)" ]]; then
     die "commit or stash your changes first; the bundle must match a commit"
 fi
 VERSION="$(git describe --tags --exact-match HEAD 2>/dev/null || true)"
 [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "tag this commit with a newer version first, like: git tag -a v0.1.0 -m v0.1.0"
-
-step "Checking the music library"
-# A missing companion checkout must not quietly ship a bundle without the
-# library. NO_MUSIC_LIBRARY=1 ships the Music worker alone on purpose.
-music_rev="$(sed -n 's/^MUSIC_LIBRARY_REV := //p' Makefile)"
-# Run through make, the Makefile sets MUSIC_LIBRARY_DIR. Run alone, look beside.
-if [[ -z "${MUSIC_LIBRARY_DIR+set}" && -d ../iglo-music ]]; then
-    MUSIC_LIBRARY_DIR=../iglo-music
-fi
-MUSIC_LIBRARY_DIR="${MUSIC_LIBRARY_DIR:-}"
-if [[ -n "${NO_MUSIC_LIBRARY:-}" ]]; then
-    echo "deploy: skipping the music library, so Music runs only its worker." >&2
-    MUSIC_LIBRARY_DIR=
-elif [[ -z "$MUSIC_LIBRARY_DIR" ]]; then
-    die "no iglo-music checkout beside this repository; set MUSIC_LIBRARY_DIR, or NO_MUSIC_LIBRARY=1 to deploy without the music library"
-elif ! git -C "$MUSIC_LIBRARY_DIR" cat-file -e "$music_rev^{commit}" 2>/dev/null; then
-    die "iglo-music has no commit $music_rev; run git fetch in $MUSIC_LIBRARY_DIR"
-fi
 
 step "Running the checks of AGENTS.md"
 make web
@@ -60,7 +49,7 @@ git ls-files '*.sh' | while read -r script; do bash -n "$script"; done
 make shellcheck
 
 step "Building $VERSION"
-make bundle VERSION="$VERSION" MUSIC_LIBRARY_DIR="$MUSIC_LIBRARY_DIR"
+make bundle VERSION="$VERSION"
 BUNDLE="dist/iglo-$VERSION-linux-amd64.tar.gz"
 [[ -f "$BUNDLE" ]] || die "make bundle made no $BUNDLE"
 

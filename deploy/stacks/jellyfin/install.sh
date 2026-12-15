@@ -31,7 +31,7 @@ JELLYFIN_API_KEY=""
 # HOME_VIDEOS_FOLDER is where Import publishes on the Videos share.
 HOME_VIDEOS_FOLDER="home-videos"
 # The Music app publishes songs and music videos in these folders of the
-# Music share (internal/music).
+# Music share.
 MUSIC_AUDIO_FOLDER="audio"
 MUSIC_VIDEOS_FOLDER="videos"
 GPU=""

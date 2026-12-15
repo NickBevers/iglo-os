@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"iglo/internal/music"
+	"github.com/NickBevers/iglo-music/downloader"
 )
 
 func addMusicRoutes(mux *http.ServeMux) error {
@@ -20,7 +20,7 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		return err
 	}
 	library, _ = filepath.EvalSymlinks(library)
-	worker, err := music.New(statePath("music-worker"), library)
+	worker, err := downloader.New(statePath("music-worker"), library)
 	if err != nil {
 		return err
 	}
@@ -31,23 +31,23 @@ func addMusicRoutes(mux *http.ServeMux) error {
 	worker.MountOK = func() bool { return true }
 	worker.VPN = func() (string, error) {
 		if _, err := os.Stat(statePath("media-installed")); os.IsNotExist(err) {
-			return "", music.ErrNoVPN
+			return "", downloader.ErrNoVPN
 		}
 		if _, err := os.Stat(statePath("music-vpn-down")); err == nil {
-			return "", music.ErrVPNDown
+			return "", downloader.ErrVPNDown
 		}
 		return "mock-proxy", nil
 	}
-	worker.Execute = func(ctx context.Context, in music.Input, stage, proxy string) error {
+	worker.Execute = func(ctx context.Context, in downloader.Input, stage, proxy string) error {
 		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
-			return music.BlockedError("The site refused the request (HTTP 403)")
+			return downloader.BlockedError("The site refused the request (HTTP 403)")
 		}
 		ext := ".m4a"
 		if in.Video {
 			ext = ".mp4"
 		}
 		names := []string{"clip"}
-		if music.IsAlbum(in.URL) {
+		if downloader.IsAlbum(in.URL) {
 			names = []string{"001", "002"}
 		}
 		link, _ := url.Parse(in.URL)
@@ -56,24 +56,24 @@ func addMusicRoutes(mux *http.ServeMux) error {
 			title = "Live at the Harbour"
 		}
 		for i, name := range names {
-			update := music.TrackUpdate{Index: i + 1, Count: len(names), Title: title, Artist: "Example Artist"}
+			update := downloader.TrackUpdate{Index: i + 1, Count: len(names), Title: title, Artist: "Example Artist"}
 			if len(names) > 1 {
 				update.Album = title
 				update.Track = []string{"First Light", "Balancing Act"}[i]
 			}
-			music.ReportTrack(ctx, update)
+			downloader.ReportTrack(ctx, update)
 			for percent := 20; percent <= 80; percent += 20 {
 				select {
 				case <-ctx.Done():
 					return ctx.Err()
 				case <-time.After(1500 * time.Millisecond):
 				}
-				music.ReportTrack(ctx, music.TrackUpdate{Index: i + 1, Percent: percent})
+				downloader.ReportTrack(ctx, downloader.TrackUpdate{Index: i + 1, Percent: percent})
 			}
 			if err := os.WriteFile(filepath.Join(stage, name+ext), []byte("Development media fixture"), 0600); err != nil {
 				return err
 			}
-			music.ReportTrack(ctx, music.TrackUpdate{Index: i + 1, Done: true})
+			downloader.ReportTrack(ctx, downloader.TrackUpdate{Index: i + 1, Done: true})
 		}
 		return nil
 	}

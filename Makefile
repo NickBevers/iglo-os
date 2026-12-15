@@ -4,8 +4,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GO_PKGS := ./cmd/... ./internal/... ./dev/... ./web
 BUNDLE := dist/iglo-$(VERSION)-linux-amd64
 REMOTE_MODULE := github.com/NickBevers/iglo-remote
-MUSIC_LIBRARY_DIR ?= $(wildcard ../iglo-music)
-MUSIC_LIBRARY_REV := d3c45319c11c6b3584c241bd7685c98f2f6927cc
+MUSIC_MODULE := github.com/NickBevers/iglo-music
 
 .PHONY: web build bundle music-library encoder test dev dev-code dev-api dev-web shellcheck deploy demo
 
@@ -13,44 +12,26 @@ web:
 	cd web && npm ci && npm run build
 
 build: web
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/iglo ./cmd/iglo
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/iglo-agent ./cmd/iglo-agent
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/arr/iglo-arr ./cmd/iglo-arr
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/jellyfin/iglo-jellyfin ./cmd/iglo-jellyfin
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/music/iglo-music ./cmd/iglo-music
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/video/iglo-video ./cmd/iglo-video
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/inbox/iglo-videotools $(REMOTE_MODULE)/cmd/iglo-videotools
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/iglo ./cmd/iglo
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/iglo-agent ./cmd/iglo-agent
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/arr/iglo-arr ./cmd/iglo-arr
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/jellyfin/iglo-jellyfin ./cmd/iglo-jellyfin
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/music/iglo-music $(MUSIC_MODULE)/cmd/iglo-music
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/video/iglo-video ./cmd/iglo-video
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BUNDLE)/stacks/inbox/iglo-videotools $(REMOTE_MODULE)/cmd/iglo-videotools
 
 # Package the PC binary and its user unit from the same module release.
 encoder:
 	@set -eu; \
-	version=$$(go list -m -f '{{.Version}}' $(REMOTE_MODULE)); \
+	version=$$(GOWORK=off go list -m -f '{{.Version}}' $(REMOTE_MODULE)); \
 	output="dist/iglo-encoder-$$version-linux-amd64"; \
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$$version" -o "$$output/iglo-encoder" $(REMOTE_MODULE)/cmd/iglo-encoder; \
-	module=$$(go list -m -f '{{.Dir}}' $(REMOTE_MODULE)); \
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$$version" -o "$$output/iglo-encoder" $(REMOTE_MODULE)/cmd/iglo-encoder; \
+	module=$$(GOWORK=off go list -m -f '{{.Dir}}' $(REMOTE_MODULE)); \
 	install -m 0644 "$$module/deploy/encoder/iglo-encoder.service" "$$output/"
 
-# Build the pinned source from a local checkout. Public builds need no private
-# Git credentials when they omit the companion checkout.
 music-library:
-	@set -eu; \
-	output="$(abspath $(BUNDLE))/stacks/music"; \
-	if [ -z "$(MUSIC_LIBRARY_DIR)" ]; then \
-		rm -f "$$output/iglo-music-library" "$$output/iglo-music-library.service"; \
-		echo "No iglo-music checkout. Bundling the Music worker only." >&2; \
-		exit 0; \
-	fi; \
-	scratch=$$(mktemp -d); \
-	trap 'rm -rf "$$scratch"' EXIT; \
-	git -C "$(MUSIC_LIBRARY_DIR)" archive "$(MUSIC_LIBRARY_REV)" -o "$$scratch/source.tar" || { \
-		echo "Fetch iglo-music commit $(MUSIC_LIBRARY_REV) into MUSIC_LIBRARY_DIR." >&2; \
-		exit 1; \
-	}; \
-	tar -xf "$$scratch/source.tar" -C "$$scratch"; \
-	(cd "$$scratch" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$$scratch/iglo-music-library" ./cmd/iglo-music-library); \
-	mkdir -p "$$output"; \
-	install -m 0755 "$$scratch/iglo-music-library" "$$output/"; \
-	install -m 0644 deploy/stacks/music/iglo-music-library.service "$$output/"
+	GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o $(BUNDLE)/stacks/music/iglo-music-library $(MUSIC_MODULE)/cmd/iglo-music-library
+	install -m 0644 deploy/stacks/music/iglo-music-library.service $(BUNDLE)/stacks/music/
 
 bundle: build music-library
 	echo "$(VERSION)" >$(BUNDLE)/VERSION
@@ -88,7 +69,7 @@ bundle: build music-library
 # deploy checks, builds, signs and installs the tagged commit on your host:
 # make deploy HOST=root@pve. See docs/development.md.
 deploy:
-	MUSIC_LIBRARY_DIR="$(MUSIC_LIBRARY_DIR)" NO_MUSIC_LIBRARY="$(NO_MUSIC_LIBRARY)" deploy/deploy.sh "$(HOST)"
+	deploy/deploy.sh "$(HOST)"
 
 # demo builds the fake-data demo on this machine and uploads only the result,
 # so Vercel never builds anything. Run it from a clean main, from the repo root.
