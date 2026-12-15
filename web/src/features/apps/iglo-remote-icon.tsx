@@ -1,0 +1,15 @@
+// The Iglo Remote app icon, from docs/logo/iglo-remote-icon.svg in
+// github.com/NickBevers/iglo-remote. Video tools runs that repository's worker.
+export function IgloRemoteIcon({ className }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 108 108" className={className} aria-hidden="true">
+            <rect width="108" height="108" rx="16" fill="#17150F" />
+            <path
+                fill="#EAC67E"
+                d="M25,71L25,56C25,40 38,27 54,27C70,27 83,40 83,56L83,71L64,71L64,57C64,51.5 59.5,47 54,47C48.5,47 44,51.5 44,57L44,71Z"
+            />
+            <rect x="48.5" y="58" width="11" height="22" rx="5.5" fill="#F2F4F7" />
+            <circle cx="54" cy="63.6" r="2.6" fill="#17150F" />
+        </svg>
+    )
+}
