@@ -17,6 +17,7 @@ import { AppActions } from './app-actions'
 import { HeadscaleDetails } from './headscale-details'
 import { PhotosBackupDetails } from './photos-backup'
 import { InstallDialog } from './install-dialog'
+import { IgloRemoteIcon } from './iglo-remote-icon'
 
 // On a phone, the buttons go below the description, so the text keeps its width.
 const actionClass =
@@ -96,6 +97,7 @@ function AppCard({ app, defaults }: { app: CatalogApp; defaults: Apps['defaults'
         <Card>
             <CardHeader className="max-sm:has-data-[slot=card-action]:grid-cols-1">
                 <CardTitle className="flex flex-wrap items-center gap-2">
+                    {app.id === 'inbox' && <IgloRemoteIcon className="size-6 shrink-0" />}
                     {app.name}
                     {app.planned && <Badge variant="outline">Integration planned</Badge>}
                     {app.stats?.sample && <Badge variant="outline">Sample data</Badge>}
