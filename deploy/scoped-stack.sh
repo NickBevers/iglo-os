@@ -72,7 +72,10 @@ scoped_cleanup() {
     if ((code != 0)) && [[ -n "$CREATED_CT" ]]; then
         log "Installation failed; removing the new container, keeping all NAS files"
         pct stop "$CREATED_CT" >/dev/null 2>&1 || true
-        if pct destroy "$CREATED_CT" --purge; then remove_binding_dependencies "$CREATED_CT"; fi
+        if pct destroy "$CREATED_CT" --purge; then
+            if [[ "$APP" == music ]]; then secrets_remove "$CREATED_CT"; fi
+            remove_binding_dependencies "$CREATED_CT"
+        fi
     fi
     [[ -z "$ANSWERS" ]] || rm -f "$ANSWERS"
     exit "$code"
@@ -139,6 +142,7 @@ scoped_main() {
     if [[ "$MODE" == remove ]]; then
         require_app_container "$CT_ID" "$APP"
         remove_app "$CT_ID" "$APP"
+        if [[ "$APP" == music ]]; then secrets_remove "$CT_ID"; fi
         remove_binding_dependencies "$CT_ID"
         return
     fi
@@ -183,7 +187,13 @@ scoped_main() {
     case "$APP" in
         # The backups run on the host, so Photos only reads the Backups share.
         photos) bind_share "$CT_ID" 0 "$LIBRARY_BINDING" photos rw /data/photos;bind_share "$CT_ID" 1 "$BACKUP_BINDING" backups ro /data/backups;render_device "$CT_ID";;
-        music) bind_share "$CT_ID" 0 "$LIBRARY_BINDING" music rw /data/music;;
+        music)
+            bind_share "$CT_ID" 0 "$LIBRARY_BINDING" music rw /data/music
+            if library_bundled; then
+                library_token
+                secrets_attach "$CT_ID" 1
+            fi
+            ;;
         inbox) bind_share "$CT_ID" 0 "$LIBRARY_BINDING" inbox ro /data/inbox;bind_share "$CT_ID" 1 "$OUTPUT_BINDING" videos rw /data/videos;render_device "$CT_ID";;
         gaming) bind_share "$CT_ID" 0 "$LIBRARY_BINDING" games ro /data/games;gaming_devices "$CT_ID";;
     esac

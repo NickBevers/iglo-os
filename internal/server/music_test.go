@@ -1,8 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/NickBevers/iglo-music/downloader"
@@ -93,5 +99,50 @@ func TestMusicQueueRoutes(t *testing.T) {
 	}
 	if len(fake.batch.Links) != 1 || !fake.batch.Video || fake.action.Kind != "cancel" {
 		t.Fatal(fake)
+	}
+}
+
+type libraryTokenApps struct {
+	Apps
+	token string
+	calls int
+	err   error
+}
+
+func (a *libraryTokenApps) MusicLibraryToken(context.Context) (string, error) {
+	a.calls++
+	return a.token, a.err
+}
+
+func TestMusicLibraryToken(t *testing.T) {
+	fake := &libraryTokenApps{token: strings.Repeat("12ab", 16)}
+	var logs bytes.Buffer
+	handler := New(Options{Auth: newTestAuth(), Apps: fake, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	fetch := func(cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/api/music/library-token", nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	if w := fetch(nil); w.Code != http.StatusUnauthorized || fake.calls != 0 {
+		t.Fatal("unauthenticated token request")
+	}
+	cookie := loginHandler(t, handler)
+	w := fetch(cookie)
+	var result struct {
+		Token string `json:"token"`
+	}
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Token != fake.token || fake.calls != 1 {
+		t.Fatal("expected an uncached token for the admin")
+	}
+	fake.err = errors.New(fake.token)
+	if w = fetch(cookie); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), fake.token) {
+		t.Fatal("agent error must stay private")
+	}
+	if strings.Contains(logs.String(), fake.token) {
+		t.Fatal("token reached the log")
 	}
 }

@@ -124,3 +124,57 @@ func TestHostStagesStackFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestMusicLibraryTokenSurvivesUpdateAndReinstall(t *testing.T) {
+	source, err := os.ReadFile("../../deploy/stacks/music/install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, ok := strings.Cut(string(source), "library_token() {")
+	if !ok {
+		t.Fatal("missing token setup")
+	}
+	body, _, ok = strings.Cut(body, "\n}\n")
+	if !ok {
+		t.Fatal("incomplete token setup")
+	}
+	// Exercise the real secret helpers with a reversible stand-in for systemd-creds.
+	script := `set -euo pipefail
+source ../../deploy/secrets.sh
+SECRETS_ROOT=$1
+systemd-creds() {
+    case "$1" in
+        encrypt) base64 > "$5";;
+        decrypt) base64 -d < "$3";;
+        *) exit 1;;
+    esac
+}
+library_token() {
+` + body + `
+}
+CT_ID=130
+library_token
+original=$(secret_get 130 run music_library_token)
+[[ "$original" =~ ^[a-f0-9]{64}$ ]]
+library_token
+[[ "$(secret_get 130 run music_library_token)" == "$original" ]]
+CT_ID=180
+library_token
+[[ "$(secret_get 180 run music_library_token)" == "$original" ]]
+`
+	if output, err := exec.Command("bash", "-c", script, "music", t.TempDir()).CombinedOutput(); err != nil || len(output) != 0 {
+		t.Fatalf("token setup failed or printed output: %v", err)
+	}
+}
+
+func TestMusicLibraryUnit(t *testing.T) {
+	unit, err := os.ReadFile("../../deploy/stacks/music/iglo-music-library.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"User=iglo-music", "LoadCredential=music_library_token:/mnt/iglo-secrets/music_library_token", "-token-file %d/music_library_token", "ReadWritePaths=/data/music/audio", "IPAddressDeny=any", "IPAddressAllow=localhost 10.0.0.0/8"} {
+		if !strings.Contains(string(unit), want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+}

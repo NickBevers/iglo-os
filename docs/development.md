@@ -93,10 +93,21 @@ Release changes in iglo-music first, then update the pin here.
 
 After upgrading Iglo-OS, choose **Update** on the Music app to install both
 services in an existing Music container. New installs start both services.
-Point the Pi player at the Music container on port 8792 with the fingerprint
-below, or use plain HTTP on port 8790. Keep the library ports on a trusted
-network. If you configure a library token, give it to the Pi player.
-The worker only listens on loopback port 8788.
+Use HTTPS on port 8792 with the fingerprint below. HTTP on port 8790
+sends the token in clear text. Both ports require a bearer token for every
+request. The manager talks to the worker on loopback port 8788 through the
+agent. Neither calls the library. Checked the token flags, authentication
+and upload path in iglo-music `0240380f54b9` on 15 December 2026.
+
+The installer generates 32 random bytes as hex once. The sealed host
+credential `/etc/iglo/credentials/host/music_library_token.cred` survives
+removal. Updates and reinstalls never replace it. The host unseals the
+guest copy at `/run/iglo/secrets/<id>/music_library_token`. The agent reads
+it only when an admin chooses [Show under Library token](workers.md#library-token).
+The guest sees it at `/mnt/iglo-secrets/music_library_token` as root only.
+systemd uses `LoadCredential` to give the library a private file in RAM
+at `/run/credentials/iglo-music-library.service/music_library_token`.
+The unit passes this path with `-token-file`.
 
 The library serves HTTPS on port 8792 with its own key. The Android app
 only uses this port, and the Pi player uses it when it has a fingerprint. To
@@ -106,8 +117,9 @@ read the fingerprint, run this in the Music container:
 runuser -u iglo-music -- iglo-music-library -fingerprint -data /var/lib/iglo-music-library
 ```
 
-The key lives in the service's state folder and survives updates. The service
-only accepts home network addresses, so a phone on Tailscale is refused.
+The key lives in the service's state folder and survives updates. Every
+request needs the library token, and only private networks reach the port.
+The token is the real lock: the network limit is a second layer.
 
 ## Deploy to your server
 

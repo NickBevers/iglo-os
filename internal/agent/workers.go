@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -112,6 +114,22 @@ func RegisterWorkers(mux *http.ServeMux) {
 }
 
 func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
+	mux.HandleFunc("GET /v1/music/{vmid}/library-token", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		id, _ := strconv.Atoi(r.PathValue("vmid"))
+		if err := workerGuest(r.Context(), MusicApp, id); err != nil {
+			http.Error(w, "Music container unavailable", http.StatusBadGateway)
+			return
+		}
+		raw, err := os.ReadFile(filepath.Join("/run/iglo/secrets", strconv.Itoa(id), "music_library_token"))
+		token := strings.TrimSpace(string(raw))
+		if err != nil || len(token) < 16 {
+			http.Error(w, "Music library token unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(token)
+	})
 	mux.HandleFunc("GET /v1/music/{vmid}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("vmid"))
 		view, err := readMusicJobs(r.Context(), id)
@@ -261,6 +279,12 @@ func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
 		w.WriteHeader(204)
 	})
 }
+func (c *Client) MusicLibraryToken(ctx context.Context, vmid int) (string, error) {
+	var token string
+	err := c.do(ctx, http.MethodGet, "/v1/music/"+strconv.Itoa(vmid)+"/library-token", nil, &token)
+	return token, err
+}
+
 func (c *Client) MusicJobs(ctx context.Context, vmid int) (downloader.View, error) {
 	var v downloader.View
 	err := c.do(ctx, http.MethodGet, "/v1/music/"+strconv.Itoa(vmid), nil, &v)

@@ -5,7 +5,8 @@ Wants=network-online.target
 RequiresMountsFor=/data/music
 
 [Service]
-ExecStart=/usr/local/bin/iglo-music-library -library /data/music/audio -playlists /data/music/playlists -data /var/lib/iglo-music-library -listen :8790 -listen-tls :8792
+LoadCredential=music_library_token:/mnt/iglo-secrets/music_library_token
+ExecStart=/usr/local/bin/iglo-music-library -library /data/music/audio -playlists /data/music/playlists -data /var/lib/iglo-music-library -listen :8790 -listen-tls :8792 -token-file %d/music_library_token
 User=iglo-music
 Group=iglo-music
 StateDirectory=iglo-music-library
@@ -20,7 +21,7 @@ MemoryMax=256M
 Environment=GOMEMLIMIT=200MiB
 # Each stream or probe adds an FFmpeg process, and a stalled SMB read holds a thread.
 TasksMax=128
-# No token by default, so only the home network may reach the port.
+# Every request needs the token. Only the home network may reach the port as well.
 IPAddressDeny=any
 IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10
 NoNewPrivileges=true
@@ -28,7 +29,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadOnlyPaths=/data/music
-ReadWritePaths=/data/music/playlists
+ReadWritePaths=/data/music/audio /data/music/playlists
 UMask=0002
 
 [Install]
