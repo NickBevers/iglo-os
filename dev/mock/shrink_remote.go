@@ -16,6 +16,8 @@ import (
 
 	"iglo/internal/encoder"
 	"iglo/internal/shrink"
+	"iglo/pkg/encode"
+	"iglo/pkg/remoteproto"
 )
 
 // mockUHDMarker marks a fake 4K result, so the fake probe sees its size like
@@ -93,8 +95,8 @@ func (f *fakeEncoder) pair(code string) {
 			return true, "idle (mock)"
 		},
 		GPUBusy: func(context.Context) (bool, string) { return false, "mock" },
-		Probe:   func(context.Context, string) (shrink.Probe, error) { return shrink.Probe{}, nil },
-		Encode: func(ctx context.Context, job shrink.RemoteJob, _ shrink.Probe, _, out string, progress func(float64)) error {
+		Probe:   func(context.Context, string) (encode.Probe, error) { return encode.Probe{}, nil },
+		Encode: func(ctx context.Context, job remoteproto.RemoteJob, _ encode.Probe, _, out string, progress func(float64)) error {
 			for i := 1; i <= 8; i++ {
 				select {
 				case <-ctx.Done():
@@ -104,7 +106,7 @@ func (f *fakeEncoder) pair(code string) {
 				}
 			}
 			marker := mockUHDMarker
-			if job.Profile == shrink.Upscale {
+			if job.Profile == encode.Upscale {
 				marker = mockUpscaleMarker
 			}
 			if err := os.WriteFile(out, []byte(marker), 0o600); err != nil {

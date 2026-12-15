@@ -18,6 +18,8 @@ import (
 	"iglo/internal/encoder"
 )
 
+var version = "dev"
+
 const usage = `usage:
   iglo-encoder setup                         download the pinned FFmpeg
   iglo-encoder pair -url URL -fingerprint HEX -code CODE [-name NAME]
@@ -113,13 +115,15 @@ func run(ctx context.Context, paths encoder.Paths) error {
 		return err
 	}
 	ffmpeg := encoder.FFmpeg{Dir: paths.FFmpeg}
-	version, err := ffmpeg.Version(ctx)
+	ffmpegVersion, err := ffmpeg.Version(ctx)
 	if err != nil {
 		return fmt.Errorf("the pinned FFmpeg is missing, run iglo-encoder setup: %w", err)
 	}
 	logger := log.New(os.Stderr, "", 0)
-	logger.Printf("iglo-encoder: %s, %s, working for %s", config.Name, version, config.URL)
-	runner := encoder.NewRunner(encoder.NewClient(config.URL, config.Fingerprint, config.Token), ffmpeg, paths.Work, logger.Printf)
+	logger.Printf("iglo-encoder: %s, %s, working for %s", config.Name, ffmpegVersion, config.URL)
+	client := encoder.NewClient(config.URL, config.Fingerprint, config.Token)
+	client.Version = version
+	runner := encoder.NewRunner(client, ffmpeg, paths.Work, logger.Printf)
 	runner.Idle = config.Idle()
 	runner.Run(ctx)
 	return nil

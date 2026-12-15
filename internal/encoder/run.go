@@ -11,7 +11,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iglo/internal/shrink"
+	"iglo/pkg/encode"
+	"iglo/pkg/remoteproto"
 )
 
 var (
@@ -30,8 +31,8 @@ type Runner struct {
 	// OtherGPUWork replaces GPUBusy during an upscale, which loads the GPU
 	// itself. Without it, an upscale doesn't step aside for other GPU work.
 	OtherGPUWork func(context.Context) (bool, string)
-	Probe        func(context.Context, string) (shrink.Probe, error)
-	Encode       func(context.Context, shrink.RemoteJob, shrink.Probe, string, string, func(float64)) error
+	Probe        func(context.Context, string) (encode.Probe, error)
+	Encode       func(context.Context, remoteproto.RemoteJob, encode.Probe, string, string, func(float64)) error
 	Work         string
 	Logf         func(string, ...any)
 	// Poll is the wait between lease attempts, Check how often the user and
@@ -141,7 +142,7 @@ func (r *Runner) dropOthers(id string) {
 }
 
 // Job runs one lease to its end: done, failed, given back or lost.
-func (r *Runner) Job(parent context.Context, job shrink.RemoteJob) {
+func (r *Runner) Job(parent context.Context, job remoteproto.RemoteJob) {
 	r.Logf("job %s: %s (%s, %s, %.1f GB)", job.ID, job.Name, job.Kind, job.Profile, float64(job.SourceBytes)/1e9)
 	dir := filepath.Join(r.Work, job.ID)
 	source, out := filepath.Join(dir, "source.mkv"), filepath.Join(dir, "result.mkv")
@@ -183,14 +184,14 @@ func isTransfer(err error) bool {
 	return errors.As(err, &t)
 }
 
-func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, out string) error {
+func (r *Runner) run(parent context.Context, job remoteproto.RemoteJob, dir, source, out string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	// The source and a result of at most its size, plus room to spare. An
 	// upscale result may be twice the source.
 	need := uint64(job.SourceBytes)*2 + 2<<30
-	if job.Profile == shrink.Upscale {
+	if job.Profile == encode.Upscale {
 		need = uint64(job.SourceBytes)*3 + 2<<30
 	}
 	if free, err := r.Free(r.Work); err == nil && free < need {
@@ -223,7 +224,7 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 				// itself barely loads it: NVENC is a separate chip, and the
 				// GPU stayed near 3% during encodes on an RTX 4070.
 				busyCheck := r.GPUBusy
-				if job.Profile == shrink.Upscale {
+				if job.Profile == encode.Upscale {
 					busyCheck = r.OtherGPUWork
 				}
 				if busyCheck == nil {
@@ -280,8 +281,8 @@ func (r *Runner) run(parent context.Context, job shrink.RemoteJob, dir, source, 
 	}
 	// The worker refuses a shrink that is not 10% smaller and an upscale over
 	// twice the source: say so instead of uploading it.
-	if err := shrink.CheckSizeFor(job.Profile, job.SourceBytes, info.Size()); err != nil {
-		if job.Profile == shrink.Upscale {
+	if err := encode.CheckSizeFor(job.Profile, job.SourceBytes, info.Size()); err != nil {
+		if job.Profile == encode.Upscale {
 			return err
 		}
 		return errNotSmall

@@ -467,12 +467,12 @@ func (s *Service) scan(ctx context.Context, prefix string) error {
 			c, ok := s.state.Cache[rel]
 			s.mu.Unlock()
 			matches := c.identity().matches(info)
-			durable := c.Done || c.Profile == Upscale || c.Probe.hasUpscaleTag()
+			durable := c.Done || c.Profile == Upscale || c.Probe.HasUpscaleTag()
 			if durable {
 				matches = c.identity().matchesResult(info)
 			}
 			// PQ probes cached before the HDR10+ check are probed once more.
-			if !ok || !matches || (!durable && (!c.Modified.Equal(info.ModTime()) || c.Probe.needsFrameCheck())) {
+			if !ok || !matches || (!durable && (!c.Modified.Equal(info.ModTime()) || c.Probe.NeedsFrameCheck())) {
 				s.probeMu.Lock()
 				probe, err := s.Inspect(ctx, f)
 				s.probeMu.Unlock()
@@ -642,7 +642,7 @@ func (s *Service) Submit(in Input) ([]Job, error) {
 		c, cached := s.state.Cache[p]
 		eligible := (in.Profile == Upscale && f.Upscalable) || (in.Profile != Upscale && f.Status == "ready")
 		matches := c.identity().matches(info)
-		if c.Done || c.Profile == Upscale || c.Probe.hasUpscaleTag() {
+		if c.Done || c.Profile == Upscale || c.Probe.HasUpscaleTag() {
 			matches = c.identity().matchesResult(info)
 		}
 		if !matches && (cached || eligible) {
@@ -1034,7 +1034,7 @@ func (s *Service) process(ctx context.Context, j Job, l *lease) (int64, error) {
 		return fail(errors.New("source is already an upscale result"))
 	}
 	video, err := probe.Video()
-	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.needsFrameCheck() || (video.UHD() && j.Encoder == "") || (j.Profile == Upscale && (l == nil || !video.Upscalable())) || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
+	if err != nil || probe.UnsupportedReason() != "" || video.DolbyVision() || probe.HDR10Plus || probe.NeedsFrameCheck() || (video.UHD() && j.Encoder == "") || (j.Profile == Upscale && (l == nil || !video.Upscalable())) || before.Size() < 300000000 || time.Since(before.ModTime()) < 30*time.Minute || strings.ToLower(filepath.Ext(j.Path)) != ".mkv" {
 		return fail(errors.New("source is no longer ready"))
 	}
 	kind := strings.Split(j.Path, "/")[0]

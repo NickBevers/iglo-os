@@ -8,6 +8,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"iglo/pkg/encode"
 )
 
 // The persisted version lets an updated backfill run once.
@@ -31,7 +33,7 @@ func completedJobs(jobs []Job) map[string]Job {
 }
 
 func (c cached) knownUpscale(completed Job) bool {
-	if c.Probe.hasUpscaleTag() || c.Profile == Upscale {
+	if c.Probe.HasUpscaleTag() || c.Profile == Upscale {
 		return true
 	}
 	return c.Profile == "" && completed.Profile == Upscale && !completed.FinishedAt.IsZero() &&
@@ -105,7 +107,7 @@ func (s *Service) UpscaleBackfill(ctx context.Context) (UpscaleBackfill, error) 
 			// Shrink converts these tracks to Opus. A verified 4K done file
 			// retaining lossless audio can only be an upscale.
 			confirmed = slices.ContainsFunc(current.Probe.Streams, func(stream Stream) bool {
-				return stream.Type == "audio" && lossless(stream)
+				return stream.Type == "audio" && encode.Lossless(stream)
 			})
 		}
 		if !confirmed {

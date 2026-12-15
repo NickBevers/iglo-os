@@ -29,12 +29,16 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 
 	"golang.org/x/sys/unix"
+
+	"iglo/pkg/encode"
+	"iglo/pkg/remoteproto"
 )
 
 const (
@@ -64,6 +68,8 @@ type pairedEncoder struct {
 	Name      string    `json:"name"`
 	TokenHash string    `json:"tokenHash"`
 	PairedAt  time.Time `json:"pairedAt"`
+	Protocol  int       `json:"protocol,omitempty"`
+	Version   string    `json:"version,omitempty"`
 }
 
 type pendingPairing struct {
@@ -91,14 +97,7 @@ type Pairing struct {
 	Port        int       `json:"port"`
 }
 
-// RemoteJob is what the encoder gets with a lease.
-type RemoteJob struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Profile     string `json:"profile"`
-	SourceBytes int64  `json:"sourceBytes"`
-}
+type RemoteJob = remoteproto.RemoteJob
 
 type lease struct {
 	job      Job
@@ -308,41 +307,97 @@ func (s *Service) RunLocal(id string) error {
 }
 
 // authorized checks the encoder's bearer token.
-func (s *Service) authorized(r *http.Request) bool {
+func (s *Service) authorized(r *http.Request) *pairedEncoder {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
-		return false
+		return nil
 	}
 	hash := sha256.Sum256([]byte(token))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state.Encoder == nil {
-		return false
+		return nil
 	}
 	want, err := hex.DecodeString(s.state.Encoder.TokenHash)
 	if err != nil || subtle.ConstantTimeCompare(hash[:], want) != 1 {
-		return false
+		return nil
 	}
 	s.lastSeen = s.now()
-	return true
+	return s.state.Encoder
 }
 
-// Lease gives the encoder the first waiting remote job. It holds one lease
-// at a time, and none while the queue is paused.
-func (s *Service) Lease() (RemoteJob, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.lease != nil || s.state.Paused {
+type capabilities struct {
+	protocol int
+	version  string
+	profiles map[string]bool
+}
+
+func leaseCapabilities(h http.Header) (capabilities, error) {
+	protocols := h.Values(remoteproto.HeaderProtocol)
+	profiles := h.Values(remoteproto.HeaderProfiles)
+	versions := h.Values(remoteproto.HeaderVersion)
+	if len(protocols) == 0 && len(profiles) == 0 && len(versions) == 0 {
+		// Keep the legacy list fixed when a future encoder adds a profile.
+		return capabilities{profiles: map[string]bool{encode.Standard: true, encode.High: true, encode.Upscale: true}}, nil
+	}
+	n, err := strconv.Atoi(h.Get(remoteproto.HeaderProtocol))
+	if len(protocols) != 1 || err != nil || n < 1 {
+		return capabilities{}, errors.New("give one positive encoder protocol number")
+	}
+	if n > remoteproto.ProtocolVersion {
+		return capabilities{}, fmt.Errorf("encoder protocol %d is too new for this worker (maximum %d). Update Video tools", n, remoteproto.ProtocolVersion)
+	}
+	if len(versions) > 1 {
+		return capabilities{}, errors.New("give at most one encoder version")
+	}
+	version := h.Get(remoteproto.HeaderVersion)
+	if len(version) > 256 || strings.ContainsFunc(version, unicode.IsControl) {
+		return capabilities{}, errors.New("invalid encoder version")
+	}
+	c := capabilities{protocol: n, version: version, profiles: make(map[string]bool)}
+	for _, list := range profiles {
+		for profile := range strings.SplitSeq(list, ",") {
+			if p := strings.TrimSpace(profile); ValidProfile(p) {
+				c.profiles[p] = true
+			}
+		}
+	}
+	if len(c.profiles) == 0 {
+		return capabilities{}, errors.New("give at least one known encoder profile")
+	}
+	return c, nil
+}
+
+func (s *Service) leaseLocked(paired *pairedEncoder, c capabilities) (RemoteJob, bool, error) {
+	// Pairing can change between authentication and taking the queue lock.
+	if paired == nil || paired != s.state.Encoder {
+		return RemoteJob{}, false, ErrNoEncoder
+	}
+	i := -1
+	if s.lease == nil && !s.state.Paused {
+		i = slices.IndexFunc(s.state.Jobs, func(j Job) bool {
+			return j.State == "queued" && j.Encoder == "remote" && c.profiles[j.Profile]
+		})
+	}
+	changed := paired.Protocol != c.protocol || paired.Version != c.version
+	if i < 0 && !changed {
 		return RemoteJob{}, false, nil
 	}
-	i := slices.IndexFunc(s.state.Jobs, func(j Job) bool { return j.State == "queued" && j.Encoder == "remote" })
+	// Save a new build even on an empty queue, but only once per change.
+	oldProtocol, oldVersion := paired.Protocol, paired.Version
+	paired.Protocol, paired.Version = c.protocol, c.version
+	if i >= 0 {
+		s.state.Jobs[i].State = "running"
+	}
+	if err := s.save(); err != nil {
+		paired.Protocol, paired.Version = oldProtocol, oldVersion
+		if i >= 0 {
+			s.state.Jobs[i].State = "queued"
+		}
+		return RemoteJob{}, false, err
+	}
 	if i < 0 {
 		return RemoteJob{}, false, nil
-	}
-	s.state.Jobs[i].State = "running"
-	if err := s.save(); err != nil {
-		s.state.Jobs[i].State = "queued"
-		return RemoteJob{}, false, err
 	}
 	job := s.state.Jobs[i]
 	parent := s.runCtx
@@ -534,11 +589,8 @@ func (s *Service) RemoteHandler() http.Handler {
 		w.WriteHeader(code)
 		json.NewEncoder(w).Encode(v)
 	}
-	mux.HandleFunc("POST /remote/pair", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Code string `json:"code"`
-			Name string `json:"name"`
-		}
+	mux.HandleFunc("POST "+remoteproto.PairPath, func(w http.ResponseWriter, r *http.Request) {
+		var in remoteproto.PairRequest
 		if s.readSmall(w, r, 1024, &in) != nil {
 			http.Error(w, "give code and name", 400)
 			return
@@ -552,20 +604,30 @@ func (s *Service) RemoteHandler() http.Handler {
 			http.Error(w, err.Error(), 403)
 			return
 		}
-		writeJSON(w, 200, map[string]string{"token": token})
+		writeJSON(w, 200, remoteproto.PairResponse{Token: token})
 	})
-	auth := func(next func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
+	auth := func(next func(http.ResponseWriter, *http.Request, *pairedEncoder)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !s.authorized(r) {
+			paired := s.authorized(r)
+			if paired == nil {
 				http.Error(w, "not paired", 401)
 				return
 			}
-			next(w, r)
+			next(w, r, paired)
 		}
 	}
-	mux.HandleFunc("POST /remote/lease", auth(func(w http.ResponseWriter, r *http.Request) {
-		job, ok, err := s.Lease()
+	mux.HandleFunc("POST "+remoteproto.LeasePath, auth(func(w http.ResponseWriter, r *http.Request, paired *pairedEncoder) {
+		c, err := leaseCapabilities(r.Header)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		s.mu.Lock()
+		job, ok, err := s.leaseLocked(paired, c)
+		s.mu.Unlock()
 		switch {
+		case errors.Is(err, ErrNoEncoder):
+			http.Error(w, "not paired", 401)
 		case err != nil:
 			http.Error(w, err.Error(), 500)
 		case !ok:
@@ -575,7 +637,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		}
 	}))
 	leased := func(next func(http.ResponseWriter, *http.Request, *lease)) http.HandlerFunc {
-		return auth(func(w http.ResponseWriter, r *http.Request) {
+		return auth(func(w http.ResponseWriter, r *http.Request, _ *pairedEncoder) {
 			id := r.PathValue("id")
 			if !validID(id) {
 				http.Error(w, "invalid job", 400)
@@ -589,7 +651,7 @@ func (s *Service) RemoteHandler() http.Handler {
 			next(w, r, l)
 		})
 	}
-	mux.HandleFunc("GET /remote/jobs/{id}/source", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
+	mux.HandleFunc("GET "+remoteproto.SourcePath, leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
 		l.mu.Lock()
 		section := io.NewSectionReader(l.input, 0, l.size)
 		modified := l.modified
@@ -601,7 +663,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		w.Header().Set("Content-Type", "video/x-matroska")
 		http.ServeContent(w, r, "", modified, &beatingReader{ReadSeeker: section, l: l, extend: extend})
 	}))
-	mux.HandleFunc("PUT /remote/jobs/{id}/result", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
+	mux.HandleFunc("PUT "+remoteproto.ResultPath, leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
 		l.mu.Lock()
 		limit, tooBig := l.limit, l.tooBig
 		l.mu.Unlock()
@@ -628,10 +690,8 @@ func (s *Service) RemoteHandler() http.Handler {
 		}
 		w.WriteHeader(204)
 	}))
-	mux.HandleFunc("POST /remote/jobs/{id}/progress", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
-		var in struct {
-			Progress float64 `json:"progress"`
-		}
+	mux.HandleFunc("POST "+remoteproto.ProgressPath, leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
+		var in remoteproto.ProgressRequest
 		if s.readSmall(w, r, 256, &in) != nil || in.Progress < 0 || in.Progress > 1 {
 			http.Error(w, "give progress from 0 to 1", 400)
 			return
@@ -647,11 +707,8 @@ func (s *Service) RemoteHandler() http.Handler {
 	}))
 	// fail ends a job the encoder can't finish, so it is not offered again
 	// and again. A result that is not 10% smaller counts as not smaller.
-	mux.HandleFunc("POST /remote/jobs/{id}/fail", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
-		var in struct {
-			Error      string `json:"error"`
-			NotSmaller bool   `json:"notSmaller"`
-		}
+	mux.HandleFunc("POST "+remoteproto.FailPath, leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
+		var in remoteproto.FailRequest
 		if s.readSmall(w, r, 2048, &in) != nil {
 			http.Error(w, "give error or notSmaller", 400)
 			return
@@ -681,7 +738,7 @@ func (s *Service) RemoteHandler() http.Handler {
 		l.uploaded <- err
 		w.WriteHeader(204)
 	}))
-	mux.HandleFunc("POST /remote/jobs/{id}/release", leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
+	mux.HandleFunc("POST "+remoteproto.ReleasePath, leased(func(w http.ResponseWriter, r *http.Request, l *lease) {
 		if !l.end(errLeaseReleased) {
 			http.Error(w, "the result is already in", 409)
 			return

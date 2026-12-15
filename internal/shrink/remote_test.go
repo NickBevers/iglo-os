@@ -63,21 +63,7 @@ func newRemoteFixture(t *testing.T) *remoteFixture {
 	clock := &fakeClock{now: time.Now()}
 	s.now = clock.Now
 	s.leaseCheck = 10 * time.Millisecond
-	// End a lease before the temp folders go, so its last save is done.
-	t.Cleanup(func() {
-		deadline := time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			s.mu.Lock()
-			l := s.lease
-			s.mu.Unlock()
-			if l == nil {
-				return
-			}
-			l.cancel(errLeaseReleased)
-			time.Sleep(5 * time.Millisecond)
-		}
-		t.Error("a lease did not end")
-	})
+	cleanupLease(t, s)
 	s.mu.Lock()
 	s.state.Cache = map[string]cached{}
 	s.mu.Unlock()
@@ -106,6 +92,25 @@ func newRemoteFixture(t *testing.T) *remoteFixture {
 		t.Fatalf("paired 4K file: %+v", file)
 	}
 	return f
+}
+
+func cleanupLease(t *testing.T, s *Service) {
+	t.Helper()
+	// End a lease before the temp folders go, so its last save is done.
+	t.Cleanup(func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			s.mu.Lock()
+			l := s.lease
+			s.mu.Unlock()
+			if l == nil {
+				return
+			}
+			l.cancel(errLeaseReleased)
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Error("a lease did not end")
+	})
 }
 
 func (f *remoteFixture) call(t *testing.T, method, path string, body any, out any) int {
