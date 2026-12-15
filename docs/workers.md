@@ -41,6 +41,22 @@ install, connect the share and update Jellyfin from **Apps**. The download
 worker never changes Jellyfin. Finamp connects to Jellyfin.
 See [Jellyfin libraries](jellyfin.md#music-and-home-videos).
 
+### Library token
+
+Every library request needs a token, including uploads. On the first update
+of an older Music guest, the guest restarts to mount its secrets folder.
+
+1. In the Iglo-OS admin, open **Apps** and then **Music**. Under **Library
+   token**, choose **Show**, then **Copy**.
+2. Put the token in a private file readable by the Pi player. Give the player
+   the path with `-library-token-file`. Use [HTTPS with the library fingerprint](development.md#bundle-the-music-library).
+3. Restart the player and pair your phone again through the TV. The Pi gives
+   the phone the token. The TV only talks to the Pi.
+
+The host seals the token in `/etc/iglo/credentials/host/music_library_token.cred`.
+Updates and reinstalls never replace it. The library reads a private copy
+in RAM. Guest backups do not contain it.
+
 ### Download states and VPN
 
 **Queued** jobs wait for the worker, the Music share and permission to

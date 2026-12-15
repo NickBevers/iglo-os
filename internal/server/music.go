@@ -15,6 +15,23 @@ type musicApps interface {
 	PauseMusic(context.Context, bool) error
 }
 
+func (s *server) musicLibraryToken(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	a, ok := s.Apps.(interface {
+		MusicLibraryToken(context.Context) (string, error)
+	})
+	if !ok {
+		writeError(w, 503, "Update Iglo-OS to show the library token.")
+		return
+	}
+	token, err := a.MusicLibraryToken(r.Context())
+	if err != nil || token == "" {
+		writeError(w, 503, "Could not read the library token. Check that Music is up to date and running.")
+		return
+	}
+	writeJSON(w, 200, map[string]string{"token": token})
+}
+
 func (s *server) musicJobs(w http.ResponseWriter, r *http.Request) {
 	a, ok := s.Apps.(musicApps)
 	if !ok {

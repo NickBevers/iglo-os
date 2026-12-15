@@ -4,6 +4,24 @@ set -euo pipefail
 APP=music
 STACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$STACK_DIR/../../scoped-stack.sh"
+# shellcheck source=deploy/secrets.sh
+source "$STACK_DIR/../../secrets.sh"
+
+# Keep the original on the host even when Music gets a new container ID.
+library_token() {
+    if ! host_secret_exists music_library_token; then
+        openssl rand -hex 32 | host_secret_put music_library_token
+    fi
+    if [[ ! -f "$(secret_file "$CT_ID" run music_library_token)" ]]; then
+        host_secret_get music_library_token | secret_put "$CT_ID" run music_library_token
+    fi
+    [[ -s "$(secret_file "$CT_ID" run music_library_token)" ]] || die "Could not seal the Music library token"
+}
+
+library_bundled() {
+    [[ -f "$STACK_DIR/iglo-music-library" && -f "$STACK_DIR/iglo-music-library.service" ]]
+}
+
 install_dependencies() {
     pct exec "$CT_ID" -- bash -euc '
         apt-get update -q
@@ -21,7 +39,18 @@ install_dependencies() {
 }
 # Older bundles and bundles built without the companion only run the worker.
 install_library() {
-    [[ -f "$STACK_DIR/iglo-music-library" && -f "$STACK_DIR/iglo-music-library.service" ]] || return 0
+    library_bundled || return 0
+    if [[ "$MODE" == update ]]; then
+        library_token
+        if secrets_attached "$CT_ID"; then
+            secrets_unlock "$CT_ID"
+        else
+            # Older Music guests need one restart to mount the secrets folder.
+            secrets_attach "$CT_ID" "$(free_mount_index "$CT_ID")"
+            pct reboot "$CT_ID"
+            wait_for_network "$CT_ID"
+        fi
+    fi
     pct exec "$CT_ID" -- bash -euc '
         umask 0002
         runuser -u iglo-music -- mkdir -p /data/music/audio /data/music/playlists
@@ -30,10 +59,10 @@ install_library() {
         systemctl daemon-reload
         systemctl enable iglo-music-library.service
         systemctl restart iglo-music-library.service
-        # A local administrator may have enabled authentication in a drop-in.
+        # The probe sends no token. A 401 means the library is ready.
         for _ in $(seq 1 30); do
             code=$(curl --silent --max-time 2 --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8790/api/status) || code=
-            if [[ "$code" == 200 || "$code" == 401 ]] && systemctl is-active --quiet iglo-music-library.service; then
+            if [[ "$code" == 401 ]] && systemctl is-active --quiet iglo-music-library.service; then
                 exit 0
             fi
             sleep 1

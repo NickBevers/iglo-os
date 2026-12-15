@@ -79,6 +79,10 @@ func addMusicRoutes(mux *http.ServeMux) error {
 	}
 	go worker.Run(context.Background())
 	handler := worker.Handler()
+	mux.HandleFunc("GET /v1/music/{vmid}/library-token", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, strings.Repeat("abcd", 16))
+	})
 	mux.HandleFunc("GET /v1/music/{vmid}", func(w http.ResponseWriter, r *http.Request) { v := worker.Status(); v.Sample = true; writeJSON(w, v) })
 	mux.HandleFunc("GET /v1/music/{vmid}/events", func(w http.ResponseWriter, r *http.Request) {
 		changed, stop := worker.Watch()

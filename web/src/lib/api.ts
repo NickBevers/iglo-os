@@ -1028,6 +1028,7 @@ export const api = {
         request<void>('PUT', '/inbox/settings', input),
     scanInbox: () => request<void>('POST', '/inbox/scan'),
     retryInbox: (id: string) => request<void>('POST', `/inbox/retry/${encodeURIComponent(id)}`),
+    musicLibraryToken: () => request<{ token: string }>('GET', '/music/library-token'),
     musicJobs: () => request<MusicQueue>('GET', '/music/jobs'),
     submitMusicBatch: (links: string[], video: boolean) =>
         request<MusicBatchResult[]>('POST', '/music/jobs/batch', { links, video }),

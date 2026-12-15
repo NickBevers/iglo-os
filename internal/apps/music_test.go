@@ -19,6 +19,11 @@ type fakeMusicAgent struct {
 	reads int
 }
 
+func (f *fakeMusicAgent) MusicLibraryToken(_ context.Context, vmid int) (string, error) {
+	f.vmid = vmid
+	return "test library token", nil
+}
+
 func (f *fakeMusicAgent) MusicJobs(context.Context, int) (downloader.View, error) {
 	f.reads++
 	return downloader.View{}, nil
@@ -75,7 +80,15 @@ func TestMusicOperationsUseManagedRunningGuest(t *testing.T) {
 	if _, err := service.ActOnMusic(ctx, action); err != nil || fake.last != action {
 		t.Fatal("action did not reach the tagged Music guest", err)
 	}
+	fake.vmid = 0
+	if token, err := service.MusicLibraryToken(ctx); err != nil || token != "test library token" || fake.vmid != 160 {
+		t.Fatal("token request missed the tagged Music guest", err)
+	}
 	resources[len(resources)-1].Status = "stopped"
+	fake.vmid = 0
+	if token, err := service.MusicLibraryToken(ctx); !errors.Is(err, ErrNotRunning) || token != "" || fake.vmid != 0 {
+		t.Fatal("token request used a stopped guest or a cached token", err)
+	}
 	if _, err := service.ActOnMusic(ctx, action); !errors.Is(err, ErrNotRunning) {
 		t.Fatal("action reached a stopped guest", err)
 	}

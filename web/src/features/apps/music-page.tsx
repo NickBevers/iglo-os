@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api, type MusicAction, type MusicJob } from '@/lib/api'
 import { isLive } from '@/lib/live'
+import { LibraryToken } from './library-token/library-token'
 import { MusicAdd } from './music-add'
 import { MusicJobRow } from './music-job-row'
 import { activeMusicJob, musicTitle } from './music-job'
@@ -119,12 +120,15 @@ export function MusicPage() {
                         <p className="text-sm text-muted-foreground">Development simulation. No media is downloaded.</p>
                     )}
                     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(16rem,1fr)_minmax(0,2.4fr)]">
-                        <MusicAdd
-                            onAdded={() => {
-                                setFilter('All')
-                                void refresh()
-                            }}
-                        />
+                        <div className="flex min-w-0 flex-col gap-4">
+                            <MusicAdd
+                                onAdded={() => {
+                                    setFilter('All')
+                                    void refresh()
+                                }}
+                            />
+                            <LibraryToken />
+                        </div>
                         <section
                             aria-labelledby="music-downloads"
                             className="@container min-w-0 rounded-xl border bg-card text-card-foreground"

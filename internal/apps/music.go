@@ -27,6 +27,20 @@ type musicStatusCache struct {
 	at             time.Time
 }
 
+func (s *Service) MusicLibraryToken(ctx context.Context) (string, error) {
+	_, g, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
+	if err != nil {
+		return "", err
+	}
+	a, ok := s.Agent.(interface {
+		MusicLibraryToken(context.Context, int) (string, error)
+	})
+	if !ok {
+		return "", ErrPlanned
+	}
+	return a.MusicLibraryToken(ctx, g.VMID)
+}
+
 func (s *Service) MusicJobs(ctx context.Context) (downloader.View, error) {
 	cache := &s.musicStatus
 	cache.mu.Lock()
