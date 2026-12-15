@@ -12,9 +12,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/NickBevers/iglo-remote/worker"
 	"golang.org/x/text/unicode/norm"
-
-	"iglo/internal/worker"
 )
 
 var trackNumber = regexp.MustCompile(`^[0-9]{3}$`)

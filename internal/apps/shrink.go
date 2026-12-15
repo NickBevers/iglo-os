@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/agent"
 	"iglo/internal/events"
-	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
 )
 

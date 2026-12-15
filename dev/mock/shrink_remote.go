@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"iglo/internal/encoder"
-	"iglo/internal/shrink"
-	"iglo/pkg/encode"
-	"iglo/pkg/remoteproto"
+	"github.com/NickBevers/iglo-remote/encode"
+	"github.com/NickBevers/iglo-remote/encoder"
+	"github.com/NickBevers/iglo-remote/remoteproto"
+	"github.com/NickBevers/iglo-remote/shrink"
 )
 
 // mockUHDMarker marks a fake 4K result, so the fake probe sees its size like

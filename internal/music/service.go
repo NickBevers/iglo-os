@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"iglo/internal/worker"
+	"github.com/NickBevers/iglo-remote/worker"
 )
 
 const maxFile = 512 << 20

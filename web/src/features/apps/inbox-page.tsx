@@ -46,9 +46,10 @@ export function InboxPage() {
         <div className="flex flex-col gap-6">
             <header>
                 <h1 className="page-title">Video tools</h1>
-                <h2 className="mt-6 text-xl font-semibold">Inbox</h2>
+                <h2 className="mt-6 text-xl font-semibold">Import</h2>
                 <p className="text-sm text-muted-foreground">
-                    One local video at a time. Originals stay read only. Completed files go to Videos/home-videos.
+                    Import one video at a time from the Inbox share. Originals stay read only. Completed files go to
+                    Videos/home-videos.
                 </p>
             </header>
             {query.isPending && <p>Loading the worker…</p>}

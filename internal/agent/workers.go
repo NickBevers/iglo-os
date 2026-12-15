@@ -69,6 +69,18 @@ func nativeWorkerCall(ctx context.Context, app string, vmid int, method, path st
 	}
 	return nil
 }
+
+// The host can update before Video tools. Choose the directory in the same
+// guest call as the write. A missing Music directory has no fallback.
+const writeAdmission = `set -eu
+dir=$1
+if [ ! -d "$dir" ]; then dir=$2; fi
+test -d "$dir"
+cd "$dir"
+printf '%s\n' "$3" > admit-until.tmp
+chmod 0644 admit-until.tmp
+mv admit-until.tmp admit-until`
+
 func SetWorkerAdmission(ctx context.Context, app string, vmid int, until int64) error {
 	if until < -1 || (until > 0 && (until < time.Now().Unix() || until > time.Now().Add(2*time.Minute).Unix())) {
 		return ErrInvalidAnswers
@@ -78,12 +90,18 @@ func SetWorkerAdmission(ctx context.Context, app string, vmid int, until int64) 
 	if err := workerGuest(ctx, app, vmid); err != nil {
 		return err
 	}
-	path := "/var/lib/iglo-music"
+	path, fallback := "/var/lib/iglo-music", ""
+	args := []string{"exec", strconv.Itoa(vmid), "--"}
 	if app == InboxApp {
-		path = "/var/lib/iglo-inbox/admission"
+		path = "/var/lib/iglo-videotools/admission"
+		fallback = "/var/lib/iglo-inbox/admission"
+		// During an update the installer holds admission. A failed write
+		// makes the manager retry on its next check.
+		args = append(args, "flock", "-n", "/run/iglo-videotools-admission.lock")
 	}
 	// Only fixed paths and a checked integer reach this constant shell program.
-	cmd := exec.CommandContext(ctx, "pct", "exec", strconv.Itoa(vmid), "--", "sh", "-c", `set -eu; test -d "$1"; printf '%s\n' "$2" > "$1/admit-until.tmp"; chmod 0644 "$1/admit-until.tmp"; mv "$1/admit-until.tmp" "$1/admit-until"`, "admission", path, strconv.FormatInt(until, 10))
+	args = append(args, "sh", "-c", writeAdmission, "admission", path, fallback, strconv.FormatInt(until, 10))
+	cmd := exec.CommandContext(ctx, "pct", args...)
 	if err := cmd.Run(); err != nil {
 		return errors.New("could not update worker admission")
 	}

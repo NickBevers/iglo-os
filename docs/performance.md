@@ -259,7 +259,7 @@ Jellyfin used it, for two codecs. Each change below works without a GPU too.
   on older GPUs.
 - **Immich** gets the render node. Video conversion uses Quick Sync after one
   switch in Immich. Immich runs without machine learning.
-- **Video tools** gets the render node. Inbox imports probe H.264 VAAPI with
+- **Video tools** gets the render node. Import probes H.264 VAAPI with
   Debian FFmpeg. Library shrink uses Jellyfin FFmpeg 7 and runs one short HEVC
   Main10 QSV encode on startup, with the bundled driver and oneVPL runtime.
   A missing render node or failed probe selects libx265 on the CPU.

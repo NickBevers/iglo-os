@@ -113,20 +113,21 @@ events directly.
 The **Video tools** page imports local videos. The **Shrink** page replaces
 chosen library files after confirmation. See [Library shrink](library-shrink.md).
 
-Video tools uses a native Go service without Docker. Inbox imports use Debian
+The guest runs `iglo-videotools.service` from the bundled
+[iglo-remote worker](https://github.com/NickBevers/iglo-remote/blob/main/docs/video-tools.md).
+See [Updates](updates.md#video-tools) for existing guests. Import uses Debian
 FFmpeg. Library shrink uses Jellyfin FFmpeg 7 with a verified HEVC Main10 QSV
-encoder and a CPU fallback. One
-worker runs at a time, with two CPU cores and a 1536 MiB systemd ceiling in the
-existing 2048 MiB guest budget. These are limits, not measured memory use.
+encoder and a CPU fallback. The worker runs one local conversion at a time.
+It has two CPU cores and a 1536 MiB systemd limit in the 2048 MiB guest.
 The loopback API on port 8789 reaches clients only through the manager/agent.
 
-### Inbox imports
+### Import
 
-Open **Apps → Video tools → Inbox**, review the profile and resume the initially
+Open **Apps → Video tools → Import**, review the profile and resume the initially
 paused queue. Sources are read only at `/data/inbox`. Output goes to
 `/data/videos/home-videos`, the `home-videos` folder of the Videos share.
 Jellyfin shows it as the **Home Videos** library. SSD staging and state live in
-`/var/lib/iglo-inbox/worker`. Scans accept files unchanged for 30 seconds.
+`/var/lib/iglo-videotools/worker`. Scans accept files unchanged for 30 seconds.
 Remote SMB writes do not reliably generate local inotify events, so the worker
 lists the share itself. Each listing can wake the NAS disks, so timed scans
 follow admission:
@@ -163,7 +164,7 @@ separate bounded fingerprint set to avoid processing old completed versions
 again after history eviction. Size/mtime changes identify a new version.
 Interrupted jobs fail explicitly; inspect output before retrying.
 
-The Go worker uses the repository license. Debian FFmpeg is FOSS, under LGPL/GPL
+The Go worker uses the MIT license. Debian FFmpeg is FOSS, under LGPL/GPL
 depending on build options. Do not use `--enable-nonfree` builds. Checked on
 28 October 2026 against FFmpeg 7.1.5 source and Debian 13; installed package
 revisions may differ.
@@ -175,13 +176,13 @@ stay.
 
 The Video tools guest also runs [Library shrink](library-shrink.md). Its separate
 queue starts paused and requires explicit confirmation before replacing library
-files. It uses the same admission lease and interrupts shrink when held. Inbox
-imports keep their existing pause behaviour.
+files. The agent writes the shared lease to
+`/var/lib/iglo-videotools/admission/admit-until`.
 
 In **Background work**, enable **Hold Music and Video tools jobs too**. The page
 fills in the node of the host. This setting is independent of an Immich key.
 Set 4 GiB headroom and the desired window/timezone. A two-hour gaming hold defers new jobs.
-Existing Music and Inbox import jobs finish. Library shrink stops and requeues
+Active Music and Import jobs finish. Library shrink stops and requeues
 an encode when held. A manual worker pause also applies, and an external lease
 never overrides it.
 
@@ -214,8 +215,7 @@ NAS outages and power-cycle recovery still need hardware acceptance testing.
 Primary references:
 [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-
-Native Inbox tests run real local FFmpeg copying, CPU conversion, GPU failure
+Import tests in iglo-remote cover local FFmpeg copying, CPU conversion, GPU failure
 fallback, subtitles and malformed input. The mock simulates
 publication. It does not run host installers or measure hardware performance.
 

@@ -45,7 +45,7 @@ func TestHostStagesStackFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	const musicLibrary = "stacks/music/iglo-music-library"
-	for _, name := range []string{"VERSION", "stacks/music/iglo-music", "stacks/video/iglo-video", musicLibrary, "stacks/inbox/iglo-inbox", "stacks/arr/iglo-arr", "stacks/jellyfin/iglo-jellyfin"} {
+	for _, name := range []string{"VERSION", "stacks/music/iglo-music", "stacks/video/iglo-video", musicLibrary, "stacks/inbox/iglo-videotools", "stacks/arr/iglo-arr", "stacks/jellyfin/iglo-jellyfin"} {
 		if err := os.WriteFile(filepath.Join(bundle, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -72,15 +72,16 @@ func TestHostStagesStackFiles(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		relativePath, _ := filepath.Rel(bundle, path)
-		compose := strings.HasPrefix(entry.Name(), "compose") && strings.HasSuffix(entry.Name(), ".yaml")
-		library := relativePath == musicLibrary || relativePath == musicLibrary+".service"
-		if entry.IsDir() || (!compose && !library && !strings.HasPrefix(relativePath, "stacks/headscale/") && !strings.HasPrefix(relativePath, "stacks/video/")) {
-			return nil
-		}
 		relative, err := filepath.Rel(bundle, path)
 		if err != nil {
 			return err
+		}
+		compose := strings.HasPrefix(entry.Name(), "compose") && strings.HasSuffix(entry.Name(), ".yaml")
+		library := relative == musicLibrary || relative == musicLibrary+".service"
+		wholeStack := strings.HasPrefix(relative, "stacks/inbox/") ||
+			strings.HasPrefix(relative, "stacks/headscale/") || strings.HasPrefix(relative, "stacks/video/")
+		if entry.IsDir() || (!compose && !library && !wholeStack) {
+			return nil
 		}
 		data, err := os.ReadFile(filepath.Join(scripts, relative))
 		if err != nil {

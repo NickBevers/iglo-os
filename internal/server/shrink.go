@@ -7,8 +7,9 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/apps"
-	"iglo/internal/shrink"
 )
 
 type shrinkApps interface {

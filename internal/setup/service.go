@@ -267,7 +267,7 @@ var shareNames = map[string]string{"videos": "Videos", "photos": "Photos", "back
 
 var appNames = map[string]string{
 	agent.JellyfinApp: "Jellyfin", agent.MediaStackApp: "the media stack", agent.PhotosApp: "Photos",
-	agent.MusicApp: "Music", agent.InboxApp: "Inbox", agent.GamingApp: "Gaming",
+	agent.MusicApp: "Music", agent.InboxApp: "Video tools", agent.GamingApp: "Gaming",
 }
 
 // covered are the roles of the shares that are connected already.

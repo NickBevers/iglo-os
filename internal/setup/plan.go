@@ -48,11 +48,11 @@ var memoryMiB = map[string]int{
 // media stack also gets a disk for its downloads.
 //
 // Together they fit a 512 GB NVMe with Gaming: 16 + 16 + 120 for Jellyfin and
-// the media stack, 64 for Photos, 32 for Music, 48 for Inbox and 64 for
-// Gaming, which is 360 GiB. The libraries are on the NAS: Music and Inbox keep
-// only their work here, and Gaming its images and saves. Inbox needs room for
-// a 16 GiB source, a 16 GiB output and 4 GiB of headroom (internal/inbox). A
-// disk that needs more grows later with pct resize.
+// the media stack, 64 for Photos, 32 for Music, 48 for Video tools and 64 for
+// Gaming, which is 360 GiB. The libraries are on the NAS. Music and Video tools
+// keep only their work here. Gaming keeps images and saves. Import needs room
+// for a 16 GiB source, a 16 GiB output and 4 GiB of headroom. A disk that
+// needs more grows later with pct resize.
 const (
 	jellyfinDiskGiB  = 16
 	mediaDiskGiB     = 16
@@ -223,7 +223,7 @@ func (p Plan) mediaAnswers(videos, jellyfinKey string, withJellyfin bool) agent.
 	return answers
 }
 
-// scopedAnswers are the answers of Photos, Music, Inbox or Gaming, with the
+// scopedAnswers are the answers of Photos, Music, Video tools or Gaming, with the
 // defaults of their install forms.
 func (p Plan) scopedAnswers(app string, bindings map[string]string) agent.ScopedAnswers {
 	answers := agent.ScopedAnswers{Storage: p.Storage, Cores: 2, MemoryMiB: memoryMiB[app], DiskGB: 64}

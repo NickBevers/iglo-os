@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/shrink"
 )
 
 const (

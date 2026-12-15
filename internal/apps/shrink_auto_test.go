@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/shrink"
+
 	"iglo/internal/stacks/arr"
 )
 

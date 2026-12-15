@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"iglo/internal/shrink"
+	"github.com/NickBevers/iglo-remote/shrink"
 )
 
 // Sonarr v4.0.20.3014 and Radarr v6.4.4.10685, checked 2026-11-08:
