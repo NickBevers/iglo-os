@@ -16,11 +16,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"iglo/internal/shrink"
+	"iglo/pkg/encode"
+	"iglo/pkg/remoteproto"
 )
 
 // ErrLeaseGone means the worker ended the lease: the job was cancelled, given
@@ -34,9 +36,10 @@ var ErrTooLarge = errors.New("the worker refused the result's size")
 // Client talks to one Video tools worker. It trusts only the certificate
 // with the fingerprint it pinned when it paired.
 type Client struct {
-	URL   string
-	Token string
-	HTTP  *http.Client
+	URL     string
+	Token   string
+	HTTP    *http.Client
+	Version string
 }
 
 // NewClient pins the worker certificate by its SHA-256 fingerprint.
@@ -62,7 +65,7 @@ func NewClient(url, fingerprint, token string) *Client {
 		ResponseHeaderTimeout: 3 * time.Minute,
 		IdleConnTimeout:       time.Minute,
 	}
-	return &Client{URL: strings.TrimRight(url, "/"), Token: token, HTTP: &http.Client{Transport: transport}}
+	return &Client{URL: strings.TrimRight(url, "/"), Token: token, Version: "dev", HTTP: &http.Client{Transport: transport}}
 }
 
 func (c *Client) request(ctx context.Context, method, path string, body io.Reader, size int64) (*http.Response, error) {
@@ -75,6 +78,11 @@ func (c *Client) request(ctx context.Context, method, path string, body io.Reade
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	if path == remoteproto.LeasePath {
+		req.Header.Set(remoteproto.HeaderProtocol, strconv.Itoa(remoteproto.ProtocolVersion))
+		req.Header.Set(remoteproto.HeaderVersion, c.Version)
+		req.Header.Set(remoteproto.HeaderProfiles, encode.Standard+","+encode.High+","+encode.Upscale)
 	}
 	return c.HTTP.Do(req)
 }
@@ -108,7 +116,7 @@ func status(resp *http.Response) error {
 
 // Pair trades a pairing code for a token.
 func (c *Client) Pair(ctx context.Context, code, name string) (string, error) {
-	resp, err := c.post(ctx, "/remote/pair", map[string]string{"code": code, "name": name})
+	resp, err := c.post(ctx, remoteproto.PairPath, remoteproto.PairRequest{Code: code, Name: name})
 	if err != nil {
 		return "", err
 	}
@@ -116,9 +124,7 @@ func (c *Client) Pair(ctx context.Context, code, name string) (string, error) {
 	if err := status(resp); err != nil {
 		return "", err
 	}
-	var out struct {
-		Token string `json:"token"`
-	}
+	var out remoteproto.PairResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Token == "" {
 		return "", errors.New("the worker sent no token")
 	}
@@ -126,44 +132,37 @@ func (c *Client) Pair(ctx context.Context, code, name string) (string, error) {
 }
 
 // Lease asks for a job. It returns false when there is none.
-func (c *Client) Lease(ctx context.Context) (shrink.RemoteJob, bool, error) {
-	resp, err := c.post(ctx, "/remote/lease", nil)
+func (c *Client) Lease(ctx context.Context) (remoteproto.RemoteJob, bool, error) {
+	resp, err := c.post(ctx, remoteproto.LeasePath, nil)
 	if err != nil {
-		return shrink.RemoteJob{}, false, err
+		return remoteproto.RemoteJob{}, false, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNoContent {
-		return shrink.RemoteJob{}, false, nil
+		return remoteproto.RemoteJob{}, false, nil
 	}
 	if err := status(resp); err != nil {
-		return shrink.RemoteJob{}, false, err
+		return remoteproto.RemoteJob{}, false, err
 	}
-	var job shrink.RemoteJob
+	var job remoteproto.RemoteJob
 	if err := json.NewDecoder(resp.Body).Decode(&job); err != nil {
-		return shrink.RemoteJob{}, false, err
+		return remoteproto.RemoteJob{}, false, err
 	}
 	if !validJob(job) {
-		return shrink.RemoteJob{}, false, errors.New("the worker sent an invalid job")
+		return remoteproto.RemoteJob{}, false, errors.New("the worker sent an invalid job")
 	}
 	return job, true, nil
 }
 
-func validJob(job shrink.RemoteJob) bool {
+func validJob(job remoteproto.RemoteJob) bool {
 	id, err := hex.DecodeString(job.ID)
-	return err == nil && len(id) == 16 && shrink.ValidProfile(job.Profile) &&
-		job.SourceBytes > 0 && func() bool {
-		for _, kind := range shrink.LibraryFolders {
-			if job.Kind == kind {
-				return true
-			}
-		}
-		return false
-	}()
+	return err == nil && len(id) == 16 && encode.ValidProfile(job.Profile) &&
+		job.SourceBytes > 0 && slices.Contains(encode.LibraryFolders[:], job.Kind)
 }
 
 // Download fetches the source into path. A partial file from an earlier try
 // is resumed with a range request.
-func (c *Client) Download(ctx context.Context, job shrink.RemoteJob, path string) error {
+func (c *Client) Download(ctx context.Context, job remoteproto.RemoteJob, path string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -182,7 +181,7 @@ func (c *Client) Download(ctx context.Context, job shrink.RemoteJob, path string
 		}
 		have, _ = f.Seek(0, io.SeekStart)
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", c.URL+"/remote/jobs/"+job.ID+"/source", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.URL+remoteproto.JobPath(remoteproto.SourcePath, job.ID), nil)
 	if err != nil {
 		return err
 	}
@@ -223,7 +222,7 @@ func (c *Client) Download(ctx context.Context, job shrink.RemoteJob, path string
 
 // Progress reports progress from 0 to 1. It keeps the lease alive.
 func (c *Client) Progress(ctx context.Context, id string, value float64) error {
-	resp, err := c.post(ctx, "/remote/jobs/"+id+"/progress", map[string]float64{"progress": value})
+	resp, err := c.post(ctx, remoteproto.JobPath(remoteproto.ProgressPath, id), remoteproto.ProgressRequest{Progress: value})
 	if err != nil {
 		return err
 	}
@@ -242,7 +241,7 @@ func (c *Client) Upload(ctx context.Context, id, path string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := c.request(ctx, "PUT", "/remote/jobs/"+id+"/result", f, info.Size())
+	resp, err := c.request(ctx, "PUT", remoteproto.JobPath(remoteproto.ResultPath, id), f, info.Size())
 	if err != nil {
 		return err
 	}
@@ -252,7 +251,7 @@ func (c *Client) Upload(ctx context.Context, id, path string) error {
 
 // Release gives a job back, like when the user comes back.
 func (c *Client) Release(ctx context.Context, id string) error {
-	resp, err := c.post(ctx, "/remote/jobs/"+id+"/release", nil)
+	resp, err := c.post(ctx, remoteproto.JobPath(remoteproto.ReleasePath, id), nil)
 	if err != nil {
 		return err
 	}
@@ -262,15 +261,15 @@ func (c *Client) Release(ctx context.Context, id string) error {
 
 // Fail ends a job this machine can't finish.
 func (c *Client) Fail(ctx context.Context, id string, failure error, notSmaller bool) error {
-	body := map[string]any{"notSmaller": notSmaller}
+	body := remoteproto.FailRequest{NotSmaller: notSmaller}
 	if !notSmaller {
 		message := failure.Error()
 		if len(message) > 500 {
 			message = message[:500]
 		}
-		body["error"] = message
+		body.Error = message
 	}
-	resp, err := c.post(ctx, "/remote/jobs/"+id+"/fail", body)
+	resp, err := c.post(ctx, remoteproto.JobPath(remoteproto.FailPath, id), body)
 	if err != nil {
 		return err
 	}

@@ -64,6 +64,55 @@ journalctl --user -u iglo-encoder -f
 A user service runs while you are logged in. To let it work at the login
 screen too, run `loginctl enable-linger` once.
 
+## Protocol
+
+The worker listens on HTTPS port 8790. The encoder pins the certificate
+when it pairs. Every request after pairing sends the returned token in
+`Authorization: Bearer <token>`. The JSON types and paths live in
+[`pkg/remoteproto`](../pkg/remoteproto). The
+[fixtures](../pkg/remoteproto/testdata) show each JSON body.
+
+| Route | Request | Success |
+|---|---|---|
+| `POST /remote/pair` | JSON with `code` and `name` | 200 with `token` |
+| `POST /remote/lease` | Headers only | 200 with `id`, `name`, `kind`, `profile` and `sourceBytes`, or 204 if no job matches |
+| `GET /remote/jobs/{id}/source` | Optional `Range` header | 200 with the MKV file or 206 with a byte range |
+| `PUT /remote/jobs/{id}/result` | MKV bytes | 204 once the worker has the file for verification |
+| `POST /remote/jobs/{id}/progress` | JSON with `progress` from 0 to 1 | 204, keeps the lease alive |
+| `POST /remote/jobs/{id}/fail` | JSON with `error` or `notSmaller` set to true | 204, ends the job |
+| `POST /remote/jobs/{id}/release` | Empty | 204, puts the job back in the queue |
+
+Protocol 1 adds three headers to each lease request. The request body
+stays empty.
+
+| Header | Value |
+|---|---|
+| `Iglo-Encoder-Protocol` | Protocol number, currently `1` |
+| `Iglo-Encoder-Version` | Encoder build version, or `dev` for a local build |
+| `Iglo-Encoder-Profiles` | Comma-separated profile names, currently `standard,high,upscale` |
+
+The worker treats a request as legacy only when all three headers are
+absent. An older encoder can run exactly `standard`, `high` and `upscale`.
+An older worker ignores the headers and offers the first waiting remote
+job. The encoder still checks the job before downloading it.
+
+If any of the three headers is present, the worker returns HTTP 400 for
+any of these errors. The encoder logs the plain text explanation and the
+queue stays unchanged.
+
+- The protocol number is missing, repeated, outside the supported range
+  or not a positive integer. Update Video tools before installing an
+  encoder that requires a newer protocol.
+- The profile list is missing, empty or contains no known profile.
+- The optional build version is repeated, exceeds 256 bytes or contains
+  a control character.
+
+The worker combines repeated profile lists, trims spaces around each
+name and ignores unknown names. It leases the first waiting remote job
+with a matching profile. Other jobs keep their place. The worker records
+the protocol and build version with the pairing. The UI does not show
+them yet.
+
 ## When it works
 
 Before it asks for a job:

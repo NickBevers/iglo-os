@@ -16,6 +16,7 @@ import (
 	"iglo/internal/inbox"
 	"iglo/internal/shrink"
 	"iglo/internal/stacks/arr"
+	"iglo/pkg/encode"
 )
 
 const mockShrinkAdmissionDelay = 3 * time.Second
@@ -123,7 +124,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *inbox.Service) (*shrink.Service, er
 		upscale := make([]byte, len(mockUpscaleMarker))
 		f.ReadAt(upscale, 0)
 		if string(upscale) == mockUpscaleMarker {
-			p.Format.Tags = map[string]string{"IGLO_PROFILE": shrink.Upscale}
+			p.Format.Tags = map[string]string{encode.ProfileTag: encode.Upscale}
 		}
 		if strings.Contains(f.Name(), "uhd.mkv") || string(uhd) == mockUHDMarker {
 			video.Width, video.Height = 3840, 2160

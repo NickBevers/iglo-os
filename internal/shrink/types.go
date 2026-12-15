@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"iglo/pkg/encode"
 )
 
-// LibraryFolders are the defaults requested by the arr and Jellyfin installers.
-// deploy/storage.sh binds the share, but has no library folder list. Keep the
-// worker and arr path mapping on this one Go definition.
-var LibraryFolders = [...]string{"anime", "series", "movies", "anime-movies"}
+// LibraryFolders points to the one Go definition used by both encoders and the worker.
+var LibraryFolders = &encode.LibraryFolders
 
 var ErrInvalid = errors.New("invalid library shrink request")
 
@@ -40,7 +40,7 @@ func ValidSettings(in Settings) bool {
 	if in.Paused == nil && in.AutoAnime == nil {
 		return false
 	}
-	return in.AutoAnime == nil || *in.AutoAnime == "" || *in.AutoAnime == "standard" || *in.AutoAnime == "high"
+	return in.AutoAnime == nil || *in.AutoAnime == "" || *in.AutoAnime == encode.Standard || *in.AutoAnime == encode.High
 }
 
 type Audio struct {
@@ -117,12 +117,9 @@ type View struct {
 	Encoder *EncoderView `json:"encoder,omitempty"`
 }
 
-// Upscale is the profile that upscales a file of at most 1080p to 4K on the
-// paired encoder, instead of shrinking it.
-const Upscale = "upscale"
+const Upscale = encode.Upscale
 
-// ValidProfile accepts the two shrink profiles and Upscale.
-func ValidProfile(p string) bool { return p == "standard" || p == "high" || p == Upscale }
+func ValidProfile(p string) bool { return encode.ValidProfile(p) }
 
 func ValidatePath(p string) error {
 	if !fs.ValidPath(p) || p == "." || len(p) > 4096 || strings.Contains(p, "\\") || strings.ContainsFunc(p, unicode.IsControl) {

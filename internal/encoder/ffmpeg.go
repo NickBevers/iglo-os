@@ -15,7 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"iglo/internal/shrink"
+	"iglo/pkg/encode"
+	"iglo/pkg/remoteproto"
 )
 
 // The pinned FFmpeg: the same Jellyfin FFmpeg as the Video tools worker, as
@@ -86,12 +87,12 @@ func (f FFmpeg) Version(ctx context.Context) (string, error) {
 }
 
 // Probe reads the source like the worker does.
-func (f FFmpeg) Probe(ctx context.Context, path string) (shrink.Probe, error) {
+func (f FFmpeg) Probe(ctx context.Context, path string) (encode.Probe, error) {
 	out, err := exec.CommandContext(ctx, f.ffprobe(), "-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", path).Output()
 	if err != nil {
-		return shrink.Probe{}, fmt.Errorf("ffprobe: %w", err)
+		return encode.Probe{}, fmt.Errorf("ffprobe: %w", err)
 	}
-	var p shrink.Probe
+	var p encode.Probe
 	if err := json.Unmarshal(out, &p); err != nil {
 		return p, err
 	}
@@ -103,17 +104,17 @@ func (f FFmpeg) Probe(ctx context.Context, path string) (shrink.Probe, error) {
 
 // Encode runs hevc_nvenc with the same stream mapping as the worker. It
 // reports progress from 0 to 1.
-func (f FFmpeg) Encode(ctx context.Context, job shrink.RemoteJob, probe shrink.Probe, source, out string, progress func(float64)) error {
-	args := shrink.ArgumentsFor(probe, job.Kind, job.Profile, source, out, shrink.NVENC)
-	if job.Profile == shrink.Upscale {
+func (f FFmpeg) Encode(ctx context.Context, job remoteproto.RemoteJob, probe encode.Probe, source, out string, progress func(float64)) error {
+	args := encode.ArgumentsFor(probe, job.Kind, job.Profile, source, out, encode.NVENC)
+	if job.Profile == encode.Upscale {
 		shader := ""
-		if shrink.AnimeKind(job.Kind) {
+		if encode.AnimeKind(job.Kind) {
 			var err error
 			if shader, err = writeModeA(filepath.Dir(out)); err != nil {
 				return err
 			}
 		}
-		args = shrink.UpscaleArguments(probe, job.Kind, source, out, shader)
+		args = encode.UpscaleArguments(probe, job.Kind, source, out, shader)
 	}
 	cmd := exec.CommandContext(ctx, f.ffmpeg(), args...)
 	stdout, err := cmd.StdoutPipe()
