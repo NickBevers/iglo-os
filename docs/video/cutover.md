@@ -62,7 +62,7 @@ Leave Jellyfin running after the cutover. It still has three jobs:
   take over again.
 - **Seerr.** Seerr signs in through Jellyfin and reads availability from
   it. It still handles requests, because the manager's
-  [Requests page](../requests.md) is off for now.
+  [Requests page](../requests.md) was removed for now.
 
 Keep Jellyfin's Connect entries in Sonarr and Radarr. They keep Jellyfin's
 library current, which the fallback needs.
@@ -85,7 +85,7 @@ Jellyfin can go only when none of its three jobs are left:
 1. Every file plays directly on the Pi. Re-encode the titles that fall back
    today, for example with Shrink, until the fallback stops being used.
 2. Something replaces Seerr for requests, including anime, Dutch and 4K
-   routing. The manager's Requests page is off for now. Then remove Seerr.
+   routing. The manager's Requests page was removed for now. Then remove Seerr.
 3. You no longer want the switch back.
 
 Then remove Jellyfin's Connect entries in Sonarr and Radarr and remove the

@@ -22,8 +22,8 @@ import { InstallDialog } from './install-dialog'
 const actionClass =
     'flex flex-wrap justify-end gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start max-sm:justify-start max-sm:pt-2'
 
-// appPages are the apps with a page of their own, nested under Apps in the
-// sidebar. Folded to icons, the sidebar hides them, so the card links there.
+// appPages are the apps with a page of their own. Some sit under Apps in the
+// sidebar, which hides them when folded to icons, so the card links there.
 const appPages: Record<string, string> = {
     jellyfin: '/apps/jellyfin',
     video: '/apps/video',

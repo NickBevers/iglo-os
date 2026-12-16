@@ -119,7 +119,7 @@ The loopback API on port 8789 reaches clients only through the manager/agent.
 
 ### Import
 
-Open **Apps → Video tools → Import**, review the profile and resume the initially
+Open **Video tools → Import**, review the profile and resume the initially
 paused queue. Sources are read only at `/data/inbox`. Output goes to
 `/data/videos/home-videos`, the `home-videos` folder of the Videos share.
 Jellyfin shows it as the **Home Videos** library. SSD staging and state live in

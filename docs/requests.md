@@ -1,7 +1,7 @@
 # Requests
 
-The Requests page is off for now. It was removed from the manager on 16
-December 2026, because it offered nothing over Seerr. Use Seerr to request
+The Requests page was removed from the manager on 16 December 2026,
+because it offered nothing over Seerr. Use Seerr to request
 films and series. The API and the routing below stay, so a later rebuild
 that works like Seerr can reuse them.
 

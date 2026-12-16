@@ -2,7 +2,7 @@
 
 Prowlarr, Radarr, Sonarr, Bazarr, qBittorrent, Seerr, Recyclarr and FlareSolverr in one LXC with Docker. qBittorrent, Prowlarr and FlareSolverr go through ProtonVPN or Private Internet Access (PIA) via Gluetun.
 
-Use Seerr to request films and series. The manager's [Requests page](requests.md) is off for now.
+Use Seerr to request films and series. The manager's [Requests page](requests.md) was removed for now.
 
 ## Before you start
 
