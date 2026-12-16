@@ -166,7 +166,7 @@ function FolderRow({ folder, depth = 0, ...props }: { folder: LibraryFolder; dep
                                             {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
                                             {file.status === 'ready' &&
                                                 file.dynamicHDR &&
-                                                `, ${file.dynamicHDR}, kept as HDR10 if you allow it`}
+                                                `, ${file.dynamicHDR}, kept as HDR10`}
                                         </>
                                     )}
                                 </span>
@@ -226,7 +226,6 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
         summary: string
     } | null>(null)
     const [understood, setUnderstood] = useState(false)
-    const [dropDynamic, setDropDynamic] = useState(false)
     const [refused, setRefused] = useState<ShrinkRefusal[]>([])
     const trigger = useRef<HTMLButtonElement>(null)
     const refresh = () => {
@@ -258,9 +257,10 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
     const submit = () => {
         if (!confirmation || !understood || confirmation.paths.length > maxShrinkFiles) return
         const input = confirmation
-        const paths = dropDynamic ? input.paths : input.paths.filter((p) => !input.dynamic.includes(p))
-        if (paths.length === 0) return
-        const drop = dropDynamic && input.dynamic.length > 0
+        const paths = input.paths
+        // Selecting a file with Dolby Vision or HDR10+ is the choice to drop
+        // those layers. The dialog says so before the box is ticked.
+        const drop = input.dynamic.length > 0
         change.mutate(async () => {
             const result = await api.submitShrink({
                 paths,
@@ -543,7 +543,6 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                     }
                                     onClick={() => {
                                         setUnderstood(false)
-                                        setDropDynamic(false)
                                         const paths = submissionPaths(
                                             library.data?.kinds ?? [],
                                             new Set(files.map((f) => f.path)),
@@ -653,8 +652,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                             {confirmation?.summary}. The originals are replaced and can't be restored.
                             {confirmation &&
                                 confirmation.dynamic.length > 0 &&
-                                !dropDynamic &&
-                                ` ${confirmation.dynamic.length === 1 ? 'One of these files is' : `${confirmation.dynamic.length} of these files are`} left out unless you tick the second box.`}
+                                ` ${confirmation.dynamic.length === 1 ? 'One file has' : `${confirmation.dynamic.length} files have`} Dolby Vision or HDR10+. ${confirmation.dynamic.length === 1 ? 'It keeps its' : 'They keep their'} HDR10 picture, which the Pi shows today, but those layers are gone for good.`}
                             {confirmation?.profile === 'upscale' &&
                                 ' The paired PC does the work while it is on. Audio stays lossless, anime keeps only Japanese audio when available, and subtitles stay.'}
                         </DialogDescription>
@@ -669,34 +667,13 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                         />
                         I understand the originals are replaced
                     </label>
-                    {confirmation && confirmation.dynamic.length > 0 && (
-                        <label className="flex items-start gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={dropDynamic}
-                                onChange={(e) => setDropDynamic(e.target.checked)}
-                                disabled={change.isPending}
-                                className="mt-0.5 size-4 shrink-0 accent-primary"
-                            />
-                            <span>
-                                Also shrink the{' '}
-                                {confirmation.dynamic.length === 1 ? 'file' : `${confirmation.dynamic.length} files`}{' '}
-                                with Dolby Vision or HDR10+. They keep their HDR10 picture, which the Pi shows today.
-                                The Dolby Vision and HDR10+ layers are gone for good. Unticked,{' '}
-                                {confirmation.dynamic.length === 1 ? 'it stays' : 'they stay'} as they are.
-                            </span>
-                        </label>
-                    )}
                     <DialogFooter>
                         <Button variant="outline" disabled={change.isPending} onClick={close}>
                             Cancel
                         </Button>
                         <Button
                             disabled={
-                                !understood ||
-                                change.isPending ||
-                                (confirmation?.paths.length ?? 0) > maxShrinkFiles ||
-                                (!dropDynamic && confirmation?.dynamic.length === confirmation?.paths.length)
+                                !understood || change.isPending || (confirmation?.paths.length ?? 0) > maxShrinkFiles
                             }
                             onClick={submit}
                         >

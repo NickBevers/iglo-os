@@ -408,10 +408,11 @@ them for good:
   check runs again before an encode and in verification.
 
 HDR10+ files, and Dolby Vision profile 8.1 files, whose single layer is a
-full HDR10 picture, can be shrunk when you allow it. Their rows name the
-layers. The confirm dialog then shows an extra checkbox. Ticked, those files
-are queued and lose the layers but keep the HDR10 picture, which is what the
-Pi 4 shows anyway. Unticked, they are left out. The result must be plain
+full HDR10 picture, can be shrunk. Their rows name the
+layers. Selecting such a file is the choice to drop them, and the confirm
+dialog says so. The file loses the layers but keeps the HDR10 picture, which
+is what the Pi 4 shows anyway. To keep the layers, don't select it. The
+result must be plain
 HDR10 with the source's static metadata. Other Dolby Vision profiles stay
 skipped, because they have no HDR10 picture to fall back on. The automatic
 anime pass never drops these layers.
