@@ -1,8 +1,9 @@
 # Remote encoder
 
 A paired Linux PC with an NVIDIA GPU can shrink 4K videos and run Upscale
-jobs. When no 4K job waits, it also takes queued 1080p and SD jobs, so it
-and the Elite Mini work through the queue together. The PC connects directly to Video tools on port 8790. The worker
+jobs. When no 4K job waits, it also takes the queued 1080p and SD jobs.
+While the PC is available, it takes them first, and the Elite Mini only
+steps in when the PC is off, in use or busy. The PC connects directly to Video tools on port 8790. The worker
 checks each result and replaces the file. The manager then asks the media
 apps to rescan it.
 
@@ -28,9 +29,14 @@ the PC checked in within the last two minutes. Otherwise the card shows when
 it last checked in or says it has yet to connect.
 
 A queued 4K Shrink job can wait for the PC or you can choose **Run on Elite
-Mini**. Upscale jobs always wait for the PC. Other jobs stay in the Elite
-Mini's queue. The PC borrows one when it has nothing else, and the card
-lists it while it runs. A job the PC drops goes back to the Elite Mini, and
+Mini**. Upscale jobs always wait for the PC. Other jobs wait in the Elite
+Mini's queue, but while the PC is available the Elite Mini leaves them to
+it: the PC borrows one at a time, and the card lists it while it runs. The
+PC counts as available while it works on a borrowed job or asked for work
+in the last 150 seconds. During a 4K or Upscale job the Elite Mini keeps
+going. It stops asking when it is off, in use or its GPU is
+busy, and then the Elite Mini takes over. A job sent with **Run on Elite
+Mini** stays on the Elite Mini. A job the PC drops goes back to the Elite Mini, and
 a job it fails or can't shrink gets one try there. On 1080p anime, the PC's
 NVENC settings matched QSV High in quality at a similar or smaller size and
 took half the time (measured 16 December 2026). Choose **Pair again** to replace
