@@ -71,6 +71,10 @@ func (s *server) appsUpdate(w http.ResponseWriter, r *http.Request) {
 	s.writeAppsResult(w, s.Apps.Update(r.Context(), s.Background, r.PathValue("id")), http.StatusAccepted)
 }
 
+func (s *server) appsUpdateAll(w http.ResponseWriter, r *http.Request) {
+	s.writeAppsResult(w, s.Apps.UpdateAll(r.Context(), s.Background), http.StatusAccepted)
+}
+
 func (s *server) appsUpdatePreview(w http.ResponseWriter, r *http.Request) {
 	preview, err := s.Apps.UpdatePreview(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -178,7 +182,8 @@ func (s *server) writeAppsResult(w http.ResponseWriter, err error, success int) 
 	case errors.Is(err, apps.ErrUnknownApp):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, apps.ErrInstalled), errors.Is(err, apps.ErrBusy), errors.Is(err, apps.ErrBackupRunning), errors.Is(err, apps.ErrNotInstalled), errors.Is(err, apps.ErrPlanned),
-		errors.Is(err, apps.ErrNotRunning), errors.Is(err, apps.ErrMediaSettingsNeedsUpdate), errors.Is(err, apps.ErrMediaSettingsUnreadable):
+		errors.Is(err, apps.ErrNotRunning), errors.Is(err, apps.ErrMediaSettingsNeedsUpdate), errors.Is(err, apps.ErrMediaSettingsUnreadable),
+		errors.Is(err, apps.ErrUpToDate), errors.Is(err, apps.ErrUpdatingAll):
 		writeError(w, http.StatusConflict, err.Error())
 	case err != nil:
 		s.Logger.Error("app operation", "error", err)

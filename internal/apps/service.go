@@ -223,6 +223,8 @@ type Defaults struct {
 type View struct {
 	Apps     []AppView `json:"apps"`
 	Defaults Defaults  `json:"defaults"`
+	// UpdatingAll is the running Update all, or nil.
+	UpdatingAll *UpdateAllView `json:"updatingAll"`
 	// Error is set when the host agent did not answer.
 	Error string `json:"error,omitempty"`
 }
@@ -274,6 +276,8 @@ type Service struct {
 	photosSlot time.Time
 	photosHold string
 	rollbacks  map[string]string
+	// updateAll is the running Update all, or nil.
+	updateAll *UpdateAllView
 	// wake makes the monitor look at a running operation right away.
 	wake chan struct{}
 	// gamingWake makes WatchGaming look at once, after Play or Stop.
@@ -353,6 +357,7 @@ func (s *Service) Status(ctx context.Context) (View, error) {
 		wait.Go(func() { view.Apps[index] = s.appView(ctx, app, resources, install) })
 	}
 	wait.Wait()
+	view.UpdatingAll = s.UpdatingAll()
 
 	return view, nil
 }

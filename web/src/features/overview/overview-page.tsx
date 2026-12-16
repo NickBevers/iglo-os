@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatUptime } from '@/lib/format'
 import { overviewQuery } from '@/lib/queries'
+import { UpdateAll } from '@/features/apps/update-all'
 import { AppsPanel } from './apps-panel'
 import { GuestList } from './guest-list'
 import { LibraryPanel } from './library-panel'
@@ -63,6 +64,7 @@ export function OverviewPage() {
                 <h2 id="apps-title" className="section-title">
                     Apps
                 </h2>
+                <UpdateAll />
                 <AppsPanel />
             </section>
 

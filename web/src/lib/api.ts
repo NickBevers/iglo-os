@@ -784,6 +784,17 @@ export type Apps = {
         lanGateway?: string
     }
     error?: string
+    // updatingAll is the running Update all, or null.
+    updatingAll: UpdateAllRun | null
+}
+
+// UpdateAllRun is a run of Update all: the app it updates now, the ones that
+// wait, and the ones that are done. Each is an app ID.
+export type UpdateAllRun = {
+    current?: string
+    pending: string[]
+    updated: string[]
+    failed: string[]
 }
 
 export type VpnProvider = 'protonvpn' | 'pia'
@@ -1132,6 +1143,7 @@ export const api = {
     retryApp: (id: string) => request<void>('POST', `/apps/${id}/retry`),
     forgetAppAnswers: (id: string) => request<void>('DELETE', `/apps/${id}/answers`),
     updateApp: (id: string) => request<void>('POST', `/apps/${id}/update`),
+    updateAllApps: () => request<void>('POST', '/apps/update-all'),
     // confirm is the app's name as typed, or the controller hostname for Headscale.
     removeApp: (id: string, confirm: string) => request<void>('POST', `/apps/${id}/remove`, { confirm }),
     vpnSettings: (id: string) => request<VpnView>('GET', `/apps/${id}/vpn`),
