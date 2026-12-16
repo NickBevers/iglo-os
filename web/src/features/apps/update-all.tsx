@@ -82,13 +82,14 @@ function UpdateAllAlert({ data }: { data: Apps }) {
 
     return (
         <>
-            <Alert>
+            {/* Room on the right for the button, which sits in the middle of the alert's height. */}
+            <Alert className="has-data-[slot=alert-action]:pr-28">
                 <ArrowUpCircleIcon />
                 <AlertTitle>{label} can be updated</AlertTitle>
                 <AlertDescription>
                     <p>{apps.map((app) => app.name).join(', ')} run an older version of Iglo-OS.</p>
                 </AlertDescription>
-                <AlertAction>
+                <AlertAction className="top-1/2 -translate-y-1/2">
                     <Button size="sm" disabled={start.isPending} onClick={() => setOpen(true)}>
                         Update all
                     </Button>
