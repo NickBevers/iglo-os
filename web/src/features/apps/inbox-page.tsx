@@ -178,9 +178,13 @@ export function InboxPage() {
                 </>
             )}
             <p className="text-sm text-muted-foreground">
-                Shrinking library files has its own page:{' '}
+                Shrinking and upscaling library files have their own pages:{' '}
                 <Link to="/shrink" className="underline underline-offset-4">
                     Shrink
+                </Link>{' '}
+                and{' '}
+                <Link to="/upscale" className="underline underline-offset-4">
+                    Upscale
                 </Link>
                 .
             </p>

@@ -1,5 +1,10 @@
 # Requests
 
+The Requests page is off for now. It was removed from the manager on 16
+December 2026, because it offered nothing over Seerr. Use Seerr to request
+films and series. The API and the routing below stay, so a later rebuild
+that works like Seerr can reuse them.
+
 Open **Requests** in the manager. Choose **Films** or **Series**, enter a title, then submit the search. Results show which titles are already in the library, missing, or downloading. Each title can be added once. If the add loses its response, the manager checks for a recently saved title with the request tag before reporting a failure.
 
 Use the **Anime** switch on a film or series to change the detected route before requesting it. The form shows the quality profile for the selected route. Choose **Request** to add and search for the title right away.
