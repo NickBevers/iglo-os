@@ -1,7 +1,8 @@
 # Remote encoder
 
 A paired Linux PC with an NVIDIA GPU can shrink 4K videos and run Upscale
-jobs. The PC connects directly to Video tools on port 8790. The worker
+jobs. When no 4K job waits, it also takes queued 1080p and SD jobs, so it
+and the Elite Mini work through the queue together. The PC connects directly to Video tools on port 8790. The worker
 checks each result and replaces the file. The manager then asks the media
 apps to rescan it.
 
@@ -11,7 +12,7 @@ apps to rescan it.
    in [iglo-remote](https://github.com/NickBevers/iglo-remote). To build the
    version pinned by Iglo-OS, run `make encoder` here. It puts the binary and
    user unit in `dist/iglo-encoder-<module-version>-linux-amd64/`.
-2. Open **Media → Shrink** and choose **Add encoder** on the **4K encoder**
+2. Open **Media → Shrink** and choose **Add encoder** on the **PC encoder**
    card. **Upscale** has the same control. Both pages share one pairing.
 3. Choose **Copy command** and run it on the PC. The command includes the
    worker address, certificate fingerprint and a single use code. The card
@@ -27,7 +28,12 @@ the PC checked in within the last two minutes. Otherwise the card shows when
 it last checked in or says it has yet to connect.
 
 A queued 4K Shrink job can wait for the PC or you can choose **Run on Elite
-Mini**. Upscale jobs always wait for the PC. Choose **Pair again** to replace
+Mini**. Upscale jobs always wait for the PC. Other jobs stay in the Elite
+Mini's queue. The PC borrows one when it has nothing else, and the card
+lists it while it runs. A job the PC drops goes back to the Elite Mini, and
+a job it fails or can't shrink gets one try there. On 1080p anime, the PC's
+NVENC settings matched QSV High in quality at a similar or smaller size and
+took half the time (measured 16 December 2026). Choose **Pair again** to replace
 the pairing or **Remove encoder** and confirm to forget it.
 
 See [Library shrink](library-shrink.md#remote-encoder) for the container

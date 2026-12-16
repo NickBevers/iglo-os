@@ -96,7 +96,7 @@ func (f *fakeEncoder) pair(code string) {
 		},
 		GPUBusy: func(context.Context) (bool, string) { return false, "mock" },
 		Probe:   func(context.Context, string) (encode.Probe, error) { return encode.Probe{}, nil },
-		Encode: func(ctx context.Context, job remoteproto.RemoteJob, _ encode.Probe, _, out string, progress func(float64)) error {
+		Encode: func(ctx context.Context, job remoteproto.RemoteJob, _ encode.Probe, in, out string, progress func(float64)) error {
 			for i := 1; i <= 8; i++ {
 				select {
 				case <-ctx.Done():
@@ -105,9 +105,22 @@ func (f *fakeEncoder) pair(code string) {
 					progress(float64(i) / 8)
 				}
 			}
-			marker := mockUHDMarker
-			if job.Profile == encode.Upscale {
+			// The PC also borrows 1080p jobs, so mark the result like its
+			// source, as the local fake encoder does.
+			head := make([]byte, 32)
+			if f, err := os.Open(in); err == nil {
+				n, _ := f.Read(head)
+				head = head[:n]
+				f.Close()
+			}
+			marker := ""
+			switch {
+			case job.Profile == encode.Upscale:
 				marker = mockUpscaleMarker
+			case strings.Contains(job.Name, "hdr.mkv") || strings.HasPrefix(string(head), mockHDRMarker):
+				marker = mockHDRMarker
+			case strings.Contains(job.Name, "uhd.mkv") || strings.HasPrefix(string(head), mockUHDMarker):
+				marker = mockUHDMarker
 			}
 			if err := os.WriteFile(out, []byte(marker), 0o600); err != nil {
 				return err

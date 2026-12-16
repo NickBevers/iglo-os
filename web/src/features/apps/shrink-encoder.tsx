@@ -63,7 +63,7 @@ export function ShrinkEncoderCard({
               : 'held'
     return (
         <DeviceCard
-            name={encoder ? encoder.name : '4K encoder'}
+            name={encoder ? encoder.name : 'PC encoder'}
             status={status}
             tone={tone}
             description={
@@ -109,7 +109,13 @@ export function ShrinkEncoderCard({
             }
         >
             {encoder
-                ? (children ?? <EmptyJobs>{upscale ? 'No upscales waiting.' : 'No 4K jobs waiting.'}</EmptyJobs>)
+                ? (children ?? (
+                      <EmptyJobs>
+                          {upscale
+                              ? 'No upscales waiting.'
+                              : 'Nothing waits for the PC. With no 4K job, it helps with the other jobs.'}
+                      </EmptyJobs>
+                  ))
                 : !pairing && <EmptyJobs>No PC is paired yet.</EmptyJobs>}
             {pairing && (
                 <div className="m-4 flex flex-col gap-2 rounded-md border p-3 text-sm">
