@@ -366,7 +366,11 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                 }
                             >
                                 {devices.local.length === 0 ? (
-                                    <EmptyJobs>No jobs waiting.</EmptyJobs>
+                                    <EmptyJobs>
+                                        {devices.shared.length > 0
+                                            ? 'No jobs of its own. It takes the jobs below when the PC is off or busy.'
+                                            : 'No jobs waiting.'}
+                                    </EmptyJobs>
                                 ) : (
                                     <ShrinkJobList jobs={devices.local} {...jobActions} />
                                 )}
@@ -386,8 +390,8 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                 <div className="flex flex-col gap-1 px-4 py-3">
                                     <h3 className="font-medium">Next free device ({devices.shared.length})</h3>
                                     <p className="text-sm text-muted-foreground">
-                                        The PC takes these first while it's on and free. When it's off or in use, the
-                                        Elite Mini takes them.
+                                        The PC usually takes these first while it's on and free. When it's off or in
+                                        use, the Elite Mini takes them.
                                     </p>
                                 </div>
                                 <div className="border-t">
