@@ -19,14 +19,6 @@ import { api, type Apps, type CatalogApp } from '@/lib/api'
 import { appsQuery } from '@/lib/queries'
 import { videoKey } from '@/lib/video'
 
-// outdated lists the apps that Update all updates. The server picks the same:
-// installed, behind Iglo-OS, running, and not busy.
-function outdated(apps: CatalogApp[]): CatalogApp[] {
-    return apps.filter(
-        (app) => app.installed && app.updateAvailable && app.status === 'running' && app.operation?.state !== 'running',
-    )
-}
-
 function names(ids: string[], apps: CatalogApp[]): string {
     return ids.map((id) => apps.find((app) => app.id === id)?.name ?? id).join(', ')
 }
@@ -61,14 +53,16 @@ function UpdateAllAlert({ data }: { data: Apps }) {
             <Alert role="status">
                 <Loader2Icon className="animate-spin" />
                 <AlertTitle>
-                    {run.current
-                        ? `Updating ${names([run.current], data.apps)}, ${position} of ${total}`
-                        : `Updating the apps, ${position} of ${total}`}
+                    {run.current && run.waiting
+                        ? `${names([run.current], data.apps)} waits for another operation or a backup, ${position} of ${total}`
+                        : run.current
+                          ? `Updating ${names([run.current], data.apps)}, ${position} of ${total}`
+                          : `Updating the apps, ${Math.min(position, total)} of ${total}`}
                 </AlertTitle>
                 <AlertDescription>
                     {run.pending.length > 0 && <p>Next: {names(run.pending, data.apps)}.</p>}
                     {run.failed.length > 0 && (
-                        <p>Failed: {names(run.failed, data.apps)}. Its card says what happened.</p>
+                        <p>Not updated: {names(run.failed, data.apps)}. The notifications and the app cards say why.</p>
                     )}
                     <p>One app at a time. You can leave this page.</p>
                 </AlertDescription>
@@ -76,11 +70,14 @@ function UpdateAllAlert({ data }: { data: Apps }) {
         )
     }
 
-    const apps = outdated(data.apps)
+    const ids = data.outdated ?? []
+    const apps = data.apps.filter((app) => ids.includes(app.id))
     if (apps.length === 0) {
         return null
     }
     const stopped = data.apps.filter((app) => app.installed && app.updateAvailable && app.status !== 'running')
+    // An app with a newer version than this Iglo-OS isn't offered, so the
+    // run never moves apps back.
     const label = apps.length === 1 ? '1 app' : `${apps.length} apps`
 
     return (

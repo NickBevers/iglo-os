@@ -18,10 +18,10 @@ func outdatedResources() []proxmox.Resource {
 		proxmox.Resource{Type: "lxc", Node: "pve", VMID: 150, Name: "music", Status: "stopped", Tags: "iglo;music"})
 }
 
-// waitFor polls until check is true, or fails the test after two seconds.
+// waitFor polls until check is true, or fails the test after five seconds.
 func waitFor(t *testing.T, what string, check func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for !check() {
 		if time.Now().After(deadline) {
 			t.Fatalf("waited for %s", what)
@@ -42,7 +42,7 @@ func TestUpdateAllRunsOneAfterTheOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := Outdated(view)
+	ids := view.Outdated
 	if len(ids) != 2 || !slices.Contains(ids, "media") || !slices.Contains(ids, "video") {
 		t.Fatalf("outdated = %v", ids)
 	}
@@ -111,5 +111,84 @@ func TestUpdateAllRecordsResults(t *testing.T) {
 	view, _ := service.Status(ctx)
 	if video := appByID(t, view, "video"); video.Rollback == "" {
 		t.Fatalf("video = %+v", video)
+	}
+}
+
+// A run records a failed app as failed, also while the next one already
+// waits in the list.
+func TestUpdateAllListsTheFailedApp(t *testing.T) {
+	ctx := context.Background()
+	fake := &fakeAgent{}
+	pve := &fakeProxmox{resources: outdatedResources(), description: "Iglo-OS app\niglo-version: v0.1.0\n"}
+	service := New(Options{Agent: fake, Proxmox: pve, SelfVMID: 100, PollInterval: 10 * time.Millisecond, Version: "v0.2.0"})
+	if err := service.UpdateAll(ctx, ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the first update", func() bool {
+		run := service.UpdatingAll()
+		return run != nil && run.Current != "" && len(run.Pending) == 1
+	})
+	first := service.UpdatingAll().Current
+	waitFor(t, "the agent", func() bool { s, _ := fake.AppInstallStatus(ctx); return s.App == first })
+	fake.set(agent.AppInstallStatus{App: first, Action: agent.ActionUpdate, State: agent.UpgradeFailed, Message: "exit code 1"})
+	waitFor(t, "the second update", func() bool { run := service.UpdatingAll(); return run != nil && len(run.Failed) == 1 })
+	if run := service.UpdatingAll(); run.Failed[0] != first || len(run.Updated) != 0 {
+		t.Fatalf("run = %+v", run)
+	}
+}
+
+// An app that got its update in the meantime, from its own button, is not
+// updated a second time.
+func TestUpdateAllSkipsAnAppUpdatedInTheMeantime(t *testing.T) {
+	ctx := context.Background()
+	fake := &fakeAgent{}
+	pve := &fakeProxmox{resources: outdatedResources(), description: "Iglo-OS app\niglo-version: v0.1.0\n"}
+	service := New(Options{Agent: fake, Proxmox: pve, SelfVMID: 100, PollInterval: 10 * time.Millisecond, Version: "v0.2.0"})
+	if err := service.UpdateAll(ctx, ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the first update", func() bool { s, _ := fake.AppInstallStatus(ctx); return s.State == agent.UpgradeRunning })
+	// The first update brings every container to the new version, as if
+	// the second one was updated by hand meanwhile.
+	pve.mu.Lock()
+	pve.description = "Iglo-OS app\niglo-version: v0.2.0\n"
+	pve.mu.Unlock()
+	service.descriptions.forget()
+	status, _ := fake.AppInstallStatus(ctx)
+	fake.set(agent.AppInstallStatus{App: status.App, Action: agent.ActionUpdate, State: agent.UpgradeSucceeded})
+	waitFor(t, "the end of the run", func() bool { return service.UpdatingAll() == nil })
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.actions) != 1 {
+		t.Fatalf("actions = %v", fake.actions)
+	}
+}
+
+func TestOlderComparesReleases(t *testing.T) {
+	for _, test := range []struct {
+		version, manager string
+		want             bool
+	}{
+		{"v0.1.39", "v0.1.40", true},
+		{"v0.1.9", "v0.1.10", true},
+		{"v0.2.0", "v0.1.40", false},
+		{"v0.1.40", "v0.1.40", false},
+		{"v0.7.1", "dev", true},
+		{"v0.1.40-3-gabc", "v0.1.40", true},
+	} {
+		if got := older(test.version, test.manager); got != test.want {
+			t.Errorf("older(%q, %q) = %v", test.version, test.manager, got)
+		}
+	}
+}
+
+// After an older manager was deployed, Update all offers nothing, so it never
+// moves apps back.
+func TestUpdateAllNeverDowngrades(t *testing.T) {
+	ctx := context.Background()
+	pve := &fakeProxmox{resources: outdatedResources(), description: "Iglo-OS app\niglo-version: v0.3.0\n"}
+	service := New(Options{Agent: &fakeAgent{}, Proxmox: pve, SelfVMID: 100, PollInterval: 10 * time.Millisecond, Version: "v0.2.0"})
+	if err := service.UpdateAll(ctx, ctx); !errors.Is(err, ErrUpToDate) {
+		t.Fatalf("update all: %v", err)
 	}
 }

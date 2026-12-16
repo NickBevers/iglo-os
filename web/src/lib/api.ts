@@ -784,14 +784,18 @@ export type Apps = {
         lanGateway?: string
     }
     error?: string
-    // updatingAll is the running Update all, or null.
-    updatingAll: UpdateAllRun | null
+    // updatingAll is the running Update all, or null. outdated lists the apps
+    // that Update all would update now. The demo leaves both out.
+    updatingAll?: UpdateAllRun | null
+    outdated?: string[]
 }
 
 // UpdateAllRun is a run of Update all: the app it updates now, the ones that
 // wait, and the ones that are done. Each is an app ID.
 export type UpdateAllRun = {
     current?: string
+    // waiting is set while current waits for another operation or a backup.
+    waiting?: boolean
     pending: string[]
     updated: string[]
     failed: string[]
