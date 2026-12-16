@@ -128,8 +128,6 @@ export function encoderOnline(encoder: ShrinkEncoder, now = Date.now()): boolean
     return Boolean(encoder.lastSeen) && now - Date.parse(encoder.lastSeen!) < 2 * 60 * 1000
 }
 
-// deviceJobs splits the queue by where the jobs run: the Elite Mini's GPU,
-// the paired encoder, and finished jobs of both. Each list is in run order.
 // LibraryMode is the page a library section serves: Shrink, on the Elite Mini
 // and the PC, or Upscale, on the PC only.
 export type LibraryMode = 'shrink' | 'upscale'
@@ -146,12 +144,19 @@ export function pageJobs(jobs: ShrinkJob[], mode: LibraryMode): ShrinkJob[] {
     return jobs.filter((job) => (job.profile === 'upscale') === (mode === 'upscale'))
 }
 
-export function deviceJobs(jobs: ShrinkJob[]) {
+// deviceJobs splits the queue by where the jobs run: the Elite Mini's GPU,
+// the paired encoder, the next free device, and finished jobs. Each list is
+// in run order. With a paired encoder, a queued job that no device holds yet
+// waits for the next free one: the PC takes it first while it's available.
+// Without one, it is the Elite Mini's.
+export function deviceJobs(jobs: ShrinkJob[], paired: boolean) {
     const ordered = orderJobs(jobs)
     const active = (job: ShrinkJob) => job.state === 'queued' || job.state === 'running'
+    const shared = (job: ShrinkJob) => paired && job.state === 'queued' && !job.encoder
     return {
-        local: ordered.filter((job) => active(job) && job.encoder !== 'remote'),
+        local: ordered.filter((job) => active(job) && job.encoder !== 'remote' && !shared(job)),
         remote: ordered.filter((job) => active(job) && job.encoder === 'remote'),
+        shared: ordered.filter(shared),
         finished: ordered.filter((job) => !active(job)),
     }
 }

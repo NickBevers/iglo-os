@@ -29,15 +29,16 @@ the PC checked in within the last two minutes. Otherwise the card shows when
 it last checked in or says it has yet to connect.
 
 A queued 4K Shrink job can wait for the PC or you can choose **Run on Elite
-Mini**. Upscale jobs always wait for the PC. Other jobs wait in the Elite
-Mini's queue, but while the PC is available the Elite Mini leaves them to
-it: the PC borrows one at a time, and the card lists it while it runs. The
-PC counts as available while it works on a borrowed job or asked for work
-in the last 150 seconds. During a 4K or Upscale job the Elite Mini keeps
-going. It stops asking when it is off, in use or its GPU is
-busy, and then the Elite Mini takes over. A job sent with **Run on Elite
-Mini** stays on the Elite Mini. A job the PC drops goes back to the Elite Mini, and
-a job it fails or can't shrink gets one try there. On 1080p anime, the PC's
+Mini**. Upscale jobs always wait for the PC. Other jobs wait under **Next
+free device** on the Shrink page. While the PC is available, the Elite
+Mini leaves them to it: the PC borrows one at a time, and its card lists
+the job while it runs. The PC counts as available while it works on a
+borrowed job or asked for work in the last 150 seconds. The PC stops
+asking when it is off, in use or its GPU is busy, and then the Elite Mini
+takes over. During a 4K or Upscale job on the PC, the Elite Mini keeps
+working through the other jobs. A job sent with **Run on Elite Mini**
+stays on the Elite Mini. A job the PC drops goes back to the waiting jobs,
+and a job it fails or can't shrink gets one try on the Elite Mini. On 1080p anime, the PC's
 NVENC settings matched QSV High in quality at a similar or smaller size and
 took half the time (measured 16 December 2026). Choose **Pair again** to replace
 the pairing or **Remove encoder** and confirm to forget it.
