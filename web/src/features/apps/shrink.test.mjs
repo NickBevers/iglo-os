@@ -672,7 +672,7 @@ test('jobs are split by the device they run on', () => {
         { id: 'waits', state: 'queued', encoder: 'remote', progress: 0 },
         { id: 'old', state: 'done', encoder: 'remote', progress: 1, finishedAt: '2026-12-03T10:00:00Z' },
     ]
-    const devices = deviceJobs(jobs)
+    const devices = deviceJobs(jobs, false)
     assert.deepEqual(
         devices.local.map((job) => job.id),
         ['mini', 'sent-back'],
@@ -681,9 +681,33 @@ test('jobs are split by the device they run on', () => {
         devices.remote.map((job) => job.id),
         ['pc', 'waits'],
     )
+    assert.deepEqual(devices.shared, [])
     assert.deepEqual(
         devices.finished.map((job) => job.id),
         ['old'],
+    )
+})
+
+test('with a paired PC, jobs no device holds wait for the next free one', () => {
+    const jobs = [
+        { id: 'mini-running', state: 'running', progress: 0.5 },
+        { id: 'borrowed', state: 'running', encoder: 'remote', progress: 0.2 },
+        { id: 'next', state: 'queued', progress: 0 },
+        { id: 'sent-back', state: 'queued', encoder: 'local', progress: 0 },
+        { id: 'uhd', state: 'queued', encoder: 'remote', progress: 0 },
+    ]
+    const devices = deviceJobs(jobs, true)
+    assert.deepEqual(
+        devices.local.map((job) => job.id),
+        ['mini-running', 'sent-back'],
+    )
+    assert.deepEqual(
+        devices.remote.map((job) => job.id),
+        ['borrowed', 'uhd'],
+    )
+    assert.deepEqual(
+        devices.shared.map((job) => job.id),
+        ['next'],
     )
 })
 

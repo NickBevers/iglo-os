@@ -264,7 +264,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
         })
     }
     const pageQueue = pageJobs(queue.data?.jobs ?? [], mode)
-    const devices = deviceJobs(pageQueue)
+    const devices = deviceJobs(pageQueue, Boolean(queue.data?.encoder))
     const encoderJob = queue.data?.encoder?.job
     // The PC works for one page at a time; the other page says so.
     const elsewhere =
@@ -285,7 +285,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
             ? `Clear finished, also on ${mode === 'upscale' ? 'Shrink' : 'Upscale'} (${finished})`
             : `Clear finished (${finished})`
     const running = pageQueue.filter((job) => job.state === 'running').length
-    const waitingJobs = devices.local.length + devices.remote.length - running
+    const waitingJobs = devices.local.length + devices.remote.length + devices.shared.length - running
     // While a query loads, its parts show the same skeletons as the loading page.
     const libraryLoading = !library.data && !library.error
     const queueLoading = !queue.data && !queue.error
@@ -366,7 +366,11 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                 }
                             >
                                 {devices.local.length === 0 ? (
-                                    <EmptyJobs>No jobs waiting.</EmptyJobs>
+                                    <EmptyJobs>
+                                        {devices.shared.length > 0
+                                            ? 'No jobs of its own. It takes the jobs below when the PC is off or busy.'
+                                            : 'No jobs waiting.'}
+                                    </EmptyJobs>
                                 ) : (
                                     <ShrinkJobList jobs={devices.local} {...jobActions} />
                                 )}
@@ -381,6 +385,20 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                 <ShrinkJobList jobs={devices.remote} {...jobActions} />
                             ) : undefined}
                         </ShrinkEncoderCard>
+                        {devices.shared.length > 0 && (
+                            <Card className="gap-0 py-0 lg:col-span-2">
+                                <div className="flex flex-col gap-1 px-4 py-3">
+                                    <h3 className="font-medium">Next free device ({devices.shared.length})</h3>
+                                    <p className="text-sm text-muted-foreground">
+                                        The PC usually takes these first while it's on and free. When it's off or in
+                                        use, the Elite Mini takes them.
+                                    </p>
+                                </div>
+                                <div className="border-t">
+                                    <ShrinkJobList jobs={devices.shared} {...jobActions} />
+                                </div>
+                            </Card>
+                        )}
                     </DeviceGrid>
                 ) : (
                     queueLoading && <DevicesSkeleton mode={mode} />
