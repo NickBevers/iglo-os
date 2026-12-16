@@ -213,7 +213,10 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
     }, [client, terminalChanges])
     const scanning =
         library.data?.scanning || (scanBaseline !== null && (library.data?.scannedAt ?? '') === scanBaseline)
-    const [profile, setProfile] = useState<ShrinkProfile>(mode === 'upscale' ? 'upscale' : 'standard')
+    const [chosenProfile, setProfile] = useState<ShrinkProfile>(mode === 'upscale' ? 'upscale' : 'standard')
+    // Only a paired PC runs Ultra. Once the queue shows none, the page uses
+    // High, so files stay selectable and the menu shows a profile it offers.
+    const profile = chosenProfile === 'ultra' && queue.data && !queue.data.encoder ? 'high' : chosenProfile
     const [selected, setSelected] = useState(new Set<string>())
     const [confirmation, setConfirmation] = useState<{
         paths: string[]
@@ -648,6 +651,10 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                         </DialogTitle>
                         <DialogDescription>
                             {confirmation?.summary}. The originals are replaced and can't be restored.
+                            {confirmation &&
+                                confirmation.dynamic.length > 0 &&
+                                !dropDynamic &&
+                                ` ${confirmation.dynamic.length === 1 ? 'One of these files is' : `${confirmation.dynamic.length} of these files are`} left out unless you tick the second box.`}
                             {confirmation?.profile === 'upscale' &&
                                 ' The paired PC does the work while it is on. Audio stays lossless, anime keeps only Japanese audio when available, and subtitles stay.'}
                         </DialogDescription>

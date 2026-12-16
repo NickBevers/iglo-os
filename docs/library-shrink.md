@@ -41,8 +41,9 @@ Choose **Standard** or **High**. A 24-minute episode is about 0.27 GB with
 Standard or 0.37 GB with High. While a PC is paired, **Ultra** is offered as
 well: about 0.47 GB per episode, encoded at NVENC CQ 24 on the PC only. On
 4K HDR samples it scored 98.7 to 99.7 in VMAF 4K, against 98.1 to 99.4 for
-High (measured 16 December 2026). The automatic pass never uses Ultra. The rows and selection summary show the current
-size and an estimate for that profile. Actual output varies. The GPU encodes
+High (measured 16 December 2026). If the PC is removed, the page goes back
+to High. The automatic pass never uses Ultra. The rows and selection
+summary show the current size and an estimate for that profile. Actual output varies. The GPU encodes
 HEVC where available, with a CPU fallback. Anime keeps Japanese audio when
 present. If there is no Japanese track, it keeps all audio. Subtitles and fonts
 stay. When only Japanese audio is left and the default subtitle has just signs
@@ -149,8 +150,7 @@ validate or replace files.
 Only explicitly selected `ready` files become jobs. Folder checkboxes expand
 to the visible files in the browser; the worker never expands folder paths.
 A file is skipped if it is not `.mkv`, is Dolby Vision without an HDR10
-picture, is under
-300 MB, or changed in the last 30 minutes. HDR10 and HLG files are shrunk, see
+picture, is under 300 MB, or changed in the last 30 minutes. HDR10 and HLG files are shrunk, see
 [HDR](#hdr). Extra primary video streams, data streams,
 unknown stream types and missing video-stream duration are also refused rather
 than being dropped silently. Probe errors skip the file with a reason. HEVC or AV1 files at or below
