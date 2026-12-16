@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/NickBevers/iglo-music v0.6.1-0.20261215105738-0240380f54b9
-	github.com/NickBevers/iglo-remote v0.0.0-20261216123742-db12f4726279
+	github.com/NickBevers/iglo-remote v0.0.0-20261216133753-a8c5c064b702
 	github.com/coder/websocket v1.8.15
 	github.com/creack/pty v1.1.24
 	go.yaml.in/yaml/v3 v3.0.5
