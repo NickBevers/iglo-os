@@ -8,6 +8,7 @@ import { api } from '../../lib/api.ts'
 import { connectLive } from '../../lib/live.ts'
 import {
     deviceJobs,
+    dynamicPaths,
     estimate,
     finishedJobs,
     folderStats,
@@ -795,4 +796,15 @@ test('while loading, the page keeps its sections and shows the loading page skel
     } finally {
         pending = false
     }
+})
+
+test('Ultra needs a paired PC and dynamic HDR files are named for the dialog', () => {
+    const ready = { path: 'a', status: 'ready', bytes: 10, estimates: { standard: 2, high: 3 } }
+    const paired = { ...ready, path: 'b', estimates: { standard: 2, high: 3, ultra: 4 } }
+    const dolby = { ...paired, path: 'c', dynamicHDR: 'Dolby Vision and HDR10+' }
+    assert.equal(selectable(ready, 'ultra'), false)
+    assert.equal(selectable(paired, 'ultra'), true)
+    assert.equal(estimate(paired, 'ultra'), 4)
+    assert.deepEqual(dynamicPaths([ready, paired, dolby], ['a', 'c'], 'ultra'), ['c'])
+    assert.deepEqual(dynamicPaths([dolby], ['c'], 'upscale'), [])
 })

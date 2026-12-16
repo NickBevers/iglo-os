@@ -61,7 +61,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *importer.Service) (*shrink.Service,
 	}
 	samples := map[string]int64{"anime/Sample show (2026)/Season 01/episode.mkv": 400000000}
 	for _, kind := range shrink.LibraryFolders {
-		for _, name := range []string{"Ready title/Season 01/episode.mkv", "Already small/episode.mkv", "HDR title/hdr.mkv", "Dolby Vision title/dv.mkv", "4K title/uhd.mkv", "Camera video/video.mp4", "Not smaller/episode.mkv"} {
+		for _, name := range []string{"Ready title/Season 01/episode.mkv", "Already small/episode.mkv", "HDR title/hdr.mkv", "Dolby Vision title/dv.mkv", "Dolby Vision 8.1 title/dv81.mkv", "4K title/uhd.mkv", "Camera video/video.mp4", "Not smaller/episode.mkv"} {
 			size := int64(400000000)
 			if strings.HasPrefix(name, "Already small/") {
 				size = 310000000
@@ -130,13 +130,21 @@ func addShrinkRoutes(mux *http.ServeMux, in *importer.Service) (*shrink.Service,
 		if strings.Contains(f.Name(), "uhd.mkv") || string(uhd) == mockUHDMarker {
 			video.Width, video.Height = 3840, 2160
 		}
-		if strings.Contains(f.Name(), "hdr.mkv") || strings.Contains(f.Name(), "dv.mkv") || string(marker) == mockHDRMarker {
+		dv81 := strings.Contains(f.Name(), "dv81.mkv")
+		if strings.Contains(f.Name(), "hdr.mkv") || strings.Contains(f.Name(), "dv.mkv") || dv81 || string(marker) == mockHDRMarker {
 			video.Transfer, video.Primaries, video.Space = "smpte2084", "bt2020", "bt2020nc"
 			video.SideData = []shrink.SideData{{Type: "Content light level metadata", MaxContent: 1000, MaxAverage: 400}}
 			p.FramesChecked = true
 		}
+		// dv.mkv has a Dolby Vision profile without an HDR10 picture, so it
+		// stays skipped. dv81.mkv is profile 8.1 with HDR10+, like a 4K
+		// remux: it shrinks when the user lets those layers go.
 		if strings.Contains(f.Name(), "dv.mkv") {
-			video.SideData = append(video.SideData, shrink.SideData{Type: "DOVI configuration record"})
+			video.SideData = append(video.SideData, shrink.SideData{Type: "DOVI configuration record", DVProfile: 5})
+		}
+		if dv81 {
+			video.SideData = append(video.SideData, shrink.SideData{Type: "DOVI configuration record", DVProfile: 8, DVCompat: 1})
+			p.HDR10Plus = true
 		}
 		p.Streams = []shrink.Stream{video, {Index: 1, Type: "audio", Codec: "aac", Channels: 2, Tags: map[string]string{"language": "jpn"}}}
 		return p, nil
@@ -158,7 +166,7 @@ func addShrinkRoutes(mux *http.ServeMux, in *importer.Service) (*shrink.Service,
 		if strings.Contains(source.Name(), "Not smaller/") {
 			return f.Truncate(380000000)
 		}
-		if strings.Contains(source.Name(), "hdr.mkv") {
+		if strings.Contains(source.Name(), "hdr.mkv") || strings.Contains(source.Name(), "dv81.mkv") {
 			if _, err := f.WriteString(mockHDRMarker); err != nil {
 				return err
 			}

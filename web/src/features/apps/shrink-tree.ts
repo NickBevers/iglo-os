@@ -7,9 +7,19 @@ export const kindNames: Record<string, string> = {
     'anime-movies': 'Anime films',
 }
 // selectable is true for a file that profile can work on: a ready file for
-// a shrink, an upscalable one for an upscale.
+// a shrink, an upscalable one for an upscale. Ultra needs a paired PC, which
+// the worker shows with an Ultra estimate.
 export function selectable(file: LibraryFile, profile: ShrinkProfile): boolean {
-    return profile === 'upscale' ? Boolean(file.upscalable) : file.status === 'ready'
+    if (profile === 'upscale') return Boolean(file.upscalable)
+    return file.status === 'ready' && (profile !== 'ultra' || Boolean(file.estimates.ultra))
+}
+
+// dynamicPaths are the paths of a submission whose files drop Dolby Vision
+// or HDR10+. An upscale never takes such files.
+export function dynamicPaths(files: LibraryFile[], paths: string[], profile: ShrinkProfile): string[] {
+    if (profile === 'upscale') return []
+    const dynamic = new Set(files.filter((f) => f.dynamicHDR).map((f) => f.path))
+    return paths.filter((p) => dynamic.has(p))
 }
 export function estimate(file: LibraryFile, profile: ShrinkProfile): number {
     return selectable(file, profile) ? (file.estimates[profile] ?? file.bytes) : file.bytes

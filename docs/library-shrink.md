@@ -34,11 +34,14 @@ Scan the library, then expand Anime, Series, Films or Anime films. Expand a
 title and season to see files. A checkbox on a folder selects its ready files.
 A partly selected folder shows a mixed checkbox. Already small files, skipped
 files and files already shrunk cannot be selected. Skipped files show why,
-including Dolby Vision, HDR10+, 4K and files outside Matroska. Home Videos
-is excluded.
+including Dolby Vision without an HDR10 picture, 4K and files outside
+Matroska. Home Videos is excluded.
 
 Choose **Standard** or **High**. A 24-minute episode is about 0.27 GB with
-Standard or 0.37 GB with High. The rows and selection summary show the current
+Standard or 0.37 GB with High. While a PC is paired, **Ultra** is offered as
+well: about 0.47 GB per episode, encoded at NVENC CQ 24 on the PC only. On
+4K HDR samples it scored 98.7 to 99.7 in VMAF 4K, against 98.1 to 99.4 for
+High (measured 16 December 2026). The automatic pass never uses Ultra. The rows and selection summary show the current
 size and an estimate for that profile. Actual output varies. The GPU encodes
 HEVC where available, with a CPU fallback. Anime keeps Japanese audio when
 present. If there is no Japanese track, it keeps all audio. Subtitles and fonts
@@ -145,7 +148,8 @@ validate or replace files.
 
 Only explicitly selected `ready` files become jobs. Folder checkboxes expand
 to the visible files in the browser; the worker never expands folder paths.
-A file is skipped if it is not `.mkv`, is Dolby Vision or HDR10+, is under
+A file is skipped if it is not `.mkv`, is Dolby Vision without an HDR10
+picture, is under
 300 MB, or changed in the last 30 minutes. HDR10 and HLG files are shrunk, see
 [HDR](#hdr). Extra primary video streams, data streams,
 unknown stream types and missing video-stream duration are also refused rather
@@ -303,14 +307,14 @@ when it has no file record. Sonarr only unmonitors episodes it can link.
 The manager and worker share types from
 [`github.com/NickBevers/iglo-remote/shrink`](https://github.com/NickBevers/iglo-remote/tree/main/shrink).
 
-- `Input { paths: string[], profile: "standard" | "high" | "upscale", confirm: "replace-originals", auto?: bool }`.
+- `Input { paths: string[], profile: "standard" | "high" | "ultra" | "upscale", confirm: "replace-originals", auto?: bool, dropDynamicHDR?: bool }`.
 - `Settings { paused?: *bool, autoAnime?: *("" | "standard" | "high") }`. At least one field is required; a missing field keeps its value.
 - `Library { kinds: Folder[], scanning, scannedAt, error? }`.
 - `Folder { path, name, folders: Folder[], files: File[] }`.
-- `File { path, bytes, modified, duration, codec, height, bitDepth, hdr, audio: Audio[], estimates: Estimates, status, reason?, autoTried?, encoder?, upscalable? }`.
-- `Audio { index, codec, language, channels }`; `Estimates { standard, high, upscale? }` in bytes.
+- `File { path, bytes, modified, duration, codec, height, bitDepth, hdr, audio: Audio[], estimates: Estimates, status, reason?, autoTried?, encoder?, upscalable?, dynamicHDR? }`.
+- `Audio { index, codec, language, channels }`; `Estimates { standard, high, ultra?, upscale? }` in bytes. `ultra` is there only while a PC is paired.
 - `View { paused, autoAnime, admitted, jobs: Job[] }`.
-- `Job { id, path, profile, state, progress, sourceBytes, resultBytes, savedBytes, sourceModified, error?, finishedAt?, rescanned }`.
+- `Job { id, path, profile, state, progress, sourceBytes, resultBytes, savedBytes, sourceModified, error?, finishedAt?, rescanned, encoder?, borrowed?, dropDynamicHDR? }`.
 
 Job states: `queued`, `running`, `done`, `failed`, `not-smaller`, `changed`,
 `cancelled`. Progress is 0 through 1. Paths include the library kind and are
@@ -393,16 +397,24 @@ an HDR source. When the source track has mastering display or light level
 metadata, the result must have the same values. Chromaticity may differ by
 1/50000 and luminance by 1/10000 cd/m², the steps `hevc_qsv` rounds to.
 
-Two kinds stay skipped, because re-encoding would drop their extra layer for
-good:
+Two dynamic layers sit on top of an HDR10 picture, and a re-encode drops
+them for good:
 
 - **Dolby Vision**, found by its configuration record in the stream side data.
-  The Pi 4 can't play Dolby Vision without an HDR fallback either.
 - **HDR10+**, whose per-scene metadata FFprobe only shows on decoded frames.
   For PQ files, the probe decodes the first three frames and looks for
   `HDR Dynamic Metadata SMPTE2094-40 (HDR10+)`, which the HEVC decoder attaches
   to each frame. PQ probes cached before this check are probed again once. The
   check runs again before an encode and in verification.
+
+HDR10+ files, and Dolby Vision profile 8.1 files, whose single layer is a
+full HDR10 picture, can be shrunk when you allow it. Their rows name the
+layers. The confirm dialog then shows an extra checkbox. Ticked, those files
+are queued and lose the layers but keep the HDR10 picture, which is what the
+Pi 4 shows anyway. Unticked, they are left out. The result must be plain
+HDR10 with the source's static metadata. Other Dolby Vision profiles stay
+skipped, because they have no HDR10 picture to fall back on. The automatic
+anime pass never drops these layers.
 
 ## 4K
 

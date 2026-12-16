@@ -26,6 +26,7 @@ import {
 import { workloadsQuery } from '@/lib/queries'
 import {
     deviceJobs,
+    dynamicPaths,
     finishedJobs,
     estimate,
     folderStats,
@@ -65,6 +66,11 @@ const shrinkProfiles = [
     { value: 'standard', label: 'Standard (about 0.27 GB per 24-minute episode)' },
     { value: 'high', label: 'High (about 0.37 GB per 24-minute episode)' },
 ] satisfies { value: ShrinkProfile; label: string }[]
+// Ultra is offered only while a PC is paired, because only the PC runs it.
+const ultraProfile = { value: 'ultra', label: 'Ultra, on the PC (about 0.47 GB per 24-minute episode)' } satisfies {
+    value: ShrinkProfile
+    label: string
+}
 
 type AutoShrinkSelection = Exclude<AutoShrinkProfile, ''> | 'off'
 const autoShrinkProfiles = [
@@ -158,6 +164,9 @@ function FolderRow({ folder, depth = 0, ...props }: { folder: LibraryFolder; dep
                                             {file.status === 'small' ? 'already small' : file.status}
                                             {file.reason && `: ${file.reason}`}
                                             {file.encoder === 'remote' && ', 4K, shrinks on the PC'}
+                                            {file.status === 'ready' &&
+                                                file.dynamicHDR &&
+                                                `, ${file.dynamicHDR}, kept as HDR10 if you allow it`}
                                         </>
                                     )}
                                 </span>
@@ -208,10 +217,13 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
     const [selected, setSelected] = useState(new Set<string>())
     const [confirmation, setConfirmation] = useState<{
         paths: string[]
+        // dynamic are the paths among paths that drop Dolby Vision or HDR10+.
+        dynamic: string[]
         profile: ShrinkProfile
         summary: string
     } | null>(null)
     const [understood, setUnderstood] = useState(false)
+    const [dropDynamic, setDropDynamic] = useState(false)
     const [refused, setRefused] = useState<ShrinkRefusal[]>([])
     const trigger = useRef<HTMLButtonElement>(null)
     const refresh = () => {
@@ -243,11 +255,15 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
     const submit = () => {
         if (!confirmation || !understood || confirmation.paths.length > maxShrinkFiles) return
         const input = confirmation
+        const paths = dropDynamic ? input.paths : input.paths.filter((p) => !input.dynamic.includes(p))
+        if (paths.length === 0) return
+        const drop = dropDynamic && input.dynamic.length > 0
         change.mutate(async () => {
             const result = await api.submitShrink({
-                paths: input.paths,
+                paths,
                 profile: input.profile,
                 confirm: 'replace-originals',
+                ...(drop && { dropDynamicHDR: true }),
             })
             if (result.jobs.length > 0) {
                 try {
@@ -263,6 +279,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
             close()
         })
     }
+    const profiles = queue.data?.encoder ? [...shrinkProfiles, ultraProfile] : shrinkProfiles
     const pageQueue = pageJobs(queue.data?.jobs ?? [], mode)
     const devices = deviceJobs(pageQueue, Boolean(queue.data?.encoder))
     const encoderJob = queue.data?.encoder?.job
@@ -427,7 +444,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                         <div className="flex w-full min-w-0 items-center gap-2 text-sm sm:w-auto">
                             <label htmlFor="shrink-profile">Profile</label>
                             <Select
-                                items={shrinkProfiles}
+                                items={profiles}
                                 value={profile}
                                 onValueChange={(value) => {
                                     if (value === null || value === profile) return
@@ -440,7 +457,7 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {shrinkProfiles.map(({ value, label }) => (
+                                    {profiles.map(({ value, label }) => (
                                         <SelectItem key={value} value={value}>
                                             {label}
                                         </SelectItem>
@@ -523,12 +540,15 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                                     }
                                     onClick={() => {
                                         setUnderstood(false)
+                                        setDropDynamic(false)
+                                        const paths = submissionPaths(
+                                            library.data?.kinds ?? [],
+                                            new Set(files.map((f) => f.path)),
+                                            profile,
+                                        )
                                         setConfirmation({
-                                            paths: submissionPaths(
-                                                library.data?.kinds ?? [],
-                                                new Set(files.map((f) => f.path)),
-                                                profile,
-                                            ),
+                                            paths,
+                                            dynamic: dynamicPaths(files, paths, profile),
                                             profile,
                                             summary,
                                         })
@@ -642,13 +662,34 @@ export default function ShrinkLibrarySection({ mode = 'shrink' }: { mode?: Libra
                         />
                         I understand the originals are replaced
                     </label>
+                    {confirmation && confirmation.dynamic.length > 0 && (
+                        <label className="flex items-start gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={dropDynamic}
+                                onChange={(e) => setDropDynamic(e.target.checked)}
+                                disabled={change.isPending}
+                                className="mt-0.5 size-4 shrink-0 accent-primary"
+                            />
+                            <span>
+                                Also shrink the{' '}
+                                {confirmation.dynamic.length === 1 ? 'file' : `${confirmation.dynamic.length} files`}{' '}
+                                with Dolby Vision or HDR10+. They keep their HDR10 picture, which the Pi shows today.
+                                The Dolby Vision and HDR10+ layers are gone for good. Unticked,{' '}
+                                {confirmation.dynamic.length === 1 ? 'it stays' : 'they stay'} as they are.
+                            </span>
+                        </label>
+                    )}
                     <DialogFooter>
                         <Button variant="outline" disabled={change.isPending} onClick={close}>
                             Cancel
                         </Button>
                         <Button
                             disabled={
-                                !understood || change.isPending || (confirmation?.paths.length ?? 0) > maxShrinkFiles
+                                !understood ||
+                                change.isPending ||
+                                (confirmation?.paths.length ?? 0) > maxShrinkFiles ||
+                                (!dropDynamic && confirmation?.dynamic.length === confirmation?.paths.length)
                             }
                             onClick={submit}
                         >

@@ -908,7 +908,8 @@ export async function request<T>(
 }
 
 // 'upscale' makes a 4K version on the paired encoder instead of shrinking.
-export type ShrinkProfile = 'standard' | 'high' | 'upscale'
+// 'ultra' is a shrink above High that only the paired encoder runs.
+export type ShrinkProfile = 'standard' | 'high' | 'ultra' | 'upscale'
 export type AutoShrinkProfile = '' | 'standard' | 'high'
 export type LibraryFile = {
     path: string
@@ -920,7 +921,8 @@ export type LibraryFile = {
     bitDepth: number
     hdr: boolean
     audio: { index: number; codec: string; language: string; channels: number }[]
-    estimates: { standard: number; high: number; upscale?: number }
+    // ultra is there only while a PC is paired.
+    estimates: { standard: number; high: number; ultra?: number; upscale?: number }
     status: 'ready' | 'small' | 'skipped' | 'done'
     reason?: string
     autoTried?: boolean
@@ -928,6 +930,9 @@ export type LibraryFile = {
     encoder?: 'remote'
     // An SDR file of at most 1080p that the paired encoder can upscale to 4K.
     upscalable?: boolean
+    // The layers a shrink drops, like 'Dolby Vision and HDR10+'. Such a file
+    // is queued only when the user lets them go; the HDR10 picture stays.
+    dynamicHDR?: string
 }
 export type LibraryFolder = { path: string; name: string; folders: LibraryFolder[] | null; files: LibraryFile[] | null }
 export type ShrinkLibrary = { kinds: LibraryFolder[] | null; scanning: boolean; scannedAt?: string; error?: string }
@@ -1011,8 +1016,12 @@ export const api = {
     library: () => request<ShrinkLibrary>('GET', '/inbox/library'),
     scanLibrary: () => request<void>('POST', '/inbox/library/scan'),
     shrinkJobs: () => request<ShrinkQueue>('GET', '/inbox/shrink'),
-    submitShrink: (input: { paths: string[]; profile: ShrinkProfile; confirm: 'replace-originals' }) =>
-        request<ShrinkSubmission>('POST', '/inbox/shrink', input),
+    submitShrink: (input: {
+        paths: string[]
+        profile: ShrinkProfile
+        confirm: 'replace-originals'
+        dropDynamicHDR?: boolean
+    }) => request<ShrinkSubmission>('POST', '/inbox/shrink', input),
     shrinkSettings: (paused: boolean) => request<void>('PUT', '/inbox/shrink/settings', { paused }),
     autoShrink: (autoAnime: AutoShrinkProfile) => request<void>('PUT', '/inbox/shrink/settings', { autoAnime }),
     clearShrink: () => request<void>('POST', '/inbox/shrink/clear'),
