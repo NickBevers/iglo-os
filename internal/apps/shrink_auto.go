@@ -32,13 +32,14 @@ type autoIdentity struct {
 
 // autoShrinkCandidates picks ready anime files that the automatic pass has
 // not queued before, that Sonarr did not refuse in their current form, and
-// that the profile shrinks enough.
+// that the profile shrinks enough. Files that would drop Dolby Vision or
+// HDR10+ wait for the user's choice.
 func autoShrinkCandidates(lib shrink.Library, profile string, refused map[string]autoIdentity) []string {
 	var out []string
 	var walk func(shrink.Folder)
 	walk = func(f shrink.Folder) {
 		for _, file := range f.Files {
-			if file.Status != "ready" || file.Upscaled || file.AutoTried || file.Bytes <= 0 {
+			if file.Status != "ready" || file.Upscaled || file.AutoTried || file.Bytes <= 0 || file.DynamicHDR != "" {
 				continue
 			}
 			if r, ok := refused[file.Path]; ok && r.bytes == file.Bytes && r.modified.Equal(file.Modified) {

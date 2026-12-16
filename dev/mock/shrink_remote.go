@@ -117,7 +117,7 @@ func (f *fakeEncoder) pair(code string) {
 			switch {
 			case job.Profile == encode.Upscale:
 				marker = mockUpscaleMarker
-			case strings.Contains(job.Name, "hdr.mkv") || strings.HasPrefix(string(head), mockHDRMarker):
+			case strings.Contains(job.Name, "hdr.mkv") || strings.Contains(job.Name, "dv81.mkv") || strings.HasPrefix(string(head), mockHDRMarker):
 				marker = mockHDRMarker
 			case strings.Contains(job.Name, "uhd.mkv") || strings.HasPrefix(string(head), mockUHDMarker):
 				marker = mockUHDMarker
