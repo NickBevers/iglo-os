@@ -223,6 +223,10 @@ type Defaults struct {
 type View struct {
 	Apps     []AppView `json:"apps"`
 	Defaults Defaults  `json:"defaults"`
+	// UpdatingAll is the running Update all, or nil.
+	UpdatingAll *UpdateAllView `json:"updatingAll"`
+	// Outdated lists the apps that Update all would update now.
+	Outdated []string `json:"outdated"`
 	// Error is set when the host agent did not answer.
 	Error string `json:"error,omitempty"`
 }
@@ -274,6 +278,10 @@ type Service struct {
 	photosSlot time.Time
 	photosHold string
 	rollbacks  map[string]string
+	// updateAll is the running Update all, or nil, and updateResults the
+	// outcome of the last update of each app, for Update all to wait on.
+	updateAll     *UpdateAllView
+	updateResults map[string]updateResult
 	// wake makes the monitor look at a running operation right away.
 	wake chan struct{}
 	// gamingWake makes WatchGaming look at once, after Play or Stop.
@@ -353,6 +361,8 @@ func (s *Service) Status(ctx context.Context) (View, error) {
 		wait.Go(func() { view.Apps[index] = s.appView(ctx, app, resources, install) })
 	}
 	wait.Wait()
+	view.UpdatingAll = s.UpdatingAll()
+	view.Outdated = s.outdated(view)
 
 	return view, nil
 }
@@ -1126,8 +1136,11 @@ func (s *Service) finishUpdate(ctx context.Context, op operation, status agent.A
 	if status.State == agent.UpgradeSucceeded {
 		s.Logger.Info("app updated", "app", op.app.ID, "vmid", vmid)
 		s.Notify(ctx, fmt.Sprintf("✅ %s in container %d is updated.", op.app.Name, vmid))
+		s.updateFinished(op.app.ID, true)
 		return
 	}
+	// Update all waits for this, also through the rollback below.
+	defer s.updateFinished(op.app.ID, false)
 
 	rollback := "There is no snapshot, because the storage does not support it, so check the container."
 	if agent.ScopedApp(op.app.ID) {

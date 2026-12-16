@@ -118,6 +118,7 @@ type Apps interface {
 	Forget(ctx context.Context, id string) error
 	UpdatePreview(ctx context.Context, id string) (apps.UpdatePreview, error)
 	Update(ctx context.Context, background context.Context, id string) error
+	UpdateAll(ctx context.Context, background context.Context) error
 	Remove(ctx context.Context, background context.Context, id, confirm string) error
 	VPN(ctx context.Context, id string) (agent.VPNView, error)
 	ChangeVPN(ctx context.Context, background context.Context, id string, settings agent.VPNSettings) error
@@ -287,6 +288,7 @@ func New(options Options) http.Handler {
 	mux.Handle("POST /api/apps/{id}/retry", s.requireSession(http.HandlerFunc(s.appsRetry)))
 	mux.Handle("DELETE /api/apps/{id}/answers", s.requireSession(http.HandlerFunc(s.appsForget)))
 	mux.Handle("POST /api/apps/{id}/update", s.requireSession(http.HandlerFunc(s.appsUpdate)))
+	mux.Handle("POST /api/apps/update-all", s.requireSession(http.HandlerFunc(s.appsUpdateAll)))
 	mux.Handle("GET /api/apps/{id}/update", s.requireSession(http.HandlerFunc(s.appsUpdatePreview)))
 	mux.Handle("POST /api/apps/{id}/remove", s.requireSession(http.HandlerFunc(s.appsRemove)))
 	mux.Handle("GET /api/apps/{id}/vpn", s.requireSession(http.HandlerFunc(s.appsVPN)))

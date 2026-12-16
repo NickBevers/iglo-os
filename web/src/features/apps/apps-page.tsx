@@ -17,6 +17,7 @@ import { AppActions } from './app-actions'
 import { HeadscaleDetails } from './headscale-details'
 import { PhotosBackupDetails } from './photos-backup'
 import { InstallDialog } from './install-dialog'
+import { UpdateAll } from './update-all'
 
 // On a phone, the buttons go below the description, so the text keeps its width.
 const actionClass =
@@ -44,6 +45,7 @@ export function AppsPage() {
                     Each app gets its own container on this host, with its own backups and updates.
                 </p>
             </header>
+            <UpdateAll />
 
             {error && (
                 <Alert variant="destructive">

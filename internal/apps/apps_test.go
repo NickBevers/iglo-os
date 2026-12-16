@@ -162,6 +162,8 @@ type fakeProxmox struct {
 }
 
 func (f *fakeProxmox) ContainerDescription(context.Context, string, int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.description, nil
 }
 
