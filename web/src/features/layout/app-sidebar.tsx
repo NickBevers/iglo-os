@@ -102,7 +102,7 @@ function NavLink({ item }: { item: NavItem }) {
                 <item.icon />
                 <span>{item.label}</span>
             </SidebarMenuButton>
-            {/* Folded to icons, the sub pages are hidden. The Apps page links to them. */}
+            {/* Folded to icons, the sub pages are hidden. The Apps and Video tools pages link to them. */}
             {item.children && (
                 <SidebarMenuSub>
                     {item.children.map((child) => (

@@ -212,9 +212,8 @@ Radarr v6.4.4.10685 on 2026-12-12.
 Seerr keeps using Jellyfin for sign-in, library availability and its
 existing integration. Its requests still go to Sonarr and Radarr.
 Video hosts its own catalogue, devices and viewer progress.
-The manager's [Requests page](../requests.md) sends requests to Sonarr and
-Radarr without Jellyfin, so it replaces Seerr for requests. Seerr stays
-installed until you remove it.
+The manager's [Requests page](../requests.md) was removed for now, so Seerr
+still handles requests.
 Use [Import from Jellyfin](import.md) on the Video page to preview and
 copy a Jellyfin user's progress to a Video viewer.
 Keep Jellyfin for Seerr, the fallback for titles the Pi can't play, and
