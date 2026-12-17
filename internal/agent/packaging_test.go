@@ -178,3 +178,23 @@ func TestMusicLibraryUnit(t *testing.T) {
 		}
 	}
 }
+
+// pct exec runs with PATH /sbin:/bin:/usr/sbin:/usr/bin, so a command from
+// /usr/local/bin needs its full path. A bare deno failed the PO token
+// helper on the first real update.
+func TestMusicInstallerCallsDenoByPath(t *testing.T) {
+	source, err := os.ReadFile("../../deploy/stacks/music/install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n, line := range strings.Split(string(source), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		for _, field := range strings.Fields(line) {
+			if field == "deno" || strings.HasSuffix(field, "=deno") || strings.HasPrefix(field, "deno;") {
+				t.Errorf("install.sh:%d runs deno without its path: %s", n+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}

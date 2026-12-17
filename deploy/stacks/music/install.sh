@@ -40,8 +40,10 @@ install_dependencies() {
 }
 
 # install_pot_helper installs the bgutil PO token server and its yt-dlp
-# plugin, pinned by checksum. Version 2.0.2, checked 2026-12-17. deno install
-# fetches the npm packages its lockfile pins by hash. The install script of
+# plugin, pinned by checksum. Version 2.0.2, checked 2026-12-17. Deno's
+# install fetches the npm packages its lockfile pins by hash. pct exec runs
+# with PATH /sbin:/bin:/usr/sbin:/usr/bin, so Deno goes by its full path.
+# The install script of
 # canvas 3.2.3 then fetches its prebuilt library from the canvas releases on
 # GitHub, without a checksum. It needs the network, so a failure only warns.
 install_pot_helper() {
@@ -55,12 +57,12 @@ install_pot_helper() {
             rm -rf "$lib/bgutil.new";install -d -m 0755 "$lib/bgutil.new"
             tar -xzf "$tmp/src.tar.gz" -C "$lib/bgutil.new" --strip-components=1 --no-same-owner
             (cd "$lib/bgutil.new/server" &&
-                DENO_DIR="$lib/bgutil.new/deno-dir" deno install --quiet --allow-scripts=npm:canvas --frozen &&
-                DENO_DIR="$lib/bgutil.new/deno-dir" deno cache --quiet --frozen src/main.ts)
+                DENO_DIR="$lib/bgutil.new/deno-dir" /usr/local/bin/deno install --quiet --allow-scripts=npm:canvas --frozen &&
+                DENO_DIR="$lib/bgutil.new/deno-dir" /usr/local/bin/deno cache --quiet --frozen src/main.ts)
             rm -rf "$lib/bgutil.old";[[ ! -d "$lib/bgutil" ]] || mv "$lib/bgutil" "$lib/bgutil.old"
             mv "$lib/bgutil.new" "$lib/bgutil"
             # Check the cache again where the service reads it.
-            (cd "$lib/bgutil/server" && DENO_DIR="$lib/bgutil/deno-dir" deno cache --quiet --frozen src/main.ts)
+            (cd "$lib/bgutil/server" && DENO_DIR="$lib/bgutil/deno-dir" /usr/local/bin/deno cache --quiet --frozen src/main.ts)
             printf "2.0.2\n" > "$lib/bgutil/.version"
             chmod -R u=rwX,go=rX "$lib/bgutil";rm -rf "$lib/bgutil.old"
         fi
