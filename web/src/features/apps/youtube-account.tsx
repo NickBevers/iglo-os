@@ -2,6 +2,17 @@ import { useId, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,8 +40,8 @@ export function YouTubeAccount({ state, onChanged }: { state: MusicQueue['youtub
         else
             toast(
                 saved
-                    ? 'Saved. It starts after the current download.'
-                    : 'Removed. It stops after the current download.',
+                    ? 'Saved. The worker starts using it once no download runs.'
+                    : 'Removed. The worker stops using it once no download runs.',
             )
     }
     const save = useMutation({
@@ -137,9 +148,23 @@ export function YouTubeAccount({ state, onChanged }: { state: MusicQueue['youtub
                     </DialogContent>
                 </Dialog>
                 {state && (
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => forget.mutate()}>
-                        {forget.isPending ? 'Signing out…' : 'Sign out'}
-                    </Button>
+                    <AlertDialog>
+                        <AlertDialogTrigger render={<Button size="sm" variant="ghost" disabled={busy} />}>
+                            {forget.isPending ? 'Signing out…' : 'Sign out'}
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Sign out of YouTube?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    The saved cookies are deleted from the host. To sign in again, export new ones.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Keep signed in</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => forget.mutate()}>Sign out</AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
                 )}
             </div>
         </section>

@@ -3,6 +3,10 @@ package agent
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -99,5 +103,96 @@ func TestMusicAccountWaitsForTheDownload(t *testing.T) {
 	defer mu.Unlock()
 	if len(sealed) != 2 || sealed[1] != nil || applies != 3 {
 		t.Fatalf("sealed %d, last %q, applies %d", len(sealed), sealed[len(sealed)-1], applies)
+	}
+}
+
+// The restart script with fake curl and systemctl. JOBS holds one answer of
+// /jobs per call; "fail" makes that call fail.
+func runApplyScript(t *testing.T, jobs ...string) (string, string, error) {
+	t.Helper()
+	bin := t.TempDir()
+	state := t.TempDir()
+	for i, answer := range jobs {
+		os.WriteFile(filepath.Join(state, "jobs."+strconv.Itoa(i+1)), []byte(answer), 0o600)
+	}
+	fake := `#!/bin/bash
+state=` + state + `
+for arg; do url=$arg; done
+case "$url" in
+*/pause) printf '%s\n' "${@: -2:1}" >> "$state/log"; exit 0 ;;
+*/jobs)
+    n=$(( $(cat "$state/count" 2>/dev/null || echo 0) + 1 )); echo $n > "$state/count"
+    answer=$(cat "$state/jobs.$n" 2>/dev/null || echo '{"paused":false,"jobs":[]}')
+    [[ "$answer" != fail ]] || exit 7
+    printf '%s' "$answer" ;;
+esac`
+	os.WriteFile(filepath.Join(bin, "curl"), []byte(fake), 0o755)
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/bash\necho \"systemctl $*\" >> "+state+"/log\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/bash\n"), 0o755)
+	cmd := exec.Command("bash", "-euc", applyMusicAccount, "music-vpn")
+	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
+	out, err := cmd.Output()
+	logged, _ := os.ReadFile(filepath.Join(state, "log"))
+	return strings.TrimSpace(string(out)), string(logged), err
+}
+
+func TestApplyMusicAccountScript(t *testing.T) {
+	running := `{"paused":false,"jobs":[{"state":"running"}]}`
+	idle := `{"paused":false,"jobs":[]}`
+	paused := `{"paused":true,"jobs":[]}`
+
+	out, log, err := runApplyScript(t, running)
+	if err != nil || out != "busy" || strings.Contains(log, "pause") || strings.Contains(log, "restart") {
+		t.Fatalf("busy worker: %q %q %v", out, log, err)
+	}
+	out, log, err = runApplyScript(t, idle, idle)
+	if err != nil || out != "done" || !strings.Contains(log, "restart iglo-music") ||
+		!strings.Contains(log, `{"paused":true}`) || !strings.HasSuffix(log, "{\"paused\":false}\n") {
+		t.Fatalf("idle worker: %q %q %v", out, log, err)
+	}
+	// A job that started before the pause: no restart, pause put back.
+	out, log, err = runApplyScript(t, idle, running)
+	if err != nil || out != "busy" || strings.Contains(log, "restart iglo-music") || !strings.HasSuffix(log, "{\"paused\":false}\n") {
+		t.Fatalf("job started in between: %q %q %v", out, log, err)
+	}
+	// A failed check is never read as idle, and the pause goes back.
+	out, log, err = runApplyScript(t, idle, "fail")
+	if err == nil || strings.Contains(log, "restart iglo-music") || !strings.HasSuffix(log, "{\"paused\":false}\n") {
+		t.Fatalf("failed check: %q %q %v", out, log, err)
+	}
+	// A paused queue stays paused.
+	_, log, err = runApplyScript(t, paused, paused)
+	if err != nil || !strings.HasSuffix(log, "{\"paused\":true}\n") {
+		t.Fatalf("paused queue: %q %v", log, err)
+	}
+}
+
+func TestMusicAccountGivesUpAfterFailures(t *testing.T) {
+	calls := 0
+	m := &musicAccount{
+		waiting: map[int]bool{},
+		guest:   func(context.Context, int) error { return nil },
+		seal:    func(context.Context, int, []byte) error { return nil },
+		apply: func(context.Context, int) (bool, error) {
+			calls++
+			return false, errors.New("worker down")
+		},
+		retry:  time.Millisecond,
+		giveUp: time.Minute,
+	}
+	if applied, err := m.change(t.Context(), 105, []byte("cookies")); err != nil || applied {
+		t.Fatalf("a failed restart after the seal: %v %v", applied, err)
+	}
+	for range 500 {
+		m.mu.Lock()
+		waiting := m.waiting[105]
+		m.mu.Unlock()
+		if !waiting {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if calls != 4 {
+		t.Fatalf("applied %d times, want 1 and 3 retries", calls)
 	}
 }

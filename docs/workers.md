@@ -13,9 +13,10 @@ The bundle includes the download worker (`iglo-music`) and library service
 for supported sources, limits, file names and how downloads reach the share.
 
 Install Music from **Apps**. For an existing Music guest, choose **Update**
-after upgrading Iglo-OS. Both services run in the same guest without Docker.
+after upgrading Iglo-OS. The services run in the same guest without Docker.
 The default guest has two CPU cores and 1024 MiB of memory. systemd limits
-the worker to 768 MiB and the library to 256 MiB.
+the worker to 768 MiB, the library to 256 MiB and the PO token helper to
+384 MiB. These are limits, not reservations.
 
 The installer verifies checksums for yt-dlp **2026.12.12** and Deno
 **v2.9.8**. FFmpeg comes from Debian. If a site change breaks downloads,
@@ -23,16 +24,19 @@ update Music when an Iglo-OS release includes the fix.
 
 ### YouTube checks
 
-YouTube asks downloads to prove they come from a browser. Two things help.
+YouTube asks downloads to prove they come from a browser. A PO token
+helper and your own YouTube account both help.
 
 - **PO token helper.** The installer adds bgutil-ytdlp-pot-provider
   **2.0.2** (GPL-3.0): a Deno server on `127.0.0.1:4416` in the guest, as
-  `iglo-music-pot.service`, and its yt-dlp plugin. The source, its lockfile
-  and the plugin are pinned by checksum. It uses about 210 MiB idle and is
-  capped at 512 MiB. Its tokens go through the same VPN proxy as the
-  download. The helper needs the network to install, so a failure only
-  warns, and yt-dlp then runs without tokens. Its standard output, which
-  holds the tokens, goes nowhere. Warnings and errors go to the journal.
+  `iglo-music-pot.service`, and its yt-dlp plugin. The source and the
+  plugin are pinned by checksum, and the npm packages by the lockfile.
+  canvas fetches its prebuilt library from its GitHub releases without a
+  checksum. The helper uses about 210 MiB idle and is capped at 384 MiB.
+  Its tokens go through the same VPN proxy as the download. It needs the
+  network to install, so a failure only warns and turns the helper off.
+  yt-dlp then runs without tokens. Its standard output, which holds the
+  tokens, goes nowhere. Warnings and errors go to the journal.
 - **YouTube account.** On the Music page, **Sign in** takes a cookies.txt
   export of a signed-in YouTube session. Use a private window, export, then
   close it without signing out. The manager and the agent keep only the
@@ -41,11 +45,13 @@ YouTube asks downloads to prove they come from a browser. Two things help.
   `youtube_cookies` of the guest. A drop-in gives it to the worker with
   `LoadCredential`, and the worker copies it per run into its tmpfs. It
   never reaches the guest's disk, a backup or the browser again. With
-  Premium, YouTube serves the 256 kbps AAC stream.
-- The worker has to restart to read a new account. The agent pauses the
-  queue, restarts the worker only when no download runs, and puts the pause
-  back. During a download it tries again every 30 seconds, for up to three
-  hours. **Sign out** works the same way.
+  Premium, YouTube serves the 256 kbps AAC stream. A Music guest from
+  before the library service needs an Update first.
+- The worker has to restart to read a new account. The agent restarts it
+  only when no download runs. It pauses the queue for the restart and puts
+  the pause back after, also when a step fails. During a download it checks
+  again once a minute, for up to three hours. **Sign out** works the same
+  way.
 - The page shows **Needs renewing** when yt-dlp says the cookies no longer
   work. Downloads then run without the account until you paste new ones.
 

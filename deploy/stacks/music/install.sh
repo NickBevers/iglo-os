@@ -41,8 +41,9 @@ install_dependencies() {
 
 # install_pot_helper installs the bgutil PO token server and its yt-dlp
 # plugin, pinned by checksum. Version 2.0.2, checked 2026-12-17. deno install
-# fetches the npm packages of its lockfile; canvas fetches its prebuilt
-# library. It needs the network, so a failure only warns.
+# fetches the npm packages its lockfile pins by hash. The install script of
+# canvas 3.2.3 then fetches its prebuilt library from the canvas releases on
+# GitHub, without a checksum. It needs the network, so a failure only warns.
 install_pot_helper() {
     pct exec "$CT_ID" -- bash -euc '
         base=https://github.com/Brainicism/bgutil-ytdlp-pot-provider
@@ -75,6 +76,8 @@ install_pot_helper() {
             if curl --fail --silent --max-time 2 http://127.0.0.1:4416/ping | grep -q "\"version\":\"2.0.2\""; then exit 0; fi
             sleep 1
         done
+        # Without this, a broken helper would restart every ten seconds.
+        systemctl disable --now iglo-music-pot.service
         echo "The PO token helper did not answer on port 4416." >&2
         exit 1
     '

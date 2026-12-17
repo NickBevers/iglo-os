@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os/exec"
 	"strconv"
@@ -29,6 +30,9 @@ const MaxMusicAccountBytes = 256 << 10
 type ErrMusicAccount string
 
 func (e ErrMusicAccount) Error() string { return string(e) }
+
+// ErrMusicAccountUpdate is a Music guest without its secrets folder.
+var ErrMusicAccountUpdate = errors.New("Update Music from Apps first. This Music container can't hold an account yet.")
 
 // The cookies that show a signed-in session. yt-dlp 2026.12.12 looks for
 // these in extractor/youtube/_base.py, checked 2026-12-17.
@@ -91,10 +95,12 @@ secret_put "$1" run youtube_cookies
 secrets_unlock "$1"`
 
 // applyMusicAccount runs in the Music container. It gives the worker the
-// account through a drop-in, and restarts the worker only while no download
-// runs: it pauses the queue first, so nothing starts in between, and puts the
-// pause back as it was. It prints "busy" when a download runs.
-const applyMusicAccount = `api=http://127.0.0.1:8788
+// account through a drop-in. It restarts the worker only while no download
+// runs, and pauses the queue in between so nothing starts. The trap puts the
+// pause back as it was, also when a step fails. It prints "busy" while a
+// download runs and "done" after the restart.
+const applyMusicAccount = `set -o pipefail
+api=http://127.0.0.1:8788
 account=/etc/systemd/system/iglo-music.service.d/youtube-account.conf
 if [[ -s /mnt/iglo-secrets/youtube_cookies ]]; then
     install -d -m 0755 "${account%/*}"
@@ -104,26 +110,24 @@ else
 fi
 systemctl daemon-reload
 pause() {
-    curl --fail --silent --max-time 8 --request PUT --header 'Content-Type: application/json' \
+    curl --fail --silent --max-time 5 --request PUT --header 'Content-Type: application/json' \
         --data "{\"paused\":$1}" "$api/pause" >/dev/null
 }
-jobs=$(curl --fail --silent --max-time 8 "$api/jobs")
+jobs=$(curl --fail --silent --max-time 5 "$api/jobs")
+if [[ "$jobs" == *'"state":"running"'* ]]; then echo busy; exit 0; fi
 was=false
-if printf '%s' "$jobs" | grep -q '"paused":true'; then was=true; fi
+if [[ "$jobs" == *'"paused":true'* ]]; then was=true; fi
 pause true
-if curl --fail --silent --max-time 8 "$api/jobs" | grep -q '"state":"running"'; then
-    pause "$was"
-    echo busy
-    exit 0
-fi
+trap 'pause "$was" || true' EXIT
+jobs=$(curl --fail --silent --max-time 5 "$api/jobs")
+if [[ "$jobs" == *'"state":"running"'* ]]; then echo busy; exit 0; fi
 systemctl restart iglo-music
-for _ in $(seq 1 30); do
+for _ in $(seq 1 60); do
     if curl --fail --silent --max-time 2 "$api/jobs" >/dev/null; then
-        pause "$was"
         echo done
         exit 0
     fi
-    sleep 1
+    sleep 0.5
 done
 echo "The Music worker did not start again." >&2
 exit 1`
@@ -133,18 +137,32 @@ exit 1`
 type musicAccount struct {
 	mu      sync.Mutex
 	waiting map[int]bool
-	guest   func(ctx context.Context, vmid int) error
-	seal    func(ctx context.Context, vmid int, cookies []byte) error
-	apply   func(ctx context.Context, vmid int) (bool, error)
-	retry   time.Duration
-	giveUp  time.Duration
+	// applying runs one apply at a time, so two never pause and restore
+	// over each other.
+	applying sync.Mutex
+	guest    func(ctx context.Context, vmid int) error
+	seal     func(ctx context.Context, vmid int, cookies []byte) error
+	apply    func(ctx context.Context, vmid int) (bool, error)
+	retry    time.Duration
+	giveUp   time.Duration
 }
 
 func newMusicAccount() *musicAccount {
 	return &musicAccount{
 		waiting: map[int]bool{},
 		guest: func(ctx context.Context, vmid int) error {
-			return workerGuest(ctx, MusicApp, vmid)
+			if err := workerGuest(ctx, MusicApp, vmid); err != nil {
+				return err
+			}
+			// A Music guest from before the library has no secrets folder.
+			config, err := containerConfig(ctx, vmid)
+			if err != nil {
+				return errors.New("could not inspect the Music container")
+			}
+			if !strings.Contains(config, " /run/iglo/secrets/"+strconv.Itoa(vmid)+",") {
+				return ErrMusicAccountUpdate
+			}
+			return nil
 		},
 		seal: func(ctx context.Context, vmid int, cookies []byte) error {
 			cmd := exec.CommandContext(ctx, "bash", "-euc", sealMusicAccount, "music-account", strconv.Itoa(vmid))
@@ -161,7 +179,7 @@ func newMusicAccount() *musicAccount {
 			}
 			return strings.TrimSpace(string(out)) == "done", nil
 		},
-		retry:  30 * time.Second,
+		retry:  time.Minute,
 		giveUp: 3 * time.Hour,
 	}
 }
@@ -176,9 +194,11 @@ func (m *musicAccount) change(ctx context.Context, vmid int, cookies []byte) (bo
 	if err := m.seal(ctx, vmid, cookies); err != nil {
 		return false, err
 	}
-	applied, err := m.apply(ctx, vmid)
-	if err != nil || applied {
-		return applied, err
+	// The change is sealed now, so it must finish even when the caller
+	// gives up. A failed restart is tried again, like a busy worker.
+	applied, _ := m.run(context.WithoutCancel(ctx), vmid)
+	if applied {
+		return true, nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -189,6 +209,17 @@ func (m *musicAccount) change(ctx context.Context, vmid int, cookies []byte) (bo
 	return false, nil
 }
 
+func (m *musicAccount) run(ctx context.Context, vmid int) (bool, error) {
+	m.applying.Lock()
+	defer m.applying.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return m.apply(ctx, vmid)
+}
+
+// applyLater checks once a minute, which costs one pct exec, and only
+// pauses the queue when no download runs. It stops after three failures in
+// a row, or after giveUp.
 func (m *musicAccount) applyLater(vmid int) {
 	defer func() {
 		m.mu.Lock()
@@ -196,15 +227,23 @@ func (m *musicAccount) applyLater(vmid int) {
 		m.mu.Unlock()
 	}()
 	deadline := time.Now().Add(m.giveUp)
+	failures := 0
 	for time.Now().Before(deadline) {
 		time.Sleep(m.retry)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		applied, err := m.apply(ctx, vmid)
-		cancel()
-		if err == nil && applied {
+		applied, err := m.run(context.Background(), vmid)
+		switch {
+		case applied:
 			return
+		case err != nil:
+			if failures++; failures == 3 {
+				log.Printf("music: gave up applying the YouTube account of container %d: %v", vmid, err)
+				return
+			}
+		default:
+			failures = 0
 		}
 	}
+	log.Printf("music: gave up applying the YouTube account of container %d after %s", vmid, m.giveUp)
 }
 
 func registerMusicAccount(mux *http.ServeMux, m *musicAccount) {
@@ -213,6 +252,8 @@ func registerMusicAccount(mux *http.ServeMux, m *musicAccount) {
 		switch {
 		case errors.As(err, &invalid):
 			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, ErrMusicAccountUpdate):
+			http.Error(w, err.Error(), http.StatusConflict)
 		case errors.Is(err, ErrInvalidContainer):
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		case err != nil:
@@ -269,6 +310,9 @@ func (c *Client) musicAccount(ctx context.Context, method string, vmid int, cook
 		return result, errors.New("could not reach the host agent")
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusConflict {
+		return result, ErrMusicAccount(ErrMusicAccountUpdate.Error())
+	}
 	if response.StatusCode == http.StatusBadRequest {
 		message, _ := io.ReadAll(io.LimitReader(response.Body, 512))
 		return result, ErrMusicAccount(strings.TrimSpace(string(message)))
