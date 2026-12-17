@@ -201,3 +201,37 @@ func (s *Service) WatchMusic(ctx context.Context) {
 		}
 	}
 }
+
+// SaveMusicAccount gives the Music worker a YouTube account: a cookie export.
+func (s *Service) SaveMusicAccount(ctx context.Context, cookies []byte) (agent.MusicAccountResult, error) {
+	return s.changeMusicAccount(ctx, cookies)
+}
+
+// ForgetMusicAccount removes the YouTube account of the Music worker.
+func (s *Service) ForgetMusicAccount(ctx context.Context) (agent.MusicAccountResult, error) {
+	return s.changeMusicAccount(ctx, nil)
+}
+
+func (s *Service) changeMusicAccount(ctx context.Context, cookies []byte) (agent.MusicAccountResult, error) {
+	_, g, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
+	if err != nil {
+		return agent.MusicAccountResult{}, err
+	}
+	a, ok := s.Agent.(interface {
+		SaveMusicAccount(context.Context, int, []byte) (agent.MusicAccountResult, error)
+		ForgetMusicAccount(context.Context, int) (agent.MusicAccountResult, error)
+	})
+	if !ok {
+		return agent.MusicAccountResult{}, ErrPlanned
+	}
+	var result agent.MusicAccountResult
+	if cookies == nil {
+		result, err = a.ForgetMusicAccount(ctx, g.VMID)
+	} else {
+		result, err = a.SaveMusicAccount(ctx, g.VMID, cookies)
+	}
+	if err == nil {
+		s.musicChanged()
+	}
+	return result, err
+}

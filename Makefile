@@ -49,7 +49,7 @@ bundle: build music-library
 	install -m 0700 deploy/iglo-photos-key $(BUNDLE)/iglo-photos-key
 	mkdir -p $(BUNDLE)/stacks/music $(BUNDLE)/stacks/inbox
 	install -m 0755 deploy/stacks/music/install.sh $(BUNDLE)/stacks/music/
-	install -m 0644 deploy/stacks/music/iglo-music.service $(BUNDLE)/stacks/music/
+	install -m 0644 deploy/stacks/music/iglo-music.service deploy/stacks/music/iglo-music-pot.service $(BUNDLE)/stacks/music/
 	install -m 0755 deploy/stacks/inbox/install.sh $(BUNDLE)/stacks/inbox/
 	install -m 0644 deploy/stacks/inbox/iglo-videotools.service deploy/stacks/inbox/iglo-videotools-remote.socket $(BUNDLE)/stacks/inbox/
 	install -m 0755 deploy/stacks/video/install.sh deploy/stacks/video/guest.sh $(BUNDLE)/stacks/video/

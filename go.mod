@@ -3,7 +3,7 @@ module iglo
 go 1.27.1
 
 require (
-	github.com/NickBevers/iglo-music v0.7.1-0.20261216164056-6ad1cddff4ba
+	github.com/NickBevers/iglo-music v0.7.1-0.20261217091840-75fc13304289
 	github.com/NickBevers/iglo-remote v0.0.0-20261216185205-0fbc41869a29
 	github.com/coder/websocket v1.8.15
 	github.com/creack/pty v1.1.24

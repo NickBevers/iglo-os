@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"github.com/NickBevers/iglo-music/downloader"
+
+	"iglo/internal/agent"
 )
 
 type musicApps interface {
@@ -140,4 +142,45 @@ func (s *server) actOnMusic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// musicAccount saves or forgets the YouTube account of the Music worker. The
+// cookies go to the agent and are never sent back.
+func (s *server) musicAccount(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	a, ok := s.Apps.(interface {
+		SaveMusicAccount(context.Context, []byte) (agent.MusicAccountResult, error)
+		ForgetMusicAccount(context.Context) (agent.MusicAccountResult, error)
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "Update Iglo-OS to sign in to YouTube.")
+		return
+	}
+	var result agent.MusicAccountResult
+	var err error
+	if r.Method == http.MethodDelete {
+		result, err = a.ForgetMusicAccount(r.Context())
+	} else {
+		var in struct {
+			Cookies string `json:"cookies"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*agent.MaxMusicAccountBytes)).Decode(&in) != nil {
+			writeError(w, http.StatusBadRequest, "Paste a cookies.txt export of up to 256 KiB.")
+			return
+		}
+		var cookies []byte
+		if cookies, err = agent.CleanYouTubeCookies([]byte(in.Cookies)); err == nil {
+			result, err = a.SaveMusicAccount(r.Context(), cookies)
+		}
+	}
+	var invalid agent.ErrMusicAccount
+	if errors.As(err, &invalid) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		s.writeAppsResult(w, err, 0)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

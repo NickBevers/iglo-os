@@ -110,6 +110,13 @@ func category(host string) string {
 	if len(host) > 253 || !hostname.MatchString(host) {
 		return "other"
 	}
+	// The PO token helper (bgutil-ytdlp-pot-provider 2.0.2 with bgutils-js
+	// 4.0.3, checked 2026-12-17) loads YouTube's BotGuard interpreter from
+	// the challenge URL, on www.google.com, and asks jnn-pa.googleapis.com
+	// for the integrity token (helpers.js buildURL). Only these two hosts.
+	if host == "www.google.com" || host == "jnn-pa.googleapis.com" {
+		return "youtube"
+	}
 	for _, site := range []struct{ suffix, name string }{
 		{"youtube.com", "youtube"}, {"youtu.be", "youtube"},
 		{"googlevideo.com", "youtube"}, {"ytimg.com", "youtube"},

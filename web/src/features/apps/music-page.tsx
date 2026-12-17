@@ -11,6 +11,7 @@ import { MusicAdd } from './music-add'
 import { MusicJobRow } from './music-job-row'
 import { activeMusicJob, musicTitle } from './music-job'
 import { MusicVPNDialog } from './music-vpn-dialog'
+import { YouTubeAccount } from './youtube-account'
 
 const filters = [
     { label: 'All', matches: () => true },
@@ -127,6 +128,7 @@ export function MusicPage() {
                                     void refresh()
                                 }}
                             />
+                            <YouTubeAccount state={queue.youtubeAccount} onChanged={() => void refresh()} />
                             <LibraryToken />
                         </div>
                         <section

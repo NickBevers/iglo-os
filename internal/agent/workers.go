@@ -111,6 +111,7 @@ func SetWorkerAdmission(ctx context.Context, app string, vmid int, until int64) 
 }
 func RegisterWorkers(mux *http.ServeMux) {
 	registerWorkers(mux, &musicVPNRefresh{active: make(map[int]*musicVPNWork), refresh: refreshMusicVPN})
+	registerMusicAccount(mux, newMusicAccount())
 }
 
 func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {
