@@ -1,0 +1,30 @@
+# The PO token helper for yt-dlp: bgutil-ytdlp-pot-provider 2.0.2, GPL-3.0
+# (github.com/Brainicism/bgutil-ytdlp-pot-provider, commit 26475e9). YouTube
+# wants a proof of origin token from a browser check. The worker's yt-dlp asks
+# this server through the bgutil plugin. Server flags from the README and
+# server/src/main.ts at 2.0.2, checked 2026-12-17. Without it, yt-dlp still
+# runs without tokens.
+[Unit]
+Description=Iglo music PO token helper
+After=network-online.target
+Wants=network-online.target
+[Service]
+WorkingDirectory=/usr/local/lib/iglo-music/bgutil/server/node_modules
+Environment=DENO_DIR=/usr/local/lib/iglo-music/bgutil/deno-dir DENO_NO_UPDATE_CHECK=1
+ExecStart=/usr/local/bin/deno run --frozen --cached-only --allow-env --allow-net --allow-ffi=. --allow-read=. ../src/main.ts --host 127.0.0.1 --port 4416
+# Standard output has each token and what it is for. Warnings and errors go
+# to the journal. The proxy password is masked there by the server.
+StandardOutput=null
+DynamicUser=true
+Restart=on-failure
+RestartSec=10
+CPUQuota=100%
+MemoryMax=384M
+TasksMax=64
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

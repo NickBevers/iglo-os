@@ -1,7 +1,7 @@
 [Unit]
 Description=Iglo music worker
 After=network-online.target
-Wants=network-online.target
+Wants=network-online.target iglo-music-pot.service
 RequiresMountsFor=/data/music
 [Service]
 ExecStart=/usr/local/bin/iglo-music
@@ -17,6 +17,10 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/iglo-music /data/music
+# A tmpfs for each run's copy of the YouTube account cookies. The account
+# itself comes from a drop-in with LoadCredential, only while one is saved.
+RuntimeDirectory=iglo-music-account
+RuntimeDirectoryMode=0700
 UMask=0002
 [Install]
 WantedBy=multi-user.target

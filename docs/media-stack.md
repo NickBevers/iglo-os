@@ -300,8 +300,9 @@ kill switch and DNS resolver cover its traffic. The proxy uses its own
 authentication and logs only event names and source categories.
 
 The proxy accepts CONNECT on port 443 for YouTube, Google Video, ytimg,
-Archive.org, Bandcamp and bcbits.com. It resolves the host through Gluetun and
-dials one of the checked public addresses. It rejects IP literals, private
+Archive.org, Bandcamp and bcbits.com. For Music's PO token helper it also
+accepts exactly `www.google.com` and `jnn-pa.googleapis.com`. It resolves
+the host through Gluetun and dials one of the checked public addresses. It rejects IP literals, private
 addresses and the Gluetun subnets. For a Bandcamp HTTP media URL, the proxy
 accepts GET and fetches the resource from the checked address over HTTPS.
 It allows eight concurrent tunnels and closes idle or long lived connections.

@@ -114,6 +114,8 @@ export type MusicQueue = {
     admitted: boolean
     storageReady?: boolean
     vpnStatus?: 'ready' | 'off' | 'waiting'
+    // youtubeAccount is left out without an account.
+    youtubeAccount?: 'signed-in' | 'renew'
     jobs: MusicJob[]
     sample?: boolean
 }
@@ -1059,6 +1061,9 @@ export const api = {
     actOnMusic: (action: MusicAction, id?: string) => request<void>('POST', '/music/jobs/action', { action, id }),
     approveMusic: (id: string) => request<void>('POST', `/music/jobs/${id}/without-vpn`),
     pauseMusic: (paused: boolean) => request<void>('PUT', '/music/pause', { paused }),
+    saveYouTubeAccount: (cookies: string) =>
+        request<{ applied: boolean }>('PUT', '/music/youtube-account', { cookies }),
+    forgetYouTubeAccount: () => request<{ applied: boolean }>('DELETE', '/music/youtube-account'),
     photosRecovery: (action: 'backup' | 'verify') => request<void>('POST', `/photos/recovery/${action}`),
     savePhotosBackups: (settings: PhotosBackupSettings) => request<void>('PUT', '/photos/backups', settings),
     installHeadscale: (headscale: HeadscaleAnswers) => request<void>('POST', '/apps/headscale/install', { headscale }),

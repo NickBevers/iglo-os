@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,7 +13,18 @@ import (
 	"time"
 
 	"github.com/NickBevers/iglo-music/downloader"
+
+	"iglo/internal/agent"
 )
+
+func running(v downloader.View) bool {
+	for _, j := range v.Jobs {
+		if j.State == "running" {
+			return true
+		}
+	}
+	return false
+}
 
 func addMusicRoutes(mux *http.ServeMux) error {
 	library := statePath("music-library")
@@ -83,7 +95,38 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, strings.Repeat("abcd", 16))
 	})
-	mux.HandleFunc("GET /v1/music/{vmid}", func(w http.ResponseWriter, r *http.Request) { v := worker.Status(); v.Sample = true; writeJSON(w, v) })
+	// The mock keeps only a marker for the YouTube account, never the
+	// cookies. The switch music-account-renew shows an account to renew.
+	account := statePath("music-account")
+	worker.Account = func() string {
+		if _, err := os.Stat(account); err != nil {
+			return ""
+		}
+		return account
+	}
+	mux.HandleFunc("GET /v1/music/{vmid}", func(w http.ResponseWriter, r *http.Request) {
+		v := worker.Status()
+		v.Sample = true
+		if _, err := os.Stat(statePath("music-account-renew")); err == nil && v.YouTubeAccount != "" {
+			v.YouTubeAccount = downloader.AccountRenew
+		}
+		writeJSON(w, v)
+	})
+	mux.HandleFunc("PUT /v1/music/{vmid}/youtube-account", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, agent.MaxMusicAccountBytes+1))
+		if _, err := agent.CleanYouTubeCookies(raw); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		os.Remove(statePath("music-account-renew"))
+		os.WriteFile(account, []byte("saved\n"), 0600)
+		time.Sleep(time.Second)
+		writeJSON(w, agent.MusicAccountResult{Applied: !running(worker.Status())})
+	})
+	mux.HandleFunc("DELETE /v1/music/{vmid}/youtube-account", func(w http.ResponseWriter, r *http.Request) {
+		os.Remove(account)
+		writeJSON(w, agent.MusicAccountResult{Applied: !running(worker.Status())})
+	})
 	mux.HandleFunc("GET /v1/music/{vmid}/events", func(w http.ResponseWriter, r *http.Request) {
 		changed, stop := worker.Watch()
 		defer stop()

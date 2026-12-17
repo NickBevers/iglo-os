@@ -280,7 +280,7 @@ install_scripts() {
     if [[ -d "$BUNDLE_DIR/stacks/music" ]]; then
         install -d -m 0755 "$SCRIPTS_DIR/stacks/music"
         install -m 0755 "$BUNDLE_DIR/stacks/music/install.sh" "$BUNDLE_DIR/stacks/music/iglo-music" "$SCRIPTS_DIR/stacks/music/"
-        install -m 0644 "$BUNDLE_DIR/stacks/music/iglo-music.service" "$SCRIPTS_DIR/stacks/music/"
+        install -m 0644 "$BUNDLE_DIR/stacks/music/iglo-music.service" "$BUNDLE_DIR/stacks/music/iglo-music-pot.service" "$SCRIPTS_DIR/stacks/music/"
         local music_bundle="$BUNDLE_DIR/stacks/music" music_scripts="$SCRIPTS_DIR/stacks/music"
         if [[ -f "$music_bundle/iglo-music-library" && -f "$music_bundle/iglo-music-library.service" ]]; then
             install -m 0755 "$music_bundle/iglo-music-library" "$music_scripts/"

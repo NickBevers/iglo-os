@@ -27,14 +27,59 @@ install_dependencies() {
         apt-get update -q
         apt-get install -y -q ffmpeg curl unzip ca-certificates util-linux
         tmp=$(mktemp -d);trap '\''rm -rf "$tmp"'\'' EXIT
-        curl --fail --location --proto "=https" https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.21/yt-dlp_linux -o "$tmp/yt-dlp"
-        printf "d8bd33fca9d5b23bd5b9952b3fca36db5c46331933fda9f598a3da14ce2c243f  %s\n" "$tmp/yt-dlp" | sha256sum --check --strict
+        curl --fail --location --proto "=https" https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux -o "$tmp/yt-dlp"
+        printf "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a  %s\n" "$tmp/yt-dlp" | sha256sum --check --strict
         curl --fail --location --proto "=https" https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip -o "$tmp/deno.zip"
         printf "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609  %s\n" "$tmp/deno.zip" | sha256sum --check --strict
         unzip -q "$tmp/deno.zip" -d "$tmp"
         install -m 0755 "$tmp/yt-dlp" "$tmp/deno" /usr/local/bin/
         /usr/local/bin/yt-dlp --version
         /usr/local/bin/deno --version
+    '
+    install_pot_helper || log "The PO token helper did not install. YouTube downloads run without it."
+}
+
+# install_pot_helper installs the bgutil PO token server and its yt-dlp
+# plugin, pinned by checksum. Version 2.0.2, checked 2026-12-17. deno install
+# fetches the npm packages its lockfile pins by hash. The install script of
+# canvas 3.2.3 then fetches its prebuilt library from the canvas releases on
+# GitHub, without a checksum. It needs the network, so a failure only warns.
+install_pot_helper() {
+    pct exec "$CT_ID" -- bash -euc '
+        base=https://github.com/Brainicism/bgutil-ytdlp-pot-provider
+        lib=/usr/local/lib/iglo-music
+        tmp=$(mktemp -d);trap '\''rm -rf "$tmp"'\'' EXIT
+        if [[ "$(cat "$lib/bgutil/.version" 2>/dev/null)" != 2.0.2 ]]; then
+            curl --fail --silent --show-error --location --proto "=https" "$base/archive/refs/tags/2.0.2.tar.gz" -o "$tmp/src.tar.gz"
+            printf "1f2ae9ec39405b8e80397dfc2551f58deed09d8dff4b2b8fbc314df8e091c0a1  %s\n" "$tmp/src.tar.gz" | sha256sum --check --strict --quiet
+            rm -rf "$lib/bgutil.new";install -d -m 0755 "$lib/bgutil.new"
+            tar -xzf "$tmp/src.tar.gz" -C "$lib/bgutil.new" --strip-components=1 --no-same-owner
+            (cd "$lib/bgutil.new/server" &&
+                DENO_DIR="$lib/bgutil.new/deno-dir" deno install --quiet --allow-scripts=npm:canvas --frozen &&
+                DENO_DIR="$lib/bgutil.new/deno-dir" deno cache --quiet --frozen src/main.ts)
+            rm -rf "$lib/bgutil.old";[[ ! -d "$lib/bgutil" ]] || mv "$lib/bgutil" "$lib/bgutil.old"
+            mv "$lib/bgutil.new" "$lib/bgutil"
+            # Check the cache again where the service reads it.
+            (cd "$lib/bgutil/server" && DENO_DIR="$lib/bgutil/deno-dir" deno cache --quiet --frozen src/main.ts)
+            printf "2.0.2\n" > "$lib/bgutil/.version"
+            chmod -R u=rwX,go=rX "$lib/bgutil";rm -rf "$lib/bgutil.old"
+        fi
+        curl --fail --silent --show-error --location --proto "=https" "$base/releases/download/2.0.2/bgutil-ytdlp-pot-provider.zip" -o "$tmp/plugin.zip"
+        printf "a26b980bf6d8e8400d8f21445daa4d8381bf6183d20f0be309391f86b31e27ef  %s\n" "$tmp/plugin.zip" | sha256sum --check --strict --quiet
+        install -d -m 0755 "$lib/yt-dlp-plugins"
+        install -m 0644 "$tmp/plugin.zip" "$lib/yt-dlp-plugins/bgutil-ytdlp-pot-provider.zip"
+        install -m 0644 /opt/music/iglo-music-pot.service /etc/systemd/system/iglo-music-pot.service
+        systemctl daemon-reload
+        systemctl enable iglo-music-pot.service
+        systemctl restart iglo-music-pot.service
+        for _ in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:4416/ping | grep -q "\"version\":\"2.0.2\""; then exit 0; fi
+            sleep 1
+        done
+        # Without this, a broken helper would restart every ten seconds.
+        systemctl disable --now iglo-music-pot.service
+        echo "The PO token helper did not answer on port 4416." >&2
+        exit 1
     '
 }
 # Older bundles and bundles built without the companion only run the worker.
@@ -104,6 +149,14 @@ update_stack() {
         ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/ffprobe
         ln -sfn /usr/local/bin/iglo-music /usr/local/lib/iglo-music/deno
         install -m 0644 /opt/music/iglo-music.service /etc/systemd/system/iglo-music.service
+        # The YouTube account, while one is saved (internal/agent/music_account.go).
+        account=/etc/systemd/system/iglo-music.service.d/youtube-account.conf
+        if [[ -s /mnt/iglo-secrets/youtube_cookies ]]; then
+            install -d -m 0755 "${account%/*}"
+            printf "[Service]\nLoadCredential=youtube_cookies:/mnt/iglo-secrets/youtube_cookies\n" > "$account"
+        else
+            rm -f "$account"
+        fi
         systemctl daemon-reload;systemctl start iglo-music
         # The service needs a moment before it listens, like Inbox.
         for _ in $(seq 1 30); do
