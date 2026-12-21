@@ -116,3 +116,40 @@ func TestContainerConfigKeepsNoErrors(t *testing.T) {
 		t.Fatalf("second call: %q, %v", config, err)
 	}
 }
+
+// A run that started before an install cleared the cache keeps its answer
+// out of the cache, and a caller after the clear starts a fresh run.
+func TestContainerConfigDropsARunFromBeforeAClear(t *testing.T) {
+	var runs atomic.Int32
+	release := make(chan struct{})
+	stubPctConfig(t, func(ctx context.Context, vmid int) ([]byte, error) {
+		if runs.Add(1) == 1 {
+			<-release
+			return []byte("old"), nil
+		}
+		return []byte("new"), nil
+	})
+
+	old := make(chan string, 1)
+	go func() {
+		config, _ := containerConfig(t.Context(), 108)
+		old <- config
+	}()
+	for runs.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	forgetConfigs()
+	if config, err := containerConfig(t.Context(), 108); err != nil || config != "new" {
+		t.Fatalf("after the clear: %q, %v", config, err)
+	}
+	close(release)
+	if got := <-old; got != "old" {
+		t.Fatalf("the first caller got %q", got)
+	}
+	configs.Lock()
+	kept := configs.entries[108].text
+	configs.Unlock()
+	if kept != "new" {
+		t.Fatalf("cache holds %q, want new", kept)
+	}
+}

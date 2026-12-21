@@ -23,6 +23,17 @@ var configs struct {
 	// covers asks for the same container dozens of times at once, and dozens
 	// of Perl programs in parallel took longer than the callers waited.
 	flight singleflight.Group
+	// generation counts the clears. A run that started before a clear keeps
+	// its old answer out of the cache, and callers after it don't join it.
+	generation int
+}
+
+// forgetConfigs drops every kept config, after an install changed tags or shares.
+func forgetConfigs() {
+	configs.Lock()
+	configs.entries = nil
+	configs.generation++
+	configs.Unlock()
 }
 
 // pctConfigTimeout bounds the one pct config that the callers share.
@@ -46,11 +57,13 @@ func containerConfig(ctx context.Context, vmid int) (string, error) {
 		configs.Unlock()
 		return entry.text, nil
 	}
+	generation := configs.generation
 	configs.Unlock()
 
 	// The shared run doesn't stop when the first caller goes away, so the
 	// others still get its result. Each caller waits only as long as its ctx.
-	result := configs.flight.DoChan(strconv.Itoa(vmid), func() (any, error) {
+	key := strconv.Itoa(vmid) + "/" + strconv.Itoa(generation)
+	result := configs.flight.DoChan(key, func() (any, error) {
 		runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pctConfigTimeout)
 		defer cancel()
 		data, err := runPctConfig(runCtx, vmid)
@@ -58,10 +71,12 @@ func containerConfig(ctx context.Context, vmid int) (string, error) {
 			return "", err
 		}
 		configs.Lock()
-		if configs.entries == nil {
-			configs.entries = map[int]cachedConfig{}
+		if configs.generation == generation {
+			if configs.entries == nil {
+				configs.entries = map[int]cachedConfig{}
+			}
+			configs.entries[vmid] = cachedConfig{text: string(data), at: time.Now()}
 		}
-		configs.entries[vmid] = cachedConfig{text: string(data), at: time.Now()}
 		configs.Unlock()
 		return string(data), nil
 	})

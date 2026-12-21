@@ -65,7 +65,8 @@ the host. Several loops called it every 10 to 15 seconds:
 
 - **Keep what rarely changes.** The agent keeps each container's
   `pct config` for 30 seconds. It reads that config only to check tags and
-  shares, which change only during an install.
+  shares, which change only during an install. Callers at the same moment
+  share one run, so a page of game covers starts one Perl program, not forty.
 - **Don't resend what still holds.** A worker lease lasts a minute. It used to
   be resent every 15 seconds; now it goes out once less than 40 seconds are
   left, about every 30 seconds.
