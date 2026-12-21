@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // configTTL is how long the agent keeps the config of a container for its
@@ -17,6 +19,18 @@ const configTTL = 30 * time.Second
 var configs struct {
 	sync.Mutex
 	entries map[int]cachedConfig
+	// flight runs one pct config per container at a time. A page of game
+	// covers asks for the same container dozens of times at once, and dozens
+	// of Perl programs in parallel took longer than the callers waited.
+	flight singleflight.Group
+}
+
+// pctConfigTimeout bounds the one pct config that the callers share.
+const pctConfigTimeout = 30 * time.Second
+
+// runPctConfig runs pct config. Tests replace it.
+var runPctConfig = func(ctx context.Context, vmid int) ([]byte, error) {
+	return exec.CommandContext(ctx, "pct", "config", strconv.Itoa(vmid)).Output()
 }
 
 type cachedConfig struct {
@@ -34,15 +48,30 @@ func containerConfig(ctx context.Context, vmid int) (string, error) {
 	}
 	configs.Unlock()
 
-	data, err := exec.CommandContext(ctx, "pct", "config", strconv.Itoa(vmid)).Output()
-	if err != nil {
-		return "", err
+	// The shared run doesn't stop when the first caller goes away, so the
+	// others still get its result. Each caller waits only as long as its ctx.
+	result := configs.flight.DoChan(strconv.Itoa(vmid), func() (any, error) {
+		runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pctConfigTimeout)
+		defer cancel()
+		data, err := runPctConfig(runCtx, vmid)
+		if err != nil {
+			return "", err
+		}
+		configs.Lock()
+		if configs.entries == nil {
+			configs.entries = map[int]cachedConfig{}
+		}
+		configs.entries[vmid] = cachedConfig{text: string(data), at: time.Now()}
+		configs.Unlock()
+		return string(data), nil
+	})
+	select {
+	case r := <-result:
+		if r.Err != nil {
+			return "", r.Err
+		}
+		return r.Val.(string), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
-	configs.Lock()
-	if configs.entries == nil {
-		configs.entries = map[int]cachedConfig{}
-	}
-	configs.entries[vmid] = cachedConfig{text: string(data), at: time.Now()}
-	configs.Unlock()
-	return string(data), nil
 }
