@@ -105,7 +105,9 @@ func TestUpdateAllRecordsResults(t *testing.T) {
 	if err := service.UpdateAll(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the update", func() bool { return service.UpdatingAll().Current == "video" })
+	// The run names video before it takes the snapshot and asks the agent.
+	// Wait for the agent, or its running state overwrites the failure below.
+	waitFor(t, "the agent", func() bool { s, _ := fake.AppInstallStatus(ctx); return s.App == "video" })
 	fake.set(agent.AppInstallStatus{App: "video", Action: agent.ActionUpdate, State: agent.UpgradeFailed, Message: "exit code 1"})
 	waitFor(t, "the end", func() bool { return service.UpdatingAll() == nil })
 	view, _ := service.Status(ctx)
