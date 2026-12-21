@@ -688,9 +688,7 @@ func (i *AppInstaller) Status() AppInstallStatus {
 	var status AppInstallStatus
 	defer func() {
 		if (status.State == UpgradeSucceeded || status.State == UpgradeFailed) && !status.StartedAt.Equal(i.configCleared) {
-			configs.Lock()
-			configs.entries = nil
-			configs.Unlock()
+			forgetConfigs()
 			if status.App == FDroidApp {
 				i.fdroid.forget()
 			}
