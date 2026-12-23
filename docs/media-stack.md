@@ -305,7 +305,7 @@ accepts exactly `www.google.com` and `jnn-pa.googleapis.com`. It resolves
 the host through Gluetun and dials one of the checked public addresses. It rejects IP literals, private
 addresses and the Gluetun subnets. For a Bandcamp HTTP media URL, the proxy
 accepts GET and fetches the resource from the checked address over HTTPS.
-It allows eight concurrent tunnels and closes idle or long lived connections.
+It allows 16 concurrent tunnels and closes idle or long lived connections. A tunnel ends as soon as either side closes, so a finished download frees its slots at once. A full proxy logs `music_proxy_busy`.
 
 The media firewall matches Music's IPv4 address and the MAC address assigned
 by Proxmox before Docker forwards TCP port 8878. The agent reads the address

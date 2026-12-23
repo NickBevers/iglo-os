@@ -93,7 +93,7 @@ func newProxy(password []byte) *proxy {
 	}
 	return &proxy{
 		auth:    sha256.Sum256([]byte("music:" + string(password))),
-		tunnels: make(chan struct{}, 8), resolve: resolver.LookupNetIP, dial: dialer.DialContext,
+		tunnels: make(chan struct{}, 16), resolve: resolver.LookupNetIP, dial: dialer.DialContext,
 	}
 }
 
@@ -205,6 +205,8 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p.tunnels <- struct{}{}:
 		defer func() { <-p.tunnels }()
 	default:
+		// yt-dlp reads a 503 as a VPN outage, so say it here.
+		slog.Info("music_proxy_busy", "category", site)
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -297,7 +299,11 @@ func tunnel(w http.ResponseWriter, upstream net.Conn) {
 	go func() {
 		io.Copy(tunnelWriter{upstream, touch}, buffer)
 		done <- struct{}{}
+		// Close both sides once yt-dlp is done. Waiting for the site to
+		// close its keep-alive held the slot for the idle time, so the next
+		// song found every slot taken.
 		client.Close()
+		upstream.Close()
 	}()
 	io.Copy(tunnelWriter{client, touch}, upstream)
 	upstream.Close()
