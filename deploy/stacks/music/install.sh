@@ -84,6 +84,27 @@ install_pot_helper() {
         exit 1
     '
 }
+# install_browser adds the YouTube sign in browser of the Music page. It
+# needs about 450 MiB while it is open, so a Music container below 2048 MiB
+# gets that limit. A limit is no reservation. The packages come from the
+# network, so a failure only warns.
+install_browser() {
+    [[ -f "$STACK_DIR/youtube-browser" && -f "$STACK_DIR/iglo-music-browser.service" ]] || return 0
+    local memory
+    memory=$(pct config "$CT_ID" | awk '$1 == "memory:" {print $2}')
+    if [[ "$memory" =~ ^[0-9]+$ ]] && ((memory < 2048)); then
+        pct set "$CT_ID" --memory 2048 || log "Could not raise the Music memory limit to 2048 MiB."
+    fi
+    pct exec "$CT_ID" -- bash -euc '
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends chromium xvfb xauth x11vnc socat fonts-dejavu-core
+        id iglo-music-browser >/dev/null 2>&1 ||
+            useradd --system --user-group --home-dir /run/iglo-music-browser --no-create-home --shell /usr/sbin/nologin iglo-music-browser
+        install -d -m 0755 /usr/local/lib/iglo-music
+        install -m 0755 /opt/music/youtube-browser /usr/local/lib/iglo-music/youtube-browser
+        install -m 0644 /opt/music/iglo-music-browser.service /etc/systemd/system/iglo-music-browser.service
+        systemctl daemon-reload
+    '
+}
 # Older bundles and bundles built without the companion only run the worker.
 install_library() {
     library_bundled || return 0
@@ -140,6 +161,7 @@ install_stack() {
         exit 1
     '
     install_library
+    install_browser || log "The YouTube sign in browser did not install. Paste a cookie export instead."
 }
 update_stack() {
     install_dependencies
@@ -168,5 +190,6 @@ update_stack() {
         exit 1
     '
     install_library
+    install_browser || log "The YouTube sign in browser did not install. Paste a cookie export instead."
 }
 scoped_main

@@ -153,6 +153,7 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		os.Remove(account)
 		writeJSON(w, agent.MusicAccountResult{Applied: !running(worker.Status())})
 	})
+	addMusicBrowserRoutes(mux, account)
 	mux.HandleFunc("GET /v1/music/{vmid}/events", func(w http.ResponseWriter, r *http.Request) {
 		changed, stop := worker.Watch()
 		defer stop()

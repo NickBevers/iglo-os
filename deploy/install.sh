@@ -282,6 +282,11 @@ install_scripts() {
         install -m 0755 "$BUNDLE_DIR/stacks/music/install.sh" "$BUNDLE_DIR/stacks/music/iglo-music" "$SCRIPTS_DIR/stacks/music/"
         install -m 0644 "$BUNDLE_DIR/stacks/music/iglo-music.service" "$BUNDLE_DIR/stacks/music/iglo-music-pot.service" "$SCRIPTS_DIR/stacks/music/"
         local music_bundle="$BUNDLE_DIR/stacks/music" music_scripts="$SCRIPTS_DIR/stacks/music"
+        if [[ -f "$music_bundle/youtube-browser" && -f "$music_bundle/iglo-music-browser.service" ]]; then
+            install -m 0644 "$music_bundle/youtube-browser" "$music_bundle/iglo-music-browser.service" "$music_scripts/"
+        else
+            rm -f "$music_scripts/youtube-browser" "$music_scripts/iglo-music-browser.service"
+        fi
         if [[ -f "$music_bundle/iglo-music-library" && -f "$music_bundle/iglo-music-library.service" ]]; then
             install -m 0755 "$music_bundle/iglo-music-library" "$music_scripts/"
             install -m 0644 "$music_bundle/iglo-music-library.service" "$music_scripts/"

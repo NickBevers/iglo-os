@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The sign in browser of the Music page. Chromium draws on a virtual screen,
+# and x11vnc shares that screen on a Unix socket in the runtime folder, which
+# only this user and root can open. The host agent connects to the socket
+# with pct exec. Nothing listens on the network.
+#
+# Chromium 156 and x11vnc 0.9.17 from Debian 13, checked 2026-12-23. The
+# flags keep it near 450 MiB. The basic password store keeps the cookies in
+# a form yt-dlp reads, since there is no keyring.
+set -euo pipefail
+dir=${RUNTIME_DIRECTORY:?}
+# The screen takes no TCP and no abstract socket, which a private /tmp does
+# not hide, and only clients with this cookie. Other users in the guest
+# can't watch or type.
+export XAUTHORITY="$dir/Xauthority"
+touch "$XAUTHORITY"
+xauth -q add :9 . "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+Xvfb :9 -screen 0 1280x800x24 -nolisten tcp -nolisten local -auth "$XAUTHORITY" >/dev/null 2>&1 &
+for _ in $(seq 1 40); do
+    [[ -S /tmp/.X11-unix/X9 ]] && break
+    sleep 0.25
+done
+export DISPLAY=:9
+chromium --user-data-dir="$dir/profile" --password-store=basic \
+    --no-first-run --no-default-browser-check --disable-sync \
+    --disable-gpu --disable-extensions --disable-background-networking \
+    --disable-component-update --renderer-process-limit=2 \
+    --window-position=0,0 --window-size=1280,800 \
+    --app='https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F' \
+    >/dev/null 2>&1 &
+# x11vnc is the main process, so closing Chromium to read its cookies
+# keeps the runtime folder.
+exec x11vnc -display :9 -rfbport 0 -unixsock "$dir/vnc.sock" -forever -shared -nopw -quiet -noxdamage >/dev/null 2>&1
