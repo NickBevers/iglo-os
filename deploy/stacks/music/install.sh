@@ -85,7 +85,7 @@ install_pot_helper() {
     '
 }
 # install_browser adds the YouTube sign in browser of the Music page. It
-# needs about 420 MiB while it is open, so a Music container below 2048 MiB
+# needs about 450 MiB while it is open, so a Music container below 2048 MiB
 # gets that limit. A limit is no reservation. The packages come from the
 # network, so a failure only warns.
 install_browser() {
@@ -96,7 +96,7 @@ install_browser() {
         pct set "$CT_ID" --memory 2048 || log "Could not raise the Music memory limit to 2048 MiB."
     fi
     pct exec "$CT_ID" -- bash -euc '
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends chromium xvfb x11vnc socat fonts-dejavu-core
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends chromium xvfb xauth x11vnc socat fonts-dejavu-core
         id iglo-music-browser >/dev/null 2>&1 ||
             useradd --system --user-group --home-dir /run/iglo-music-browser --no-create-home --shell /usr/sbin/nologin iglo-music-browser
         install -d -m 0755 /usr/local/lib/iglo-music

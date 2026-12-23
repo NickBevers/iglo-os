@@ -87,11 +87,9 @@ function Session({
     const open = useRef(false)
 
     useEffect(() => {
-        mutate(undefined, {
-            onSuccess: () => {
-                open.current = true
-            },
-        })
+        // Set before the answer: a Cancel during the start still closes it.
+        open.current = true
+        mutate()
     }, [mutate, opening])
     useEffect(
         () => () => {

@@ -39,7 +39,10 @@ const (
 const startMusicBrowser = `if ! systemctl cat iglo-music-browser.service >/dev/null 2>&1; then echo update; exit 0; fi
 systemctl start iglo-music-browser.service
 for _ in $(seq 1 60); do
-    if [[ -S /run/iglo-music-browser/vnc.sock ]]; then echo ready; exit 0; fi
+    if [[ -S /run/iglo-music-browser/vnc.sock ]] && pgrep -u iglo-music-browser -x chromium >/dev/null; then
+        sleep 1
+        if pgrep -u iglo-music-browser -x chromium >/dev/null; then echo ready; exit 0; fi
+    fi
     sleep 0.25
 done
 systemctl stop iglo-music-browser.service
@@ -130,6 +133,8 @@ func (b *musicBrowser) start(ctx context.Context, vmid int) error {
 	if err := b.guest(ctx, vmid); err != nil {
 		return err
 	}
+	b.saving.Lock()
+	defer b.saving.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out, err := b.script(ctx, vmid, startMusicBrowser)
@@ -146,6 +151,10 @@ func (b *musicBrowser) stop(ctx context.Context, vmid int) error {
 	if err := b.guest(ctx, vmid); err != nil {
 		return err
 	}
+	// A save closes the browser itself. Waiting for it keeps a stop from
+	// ending the export halfway.
+	b.saving.Lock()
+	defer b.saving.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if _, err := b.script(ctx, vmid, stopMusicBrowser); err != nil {
@@ -180,7 +189,9 @@ func (b *musicBrowser) save(ctx context.Context, vmid int) (bool, error) {
 	if err != nil {
 		return false, ErrMusicAccount("The browser is not signed in to YouTube. Open it again and sign in first.")
 	}
-	return b.account.change(ctx, vmid, cookies)
+	// The profile is gone by now, so finish the seal even when the caller
+	// stops waiting.
+	return b.account.change(context.WithoutCancel(ctx), vmid, cookies)
 }
 
 // serveView relays the shared screen: binary messages are the VNC stream in

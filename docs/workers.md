@@ -47,7 +47,8 @@ helper and your own YouTube account both help.
     The agent reaches it with `pct exec … socat`, and the manager relays it
     to the page for a signed in session, from the page's own origin.
     Nothing listens on the network, and the cookies never reach the
-    manager or the page. Opening it sends a notice, like a console.
+    manager or the page. Xvfb takes no TCP or abstract socket and asks
+    for an auth cookie, so other users in the guest can't watch or type. Opening it sends a notice, like a console.
   - It needs about 450 MiB while open, so an Update raises a Music guest
     below 2048 MiB to that limit. Chromium keeps its own sandbox: the guest
     allows user namespaces. Chromium 156, x11vnc 0.9.17 and noVNC 1.7.0,
