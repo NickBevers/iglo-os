@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -29,13 +30,16 @@ import (
 // Checked against proc(5) and the live host on 2026-12-23: Proxmox VE 9.3.1,
 // kernel 7.0.14-32-pve. A container's processes are in /lxc/<vmid>/...,
 // its monitor in /lxc.monitor/<vmid>, and a VM is /qemu.slice/<vmid>.scope.
+// Docker in the containers is 29.10.2 with the systemd cgroup driver, so a
+// Docker container is a docker-<id>.scope, and its config.v2.json has Name
+// and Config.Labels. With the cgroupfs driver, the names stay empty.
 
 const (
 	// processWindow is how long the first sample measures, when there is no
 	// recent one to compare with.
 	processWindow = time.Second
-	// processReuse is how long a sample answers every page. Pages ask every
-	// few seconds, so two open tabs read /proc once.
+	// processReuse is how long a sample answers every page. Requests within
+	// it share one read of /proc.
 	processReuse = 2 * time.Second
 	// processBaseline is the oldest sample a new one is compared with. An
 	// older one would average over minutes the page was not open.
@@ -132,6 +136,13 @@ type processSample struct {
 	// a process started after the sample before.
 	uptime float64
 	stats  map[processKey]processStat
+}
+
+func (s *processSample) atOrZero() time.Time {
+	if s == nil {
+		return time.Time{}
+	}
+	return s.at
 }
 
 // measured is one process with its CPU over the last window.
@@ -272,10 +283,19 @@ func (p *Processes) sample(ctx context.Context) (*processSnapshot, error) {
 
 func (p *Processes) read(ctx context.Context) (*processSnapshot, error) {
 	p.mu.Lock()
+	if p.snapshot != nil && p.Now().Sub(p.snapshot.at) < processReuse {
+		// Another read finished while this one waited to start.
+		snapshot := p.snapshot
+		p.mu.Unlock()
+		return snapshot, nil
+	}
 	before := p.last
 	p.mu.Unlock()
 
-	if before == nil || p.Now().Sub(before.at) > processBaseline {
+	// A baseline older than processBaseline would average over minutes the
+	// page was not open, and one younger than processWindow would make a
+	// window too short to measure. Either way, measure a fresh window.
+	if age := p.Now().Sub(before.atOrZero()); before == nil || age > processBaseline || age < processWindow {
 		baseline, err := p.readSample()
 		if err != nil {
 			return nil, err
@@ -498,11 +518,16 @@ func (p *Processes) readServiceName(vmid int, id string) string {
 		return ""
 	}
 	defer root.Close()
-	file, err := root.Open(filepath.Join("var/lib/docker/containers", id, "config.v2.json"))
+	// Without O_NONBLOCK, a FIFO in its place would block the open forever.
+	// Anything but a regular file is refused.
+	file, err := root.OpenFile(filepath.Join("var/lib/docker/containers", id, "config.v2.json"), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return ""
 	}
 	defer file.Close()
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
 	var config struct {
 		Name   string `json:"Name"`
 		Config struct {

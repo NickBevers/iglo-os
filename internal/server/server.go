@@ -48,12 +48,12 @@ type Console interface {
 	OpenConsole(ctx context.Context, vmid int) (*websocket.Conn, error)
 }
 
-// Logs reads journals and Docker logs through the host agent.
 // Processes lists the busiest processes of the host or a container, through the host agent.
 type Processes interface {
 	Processes(ctx context.Context, query agent.ProcessQuery) (agent.ProcessList, error)
 }
 
+// Logs reads journals and Docker logs through the host agent.
 type Logs interface {
 	Journal(ctx context.Context, query agent.JournalQuery) ([]agent.LogEntry, error)
 	DockerLogs(ctx context.Context, vmid, lines int) (agent.DockerLogs, error)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -341,5 +342,60 @@ func TestProcessQueryLimits(t *testing.T) {
 		if (err == nil) != test.ok || (test.ok && got.Limit != test.limit) {
 			t.Errorf("%+v: got %+v, %v", test.in, got, err)
 		}
+	}
+}
+
+func TestProcessesRefuseAFIFOAsDockerConfig(t *testing.T) {
+	f := newFakeProc(t)
+	c := &clock{now: time.Unix(1_000_000, 0)}
+	p := testProcesses(f, c)
+	id := strings.Repeat("e9", 32)
+	f.uptime(1000)
+	f.process(50, "x", 0, 100, 1, "/lxc/102/ns/system.slice/docker-"+id+".scope")
+	f.write("cgroup/lxc/102/ns/init.scope/cgroup.procs", "500\n")
+	dir := filepath.Join(f.root, "proc/500/root/var/lib/docker/containers", id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A container could put a FIFO there, to block an open that waits.
+	if err := syscall.Mkfifo(filepath.Join(dir, "config.v2.json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan ProcessList, 1)
+	go func() {
+		list, _ := p.List(t.Context(), ProcessQuery{Target: 102})
+		done <- list
+	}()
+	select {
+	case list := <-done:
+		if list.Processes[0].Service != "" {
+			t.Errorf("got %+v", list.Processes[0])
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read blocked on a FIFO")
+	}
+}
+
+func TestProcessesReadUsesASampleThatJustFinished(t *testing.T) {
+	f := newFakeProc(t)
+	c := &clock{now: time.Unix(1_000_000, 0)}
+	p := testProcesses(f, c)
+	f.uptime(1000)
+	f.process(60, "x", 0, 100, 1, "/")
+	first, err := p.List(t.Context(), ProcessQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A caller that saw an old sample starts its read after another one
+	// finished. It gets that sample, not a window of a few milliseconds.
+	c.onSleep = func() { t.Error("read again") }
+	c.advance(10 * time.Millisecond)
+	snapshot, err := p.read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.window != time.Duration(first.WindowSeconds*float64(time.Second)) {
+		t.Errorf("window %s", snapshot.window)
 	}
 }
