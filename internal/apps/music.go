@@ -8,6 +8,8 @@ import (
 
 	"github.com/NickBevers/iglo-music/downloader"
 
+	"github.com/coder/websocket"
+
 	"iglo/internal/agent"
 	"iglo/internal/events"
 )
@@ -234,4 +236,63 @@ func (s *Service) changeMusicAccount(ctx context.Context, cookies []byte) (agent
 		s.musicChanged()
 	}
 	return result, err
+}
+
+type musicBrowserAgent interface {
+	StartMusicBrowser(context.Context, int) error
+	StopMusicBrowser(context.Context, int) error
+	SaveMusicBrowser(context.Context, int) (agent.MusicAccountResult, error)
+	OpenMusicBrowser(context.Context, int) (*websocket.Conn, error)
+}
+
+func (s *Service) musicBrowser(ctx context.Context) (musicBrowserAgent, int, error) {
+	_, g, err := s.runningApp(ctx, agent.MusicApp, agent.MusicApp)
+	if err != nil {
+		return nil, 0, err
+	}
+	a, ok := s.Agent.(musicBrowserAgent)
+	if !ok {
+		return nil, 0, ErrPlanned
+	}
+	return a, g.VMID, nil
+}
+
+// StartMusicBrowser opens the sign in browser in the Music container.
+func (s *Service) StartMusicBrowser(ctx context.Context) error {
+	a, vmid, err := s.musicBrowser(ctx)
+	if err != nil {
+		return err
+	}
+	return a.StartMusicBrowser(ctx, vmid)
+}
+
+// StopMusicBrowser closes the sign in browser and drops its profile.
+func (s *Service) StopMusicBrowser(ctx context.Context) error {
+	a, vmid, err := s.musicBrowser(ctx)
+	if err != nil {
+		return err
+	}
+	return a.StopMusicBrowser(ctx, vmid)
+}
+
+// SaveMusicBrowser makes the sign in of the browser the YouTube account.
+func (s *Service) SaveMusicBrowser(ctx context.Context) (agent.MusicAccountResult, error) {
+	a, vmid, err := s.musicBrowser(ctx)
+	if err != nil {
+		return agent.MusicAccountResult{}, err
+	}
+	result, err := a.SaveMusicBrowser(ctx, vmid)
+	if err == nil {
+		s.musicChanged()
+	}
+	return result, err
+}
+
+// OpenMusicBrowser connects to the screen of the sign in browser.
+func (s *Service) OpenMusicBrowser(ctx context.Context) (*websocket.Conn, error) {
+	a, vmid, err := s.musicBrowser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.OpenMusicBrowser(ctx, vmid)
 }

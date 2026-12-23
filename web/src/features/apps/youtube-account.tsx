@@ -28,10 +28,14 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { api, type MusicQueue } from '@/lib/api'
 
+import { YouTubeBrowser } from './youtube-browser'
+
 // YouTubeAccount lets the Music worker download as your YouTube account. The
-// cookies go to the host, sealed, and never come back to the browser. The
-// page owns the dialog's open state, so a blocked download can open it.
-// retry says that download retries once the cookies are saved.
+// cookies go to the host, sealed, and never come back to the browser. Sign
+// in opens a browser in the Music container; pasting a cookie export stays
+// as the other way. The page owns the open state of the sign in browser, so
+// a blocked download can open it. retry says that download retries once the
+// cookies are saved.
 export function YouTubeAccount({
     state,
     onChanged,
@@ -47,6 +51,7 @@ export function YouTubeAccount({
 }) {
     const id = useId()
     const [cookies, setCookies] = useState('')
+    const [pasting, setPasting] = useState(false)
     const done = (applied: boolean, saved: boolean) => {
         onChanged(saved)
         if (applied) toast.success(saved ? 'Signed in to YouTube.' : 'Signed out of YouTube.')
@@ -61,7 +66,7 @@ export function YouTubeAccount({
         mutationFn: () => api.saveYouTubeAccount(cookies),
         onSuccess: ({ applied }) => {
             setCookies('')
-            onOpenChange(false)
+            setPasting(false)
             done(applied, true)
         },
     })
@@ -92,23 +97,32 @@ export function YouTubeAccount({
                       : 'Signing in makes YouTube ask for fewer checks. With Premium, songs come in the 256 kbps AAC stream.'}
             </p>
             <div className="flex flex-wrap gap-2">
-                <Dialog
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => onOpenChange(true)}>
+                    {state ? 'Sign in again' : 'Sign in'}
+                </Button>
+                <YouTubeBrowser
                     open={open}
+                    onOpenChange={onOpenChange}
+                    onSaved={(applied) => done(applied, true)}
+                    retry={retry}
+                />
+                <Dialog
+                    open={pasting}
                     onOpenChange={(next) => {
                         if (save.isPending) return
                         if (next) {
                             setCookies('')
                             save.reset()
                         }
-                        onOpenChange(next)
+                        setPasting(next)
                     }}
                 >
-                    <DialogTrigger render={<Button size="sm" variant="outline" disabled={busy} />}>
-                        {state ? 'Paste new cookies' : 'Sign in'}
+                    <DialogTrigger render={<Button size="sm" variant="ghost" disabled={busy} />}>
+                        Paste cookies
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-lg">
                         <DialogHeader>
-                            <DialogTitle>Sign in to YouTube</DialogTitle>
+                            <DialogTitle>Paste YouTube cookies</DialogTitle>
                             <DialogDescription>
                                 Open a private window and sign in to youtube.com. Export its cookies with a cookies.txt
                                 extension, then close the window without signing out. Signing out ends the session these

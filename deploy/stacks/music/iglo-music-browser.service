@@ -1,0 +1,22 @@
+[Unit]
+Description=Iglo YouTube sign in browser
+# Started from the Music page only, and stopped once the sign in is saved.
+# The profile lives in the runtime folder, a tmpfs that goes when it stops.
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/iglo-music/youtube-browser
+User=iglo-music-browser
+Group=iglo-music-browser
+Environment=HOME=/run/iglo-music-browser
+RuntimeDirectory=iglo-music-browser
+RuntimeDirectoryMode=0700
+RuntimeMaxSec=20min
+CPUQuota=200%
+MemoryMax=1100M
+TasksMax=512
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

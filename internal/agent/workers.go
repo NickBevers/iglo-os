@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -111,7 +112,9 @@ func SetWorkerAdmission(ctx context.Context, app string, vmid int, until int64) 
 }
 func RegisterWorkers(mux *http.ServeMux) {
 	registerWorkers(mux, &musicVPNRefresh{active: make(map[int]*musicVPNWork), refresh: refreshMusicVPN})
-	registerMusicAccount(mux, newMusicAccount())
+	account := newMusicAccount()
+	registerMusicAccount(mux, account)
+	registerMusicBrowser(mux, newMusicBrowser(slog.Default(), account))
 }
 
 func registerWorkers(mux *http.ServeMux, vpn *musicVPNRefresh) {

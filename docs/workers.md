@@ -37,8 +37,23 @@ helper and your own YouTube account both help.
   network to install, so a failure only warns and turns the helper off.
   yt-dlp then runs without tokens. Its standard output, which holds the
   tokens, goes nowhere. Warnings and errors go to the journal.
-- **YouTube account.** On the Music page, **Sign in** takes a cookies.txt
-  export of a signed-in YouTube session. Use a private window, export, then
+- **Sign in browser.** On the Music page, **Sign in** opens a Chromium that
+  runs in the Music guest (`iglo-music-browser.service`), and shows its
+  screen in the page with noVNC. Sign in to Google there and press **Save**.
+  The agent closes Chromium, lets yt-dlp export its cookies, and seals them
+  like a paste below. The service then stops, and its profile goes with its
+  tmpfs runtime folder. It stops by itself after 20 minutes.
+  - The screen is shared by x11vnc on a Unix socket in that 0700 folder.
+    The agent reaches it with `pct exec … socat`, and the manager relays it
+    to the page for a signed in session, from the page's own origin.
+    Nothing listens on the network, and the cookies never reach the
+    manager or the page. Opening it sends a notice, like a console.
+  - It needs about 450 MiB while open, so an Update raises a Music guest
+    below 2048 MiB to that limit. Chromium keeps its own sandbox: the guest
+    allows user namespaces. Chromium 156, x11vnc 0.9.17 and noVNC 1.7.0,
+    checked 2026-12-23.
+- **YouTube account.** **Paste cookies** takes a cookies.txt export of a
+  signed-in YouTube session instead. Use a private window, export, then
   close it without signing out. The manager and the agent keep only the
   youtube.com and google.com lines and refuse an export without a sign in.
   The host seals it with `deploy/secrets.sh` as the run secret
@@ -53,7 +68,9 @@ helper and your own YouTube account both help.
   again once a minute, for up to three hours. **Sign out** works the same
   way.
 - The page shows **Needs renewing** when yt-dlp says the cookies no longer
-  work. Downloads then run without the account until you paste new ones.
+  work. Downloads then run without the account until you sign in again.
+- YouTube rotates the cookies while the worker uses them. The worker keeps
+  the rotated ones in its tmpfs for the next run, so a sign in lasts.
 
 Open **Music** from the navigation or **Apps**. Paste up to 50 HTTPS links,
 one per line. The form previews which links it supports. Choose **Audio and

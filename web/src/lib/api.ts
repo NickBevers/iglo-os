@@ -1098,6 +1098,10 @@ export const api = {
     saveYouTubeAccount: (cookies: string) =>
         request<{ applied: boolean }>('PUT', '/music/youtube-account', { cookies }),
     forgetYouTubeAccount: () => request<{ applied: boolean }>('DELETE', '/music/youtube-account'),
+    // The sign in browser runs in the Music container. Saving seals its cookies on the host.
+    startYouTubeBrowser: () => request<void>('POST', '/music/youtube-browser'),
+    stopYouTubeBrowser: () => request<void>('DELETE', '/music/youtube-browser'),
+    saveYouTubeBrowser: () => request<{ applied: boolean }>('POST', '/music/youtube-browser/save'),
     photosRecovery: (action: 'backup' | 'verify') => request<void>('POST', `/photos/recovery/${action}`),
     savePhotosBackups: (settings: PhotosBackupSettings) => request<void>('PUT', '/photos/backups', settings),
     installHeadscale: (headscale: HeadscaleAnswers) => request<void>('POST', '/apps/headscale/install', { headscale }),
