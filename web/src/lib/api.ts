@@ -131,7 +131,7 @@ export type MusicJob = {
     artist?: string
     album?: string
     tracks?: string[]
-    songs?: { id: string; file?: string; failed?: boolean }[]
+    songs?: { id: string; title?: string; file?: string; failed?: boolean; error?: string }[]
     progress?: { trackIndex: number; trackCount: number; percent: number[] }
     committing?: boolean
     error?: string

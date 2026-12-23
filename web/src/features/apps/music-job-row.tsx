@@ -31,7 +31,7 @@ export function MusicJobRow({
     const [expanded, setExpanded] = useState(false)
     const source = musicSource(job.url)
     const title = musicTitle(job)
-    const trackCount = job.progress?.trackCount || job.tracks?.length || 0
+    const trackCount = job.progress?.trackCount || job.songs?.length || job.tracks?.length || 0
     const trackIndex = job.progress?.trackIndex ?? 0
     const percent =
         trackCount && job.progress
@@ -44,11 +44,14 @@ export function MusicJobRow({
     // A playlist job lists its songs; each one is a single in the library.
     const playlist = Boolean(job.songs?.length)
     const skipped = job.songs?.filter((song) => song.failed).length ?? 0
+    const saved = job.songs?.filter((song) => song.file).length ?? 0
     const unit = playlist ? 'song' : 'track'
     // YouTube's bot check over the VPN. A fresh sign in is the best way past it.
     const signInCheck = job.state === 'blocked' && source.label === 'YouTube' && job.error === signInCheckMessage
     const status = {
-        queued: position === 0 ? 'Next in line' : `Waiting, number ${position + 1} in line`,
+        queued:
+            (position === 0 ? 'Next in line' : `Waiting, number ${position + 1} in line`) +
+            (saved || skipped ? `, ${saved} of ${job.songs?.length} songs done` : ''),
         running:
             job.committing || percent === 100
                 ? 'Publishing'
@@ -62,7 +65,9 @@ export function MusicJobRow({
         succeeded: skipped
             ? `In the library, ${skipped} ${skipped === 1 ? 'song' : 'songs'} skipped`
             : 'In the library',
-        failed: job.error ?? 'Download failed',
+        failed:
+            (job.error ?? 'Download failed') +
+            (playlist ? `. ${saved} of ${job.songs?.length} songs done, ${skipped} skipped` : ''),
         canceled: 'Canceled',
     }[job.state]
     const tone =

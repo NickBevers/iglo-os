@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -50,13 +51,19 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		}
 		return "mock-proxy", nil
 	}
-	// A playlist link lists three songs. Each one downloads like a single.
-	songs := map[string]string{"iglodemo001": "Northern Lights", "iglodemo002": "Slow River", "iglodemo003": "Paper Boats"}
+	// A playlist link lists four songs. Each one downloads like a single,
+	// and the private one is skipped with its reason.
+	songs := map[string]string{"iglodemo001": "Northern Lights", "iglodemo002": "Slow River", "iglodemo003": "Paper Boats", "iglodemo004": "Private Session"}
 	worker.List = func(ctx context.Context, link, proxy string) (downloader.Listing, error) {
 		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
 			return downloader.Listing{}, downloader.BlockedError("The site refused the request (HTTP 403)")
 		}
-		return downloader.Listing{Title: "Example Playlist", IDs: []string{"iglodemo001", "iglodemo002", "iglodemo003"}}, nil
+		ids := []string{"iglodemo001", "iglodemo002", "iglodemo004", "iglodemo003"}
+		titles := make([]string, len(ids))
+		for i, id := range ids {
+			titles[i] = songs[id]
+		}
+		return downloader.Listing{Title: "Example Playlist", IDs: ids, Titles: titles}, nil
 	}
 	worker.Execute = func(ctx context.Context, in downloader.Input, stage, proxy string) error {
 		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
@@ -66,6 +73,9 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		// offers Sign in again on the Music page.
 		if _, err := os.Stat(statePath("music-sign-in-check")); err == nil && proxy != "" {
 			return downloader.BlockedError("The site asked for a sign in or a safety check")
+		}
+		if strings.HasSuffix(in.URL, "iglodemo004") {
+			return errors.New("The video is private")
 		}
 		ext := ".m4a"
 		if in.Video {
