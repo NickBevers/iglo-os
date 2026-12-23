@@ -1,6 +1,7 @@
 import {
     ArchiveIcon,
     BlocksIcon,
+    CpuIcon,
     FilmIcon,
     Gamepad2Icon,
     HardDriveIcon,
@@ -9,6 +10,7 @@ import {
     InboxIcon,
     PackageIcon,
     LayoutDashboardIcon,
+    MemoryStickIcon,
     MusicIcon,
     NetworkIcon,
     ScrollTextIcon,
@@ -29,6 +31,8 @@ export const navigation: { label: string; items: NavItem[] }[] = [
         label: 'Server',
         items: [
             { to: '/', label: 'Overview', icon: LayoutDashboardIcon },
+            { to: '/cpu', label: 'CPU usage', icon: CpuIcon },
+            { to: '/memory', label: 'Memory usage', icon: MemoryStickIcon },
             { to: '/storage', label: 'Storage', icon: HardDriveIcon },
             { to: '/backups', label: 'Backups', icon: ArchiveIcon },
             { to: '/workloads', label: 'Background work', icon: SlidersHorizontalIcon },

@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
-import { api, type Timeframe, type UsageTarget } from '@/lib/api'
+import { api, type ResourceKind, type Timeframe, type UsageTarget } from '@/lib/api'
 import { isLive } from '@/lib/live'
 
 export const sessionQuery = queryOptions({
@@ -31,6 +31,20 @@ export function usageQuery(target: UsageTarget, timeframe: Timeframe) {
         // Proxmox adds a point every minute, and every 30 minutes or more for the longer timeframes.
         refetchInterval: timeframe === 'hour' || timeframe === 'day' ? 60_000 : 30 * 60_000,
         placeholderData: keepPreviousData,
+    })
+}
+
+// processesQuery is only used on the CPU and Memory pages, so the host reads
+// its processes only while one of them is open. The agent shares a sample
+// between pages for 2 seconds. Like every query, it pauses in a background tab.
+export function processesQuery(target: string, sort: ResourceKind) {
+    return queryOptions({
+        queryKey: ['processes', target, sort],
+        queryFn: () => api.processes(target, sort),
+        refetchInterval: (query) => (query.state.data?.available === false ? 30_000 : 5000),
+        // A new sort keeps the rows until the answer comes, a new target does not:
+        // they would be the processes of another guest.
+        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === target ? previous : undefined),
     })
 }
 

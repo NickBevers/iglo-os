@@ -65,6 +65,105 @@ function usage(path: string, timeframe: string) {
     return { points }
 }
 
+// processes makes up the busiest processes of the host or a container, from
+// the guests of the recorded overview, like the usage charts.
+function processes(url: URL) {
+    const target = url.searchParams.get('target') ?? 'host'
+    const sort = url.searchParams.get('sort') === 'memory' ? 'memory' : 'cpu'
+    const guests = (
+        answers['/overview'] as {
+            guests: {
+                vmid: number
+                type: string
+                name: string
+                status: string
+                mem: number
+                cpu: number
+                maxCpu: number
+            }[]
+        }
+    ).guests
+    const empty = { available: false, target, windowSeconds: 0, count: 0, processes: [] }
+    const guest = guests.find((item) => String(item.vmid) === target)
+    if (target !== 'host') {
+        if (!guest) {
+            return { ...empty, reason: 'missing' }
+        }
+        if (guest.status !== 'running') {
+            return { ...empty, reason: 'stopped' }
+        }
+        if (guest.type === 'qemu') {
+            return { ...empty, reason: 'vm' }
+        }
+    }
+    const rows = [
+        { pid: 1, name: 'systemd', cpu: 0.002, rssBytes: 13e6 },
+        { pid: 1311, name: 'pvestatd', cpu: 0.04, rssBytes: 126e6 },
+        { pid: 1404, name: 'pveproxy worker', cpu: 0.02, rssBytes: 170e6 },
+        { pid: 2020, name: 'iglo-agent', cpu: 0.01, rssBytes: 28e6 },
+    ]
+        .map((row) => ({ ...row }) as Record<string, unknown> & { pid: number; cpu: number; rssBytes: number })
+        .concat(
+            guests
+                .filter((item) => item.status === 'running')
+                .flatMap((item, index) => {
+                    const pid = 3000 + index * 100
+                    if (item.type === 'qemu') {
+                        return [
+                            {
+                                pid,
+                                name: 'kvm',
+                                cpu: item.cpu * item.maxCpu,
+                                rssBytes: item.mem * 0.95,
+                                guest: item.vmid,
+                                guestType: 'qemu',
+                            },
+                        ]
+                    }
+                    return [
+                        {
+                            pid,
+                            nsPid: 1,
+                            name: 'systemd',
+                            cpu: 0.001,
+                            rssBytes: 12e6,
+                            guest: item.vmid,
+                            guestType: 'lxc',
+                        },
+                        {
+                            pid: pid + 10,
+                            nsPid: 140,
+                            name: item.name,
+                            cpu: item.cpu * item.maxCpu * 0.8,
+                            rssBytes: item.mem * 0.6,
+                            guest: item.vmid,
+                            guestType: 'lxc',
+                            service: item.name,
+                        },
+                        {
+                            pid: pid + 20,
+                            nsPid: 61,
+                            name: 'dockerd',
+                            cpu: 0.01,
+                            rssBytes: 60e6,
+                            guest: item.vmid,
+                            guestType: 'lxc',
+                        },
+                    ]
+                }),
+        )
+        .filter((row) => target === 'host' || (String(row.guest) === target && row.guestType === 'lxc'))
+        .sort((a, b) => (sort === 'memory' ? b.rssBytes - a.rssBytes : b.cpu - a.cpu))
+    return {
+        available: true,
+        target,
+        sampledAt: new Date().toISOString(),
+        windowSeconds: 2,
+        count: rows.length,
+        processes: rows.slice(0, 25),
+    }
+}
+
 function searchVideo(url: URL) {
     const viewer = url.searchParams.get('viewer_id') ?? ''
     const scope = viewer ? `?viewer_id=${encodeURIComponent(viewer)}` : ''
@@ -109,6 +208,9 @@ function answer(method: string, url: URL, body: BodyInit | null | undefined) {
     }
     if (path.startsWith('/usage/')) {
         return json(200, usage(path, url.searchParams.get('timeframe') ?? 'hour'))
+    }
+    if (path === '/processes') {
+        return json(200, processes(url))
     }
     if (key in answers) {
         return json(200, moveTimes(answers[key]))

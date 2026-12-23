@@ -13,11 +13,13 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppBackupsRouteImport } from './routes/_app/backups'
+import { Route as AppCpuRouteImport } from './routes/_app/cpu'
 import { Route as AppGamingRouteImport } from './routes/_app/gaming'
 import { Route as AppHealthRouteImport } from './routes/_app/health'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppJellyfinRouteImport } from './routes/_app/jellyfin'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
+import { Route as AppMemoryRouteImport } from './routes/_app/memory'
 import { Route as AppMusicRouteImport } from './routes/_app/music'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSetupRouteImport } from './routes/_app/setup'
@@ -55,6 +57,11 @@ const AppBackupsRoute = AppBackupsRouteImport.update({
   path: '/backups',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCpuRoute = AppCpuRouteImport.update({
+  id: '/cpu',
+  path: '/cpu',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppGamingRoute = AppGamingRouteImport.update({
   id: '/gaming',
   path: '/gaming',
@@ -78,6 +85,11 @@ const AppJellyfinRoute = AppJellyfinRouteImport.update({
 const AppLogsRoute = AppLogsRouteImport.update({
   id: '/logs',
   path: '/logs',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMemoryRoute = AppMemoryRouteImport.update({
+  id: '/memory',
+  path: '/memory',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMusicRoute = AppMusicRouteImport.update({
@@ -170,11 +182,13 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/backups': typeof AppBackupsRoute
+  '/cpu': typeof AppCpuRoute
   '/gaming': typeof AppGamingRoute
   '/health': typeof AppHealthRoute
   '/inbox': typeof AppInboxRoute
   '/jellyfin': typeof AppJellyfinRoute
   '/logs': typeof AppLogsRoute
+  '/memory': typeof AppMemoryRoute
   '/music': typeof AppMusicRoute
   '/settings': typeof AppSettingsRoute
   '/setup': typeof AppSetupRoute
@@ -196,11 +210,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/backups': typeof AppBackupsRoute
+  '/cpu': typeof AppCpuRoute
   '/gaming': typeof AppGamingRoute
   '/health': typeof AppHealthRoute
   '/inbox': typeof AppInboxRoute
   '/jellyfin': typeof AppJellyfinRoute
   '/logs': typeof AppLogsRoute
+  '/memory': typeof AppMemoryRoute
   '/music': typeof AppMusicRoute
   '/settings': typeof AppSettingsRoute
   '/setup': typeof AppSetupRoute
@@ -225,11 +241,13 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/backups': typeof AppBackupsRoute
+  '/_app/cpu': typeof AppCpuRoute
   '/_app/gaming': typeof AppGamingRoute
   '/_app/health': typeof AppHealthRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/jellyfin': typeof AppJellyfinRoute
   '/_app/logs': typeof AppLogsRoute
+  '/_app/memory': typeof AppMemoryRoute
   '/_app/music': typeof AppMusicRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/setup': typeof AppSetupRoute
@@ -255,11 +273,13 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/backups'
+    | '/cpu'
     | '/gaming'
     | '/health'
     | '/inbox'
     | '/jellyfin'
     | '/logs'
+    | '/memory'
     | '/music'
     | '/settings'
     | '/setup'
@@ -281,11 +301,13 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/backups'
+    | '/cpu'
     | '/gaming'
     | '/health'
     | '/inbox'
     | '/jellyfin'
     | '/logs'
+    | '/memory'
     | '/music'
     | '/settings'
     | '/setup'
@@ -309,11 +331,13 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/backups'
+    | '/_app/cpu'
     | '/_app/gaming'
     | '/_app/health'
     | '/_app/inbox'
     | '/_app/jellyfin'
     | '/_app/logs'
+    | '/_app/memory'
     | '/_app/music'
     | '/_app/settings'
     | '/_app/setup'
@@ -369,6 +393,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBackupsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/cpu': {
+      id: '/_app/cpu'
+      path: '/cpu'
+      fullPath: '/cpu'
+      preLoaderRoute: typeof AppCpuRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/gaming': {
       id: '/_app/gaming'
       path: '/gaming'
@@ -402,6 +433,13 @@ declare module '@tanstack/react-router' {
       path: '/logs'
       fullPath: '/logs'
       preLoaderRoute: typeof AppLogsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/memory': {
+      id: '/_app/memory'
+      path: '/memory'
+      fullPath: '/memory'
+      preLoaderRoute: typeof AppMemoryRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/music': {
@@ -528,11 +566,13 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppBackupsRoute: typeof AppBackupsRoute
+  AppCpuRoute: typeof AppCpuRoute
   AppGamingRoute: typeof AppGamingRoute
   AppHealthRoute: typeof AppHealthRoute
   AppInboxRoute: typeof AppInboxRoute
   AppJellyfinRoute: typeof AppJellyfinRoute
   AppLogsRoute: typeof AppLogsRoute
+  AppMemoryRoute: typeof AppMemoryRoute
   AppMusicRoute: typeof AppMusicRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppSetupRoute: typeof AppSetupRoute
@@ -555,11 +595,13 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppBackupsRoute: AppBackupsRoute,
+  AppCpuRoute: AppCpuRoute,
   AppGamingRoute: AppGamingRoute,
   AppHealthRoute: AppHealthRoute,
   AppInboxRoute: AppInboxRoute,
   AppJellyfinRoute: AppJellyfinRoute,
   AppLogsRoute: AppLogsRoute,
+  AppMemoryRoute: AppMemoryRoute,
   AppMusicRoute: AppMusicRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppSetupRoute: AppSetupRoute,

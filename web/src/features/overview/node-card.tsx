@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
+import { ChevronRightIcon } from 'lucide-react'
 
 import { BlockMeter } from '@/components/block-meter'
 import { Card } from '@/components/ui/card'
@@ -18,11 +20,12 @@ export function NodeCard({ node, guests }: { node: ProxmoxNode; guests: Guest[] 
         <Card className="gap-0 py-0">
             {/* The 1px gaps over the border color are the hairlines between the figures. */}
             <dl className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
-                <Figure label="CPU" value={`${cpu}%`} detail={`of ${node.maxCpu} threads`}>
+                <Figure label="CPU" to="/cpu" value={`${cpu}%`} detail={`of ${node.maxCpu} threads`}>
                     <BlockMeter value={cpu} label="CPU of the host" />
                 </Figure>
                 <Figure
                     label="Memory"
+                    to="/memory"
                     value={formatBytes(node.mem)}
                     detail={`of ${formatBytes(node.maxMem)}, ${memory}%`}
                 >
@@ -61,18 +64,39 @@ export function NodeCard({ node, guests }: { node: ProxmoxNode; guests: Guest[] 
 
 function Figure({
     label,
+    to,
     value,
     detail,
     children,
 }: {
     label: string
+    // to opens the detail page of the figure. The link covers the whole figure.
+    to?: '/cpu' | '/memory'
     value: string
     detail: string
     children: ReactNode
 }) {
     return (
-        <div className="flex min-w-0 flex-col gap-2.5 bg-card px-4 py-4">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
+        <div
+            className={cn(
+                'flex min-w-0 flex-col gap-2.5 bg-card px-4 py-4',
+                to && 'relative transition-colors focus-within:bg-muted/40 hover:bg-muted/40',
+            )}
+        >
+            <dt className="text-xs text-muted-foreground">
+                {to ? (
+                    <Link
+                        to={to}
+                        className="inline-flex items-center gap-0.5 outline-none after:absolute after:inset-0 focus-visible:underline"
+                    >
+                        {label}
+                        <span className="sr-only">, show the details</span>
+                        <ChevronRightIcon className="size-3.5" aria-hidden="true" />
+                    </Link>
+                ) : (
+                    label
+                )}
+            </dt>
             <dd className="flex flex-col gap-3">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="figure">{value}</span>
