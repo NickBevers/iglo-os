@@ -200,3 +200,37 @@ func TestProxyCapsConcurrentTunnels(t *testing.T) {
 		t.Fatalf("overloaded proxy responded %d", response.Code)
 	}
 }
+
+// A tunnel ends when yt-dlp closes its side, even when the site keeps its
+// side open, so the slot is free for the next song.
+func TestProxyFreesATunnelWhenTheClientCloses(t *testing.T) {
+	p := fixtureProxy()
+	p.dial = func(context.Context, string, string) (net.Conn, error) {
+		proxy, upstream := net.Pipe()
+		t.Cleanup(func() { upstream.Close() })
+		go io.Copy(io.Discard, upstream) // the site never answers or closes
+		return proxy, nil
+	}
+	server := httptest.NewServer(p)
+	defer server.Close()
+	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	fmt.Fprintf(conn, "CONNECT www.youtube.com:443 HTTP/1.1\r\nHost: www.youtube.com:443\r\nProxy-Authorization: %s\r\n\r\n", authorized())
+	if response, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodConnect}); err != nil || response.StatusCode != 200 {
+		t.Fatal("CONNECT was refused", err)
+	}
+	if len(p.tunnels) != 1 {
+		t.Fatalf("%d tunnels in use", len(p.tunnels))
+	}
+	conn.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(p.tunnels) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the slot stayed taken after the client closed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
