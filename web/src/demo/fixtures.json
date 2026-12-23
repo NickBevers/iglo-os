@@ -2796,7 +2796,7 @@
      "video": false,
      "state": "failed",
      "title": "Live at the Harbour",
-     "error": "A track is live or exceeds 20 minutes",
+     "error": "A track is live or longer than 3 hours",
      "createdAt": "2026-12-14T08:00:00Z",
      "finishedAt": "2026-12-14T08:00:00Z"
     }

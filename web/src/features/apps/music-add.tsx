@@ -128,7 +128,7 @@ export function MusicAdd({ onAdded }: { onAdded: () => void }) {
             </Button>
             <p id="music-link-limits" className="text-xs text-muted-foreground">
                 YouTube, YouTube Music, Archive.org and Bandcamp. Up to 50 tracks per album and 200 songs per playlist,
-                20 minutes and 512 MiB per track. Downloads use the VPN unless you approve a direct attempt.
+                3 hours and 512 MiB per track. Downloads use the VPN unless you approve a direct attempt.
             </p>
         </form>
     )
