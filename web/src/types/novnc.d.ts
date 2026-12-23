@@ -7,6 +7,7 @@ declare module '@novnc/novnc' {
         resizeSession: boolean
         background: string
         focusOnClick: boolean
+        sendKey(keysym: number, code: string | null, down?: boolean): void
         disconnect(): void
         focus(): void
     }

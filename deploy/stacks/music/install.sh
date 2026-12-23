@@ -96,7 +96,7 @@ install_browser() {
         pct set "$CT_ID" --memory 2048 || log "Could not raise the Music memory limit to 2048 MiB."
     fi
     pct exec "$CT_ID" -- bash -euc '
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends chromium xvfb xauth x11vnc socat fonts-dejavu-core
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends chromium xvfb xauth xdotool x11vnc socat fonts-dejavu-core
         id iglo-music-browser >/dev/null 2>&1 ||
             useradd --system --user-group --home-dir /run/iglo-music-browser --no-create-home --shell /usr/sbin/nologin iglo-music-browser
         install -d -m 0755 /usr/local/lib/iglo-music

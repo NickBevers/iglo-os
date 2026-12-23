@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
     Dialog,
     DialogContent,
@@ -76,6 +77,9 @@ function Session({
 }) {
     const [screen, setScreen] = useState<'connecting' | 'shown' | 'lost'>('connecting')
     const [opening, setOpening] = useState(0)
+    const [typer, setTyper] = useState<((text: string) => void) | null>(null)
+    const [text, setText] = useState('')
+    const id = useId()
     const start = useMutation({ mutationFn: api.startYouTubeBrowser })
     const save = useMutation({
         mutationFn: api.saveYouTubeBrowser,
@@ -113,7 +117,10 @@ function Session({
                     <Suspense fallback={null}>
                         <YouTubeBrowserScreen
                             key={opening}
-                            onConnected={() => setScreen('shown')}
+                            onConnected={(type) => {
+                                setTyper(() => type)
+                                setScreen('shown')
+                            }}
                             onClosed={() => setScreen('lost')}
                         />
                     </Suspense>
@@ -124,6 +131,38 @@ function Session({
                     </p>
                 )}
             </div>
+            {shown && screen === 'shown' && typer && (
+                <form
+                    className="flex flex-wrap items-end gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        if (!text) return
+                        typer(text)
+                        setText('')
+                    }}
+                >
+                    <div className="flex min-w-64 flex-1 flex-col gap-1.5">
+                        <label htmlFor={`${id}-type`} className="text-sm font-medium">
+                            Type into the browser
+                        </label>
+                        <Input
+                            id={`${id}-type`}
+                            type="password"
+                            value={text}
+                            autoComplete="off"
+                            aria-describedby={`${id}-type-note`}
+                            onChange={(event) => setText(event.target.value)}
+                        />
+                        <p id={`${id}-type-note`} className="text-xs text-muted-foreground">
+                            Pasting into the screen does not work. Paste a password here, click its field in the
+                            browser, then press Type. It is typed key by key and not kept.
+                        </p>
+                    </div>
+                    <Button type="submit" variant="outline" disabled={!text}>
+                        Type
+                    </Button>
+                </form>
+            )}
             {(start.error || save.error || (shown && screen === 'lost')) && (
                 <p role="alert" className="text-sm text-destructive">
                     {start.error?.message ??
