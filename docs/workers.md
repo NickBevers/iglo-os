@@ -40,7 +40,9 @@ helper and your own YouTube account both help.
 - **Sign in browser.** On the Music page, **Sign in** opens a Chromium that
   runs in the Music guest (`iglo-music-browser.service`), and shows its
   screen in the page with noVNC. Sign in to Google there and press **Save**.
-  The agent closes Chromium, lets yt-dlp export its cookies, and seals them
+  Pasting into the screen does not work, so a field under it types a
+  pasted password key by key. The agent closes Chromium's window, so it
+  writes its cookies, lets yt-dlp export them, and seals them
   like a paste below. The service then stops, and its profile goes with its
   tmpfs runtime folder. It stops by itself after 20 minutes.
   - The screen is shared by x11vnc on a Unix socket in that 0700 folder.

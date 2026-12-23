@@ -39,9 +39,9 @@ const (
 const startMusicBrowser = `if ! systemctl cat iglo-music-browser.service >/dev/null 2>&1; then echo update; exit 0; fi
 systemctl start iglo-music-browser.service
 for _ in $(seq 1 60); do
-    if [[ -S /run/iglo-music-browser/vnc.sock ]] && pgrep -u iglo-music-browser -x chromium >/dev/null; then
+    if [[ -S /run/iglo-music-browser/vnc.sock ]] && pgrep -r R,S,D -u iglo-music-browser -x chromium >/dev/null; then
         sleep 1
-        if pgrep -u iglo-music-browser -x chromium >/dev/null; then echo ready; exit 0; fi
+        if pgrep -r R,S,D -u iglo-music-browser -x chromium >/dev/null; then echo ready; exit 0; fi
     fi
     sleep 0.25
 done
@@ -52,7 +52,13 @@ exit 1`
 const stopMusicBrowser = `systemctl stop iglo-music-browser.service 2>/dev/null || true`
 
 // readMusicBrowser closes Chromium, so it writes its cookies to its profile,
-// and prints "cookies" and the yt-dlp export of them. yt-dlp 2026.12.12 reads
+// and prints "cookies" and the yt-dlp export of them. Chromium writes new
+// cookies about every 30 seconds, and a SIGTERM skips the last write, so a
+// sign in just before Save was lost. Closing its window with Ctrl+Shift+W
+// through the screen's own keyboard makes it quit normally and write them,
+// checked on the live Music guest on 2026-12-23.
+// SIGTERM stays as the fallback. A closed Chromium stays a zombie under
+// x11vnc, so the checks look only at running processes. yt-dlp 2026.12.12 reads
 // the Chromium profile with --cookies-from-browser and writes the cookie file
 // when it closes. A file URL keeps it off the network. Checked 2026-12-23 on
 // Debian 13 with Chromium 156. The browser stops either way, which removes
@@ -61,12 +67,27 @@ const stopMusicBrowser = `systemctl stop iglo-music-browser.service 2>/dev/null 
 const readMusicBrowser = `dir=/run/iglo-music-browser
 trap 'systemctl stop iglo-music-browser.service 2>/dev/null || true' EXIT
 if [[ ! -d "$dir/profile" ]]; then echo closed; exit 0; fi
-pkill -TERM -u iglo-music-browser -x chromium || true
-for _ in $(seq 1 40); do
-    pgrep -u iglo-music-browser -x chromium >/dev/null || break
-    sleep 0.25
+running() { pgrep -r R,S,D -u iglo-music-browser -x chromium >/dev/null; }
+for _ in $(seq 1 5); do
+    running || break
+    # The X socket is in the service's private /tmp.
+    pid=$(systemctl show -p MainPID --value iglo-music-browser.service)
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || break
+    nsenter --target "$pid" --mount -- runuser -u iglo-music-browser -- env DISPLAY=:9 XAUTHORITY="$dir/Xauthority" \
+        xdotool key --clearmodifiers ctrl+shift+w >/dev/null 2>&1 || true
+    for _ in $(seq 1 12); do
+        running || break
+        sleep 0.25
+    done
 done
-pkill -KILL -u iglo-music-browser -x chromium || true
+if running; then
+    pkill -TERM -u iglo-music-browser -x chromium || true
+    for _ in $(seq 1 40); do
+        running || break
+        sleep 0.25
+    done
+    pkill -KILL -u iglo-music-browser -x chromium || true
+fi
 out="$dir/export.txt"
 runuser -u iglo-music-browser -- env HOME="$dir" /usr/local/bin/yt-dlp --ignore-config --no-cache-dir \
     --cookies-from-browser "chromium:$dir/profile" --cookies "$out" \

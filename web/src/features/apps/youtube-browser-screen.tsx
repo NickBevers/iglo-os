@@ -8,7 +8,7 @@ export default function YouTubeBrowserScreen({
     onConnected,
     onClosed,
 }: {
-    onConnected: () => void
+    onConnected: (type: (text: string) => void) => void
     onClosed: (clean: boolean) => void
 }) {
     const target = useRef<HTMLDivElement>(null)
@@ -23,7 +23,15 @@ export default function YouTubeBrowserScreen({
         rfb.background = 'transparent'
         const connected = () => {
             rfb.focus()
-            connectedEvent()
+            connectedEvent((text) => {
+                // An X keysym per character: Latin-1 as itself, the rest as
+                // Unicode keysyms. x11vnc adds Shift where a key needs it.
+                for (const char of text.replace(/[\r\n]+$/, '')) {
+                    const code = char.codePointAt(0) ?? 0
+                    rfb.sendKey(code < 0x100 ? code : 0x01000000 + code, null)
+                }
+                rfb.focus()
+            })
         }
         const closed = (event: Event) => {
             closedEvent(Boolean((event as CustomEvent<{ clean: boolean }>).detail?.clean))
