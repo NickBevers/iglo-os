@@ -1,4 +1,6 @@
 const youtubeID = /^[A-Za-z0-9_-]{11}$/
+// A playlist someone made (PL) or an album (OLAK5uy_), as the worker takes them.
+const youtubeList = /^(?:PL|OLAK5uy_)[A-Za-z0-9_-]{10,64}$/
 
 export function linkKind(link: string) {
     // Match the worker's allowlist on the raw path so URL normalization
@@ -14,6 +16,13 @@ export function linkKind(link: string) {
         if (query.includes(';') || /%(?![\da-f]{2})/i.test(query)) return
         const ids = new URLSearchParams(query).getAll('v')
         if (ids.length === 1 && youtubeID.test(ids[0])) return 'YouTube'
+    }
+    if (['youtube.com', 'www.youtube.com', 'music.youtube.com'].includes(host) && path === '/playlist') {
+        if (query.includes(';') || /%(?![\da-f]{2})/i.test(query)) return
+        const lists = new URLSearchParams(query).getAll('list')
+        if (lists.length === 1 && youtubeList.test(lists[0])) {
+            return lists[0].startsWith('OLAK5uy_') ? 'YouTube album' : 'YouTube playlist'
+        }
     }
     if (host === 'archive.org' || host === 'www.archive.org') {
         const item = /^\/details\/[a-z\d][a-z\d_.-]{0,99}(?:\/([^/]+))?$/i.exec(path)

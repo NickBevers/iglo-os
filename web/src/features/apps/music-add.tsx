@@ -71,7 +71,7 @@ export function MusicAdd({ onAdded }: { onAdded: () => void }) {
                     setRejected({})
                 }}
                 placeholder={
-                    'https://artist.bandcamp.com/album/…\nhttps://archive.org/details/…\nhttps://music.youtube.com/watch?v=…'
+                    'https://artist.bandcamp.com/album/…\nhttps://archive.org/details/…\nhttps://music.youtube.com/watch?v=…\nhttps://music.youtube.com/playlist?list=…'
                 }
                 className="field-sizing-fixed resize-y font-mono text-sm"
                 aria-describedby="music-link-limits"
@@ -127,8 +127,8 @@ export function MusicAdd({ onAdded }: { onAdded: () => void }) {
                     : 'Add to queue'}
             </Button>
             <p id="music-link-limits" className="text-xs text-muted-foreground">
-                YouTube, YouTube Music, Archive.org and Bandcamp. Up to 50 tracks per album, 20 minutes and 512 MiB per
-                track. Downloads use the VPN unless you approve a direct attempt.
+                YouTube, YouTube Music, Archive.org and Bandcamp. Up to 50 tracks per album and 200 songs per playlist,
+                20 minutes and 512 MiB per track. Downloads use the VPN unless you approve a direct attempt.
             </p>
         </form>
     )

@@ -35,6 +35,10 @@ export function MusicJobRow({
     const queued = job.state === 'queued'
     const active = activeMusicJob(job)
     const trackID = `music-tracks-${job.id}`
+    // A playlist job lists its songs; each one is a single in the library.
+    const playlist = Boolean(job.songs?.length)
+    const skipped = job.songs?.filter((song) => song.failed).length ?? 0
+    const unit = playlist ? 'song' : 'track'
     const status = {
         queued: position === 0 ? 'Next in line' : `Waiting, number ${position + 1} in line`,
         running:
@@ -43,11 +47,13 @@ export function MusicJobRow({
                 : !trackIndex
                   ? 'Looking up details'
                   : trackCount > 1
-                    ? `Track ${trackIndex} of ${trackCount}, ${percent}%`
+                    ? `${playlist ? 'Song' : 'Track'} ${trackIndex} of ${trackCount}, ${percent}%`
                     : `Downloading, ${percent}%`,
         vpn: job.error ?? 'Waiting for VPN',
         blocked: job.error ?? `${source.label} refused the VPN`,
-        succeeded: 'In the library',
+        succeeded: skipped
+            ? `In the library, ${skipped} ${skipped === 1 ? 'song' : 'songs'} skipped`
+            : 'In the library',
         failed: job.error ?? 'Download failed',
         canceled: 'Canceled',
     }[job.state]
@@ -88,12 +94,14 @@ export function MusicJobRow({
                         <span className={tone}>{status}</span>
                         {' · '}
                         {source.label}
-                        {trackCount > 1
-                            ? ` · Album, ${trackCount} tracks`
-                            : job.tracks?.length === 1
-                              ? ' · Single'
-                              : ''}
-                        {job.album && job.album !== title ? ` · ${job.album}` : ''}
+                        {playlist
+                            ? ` · Playlist, ${trackCount} ${trackCount === 1 ? 'song' : 'songs'}`
+                            : trackCount > 1
+                              ? ` · Album, ${trackCount} tracks`
+                              : job.tracks?.length === 1
+                                ? ' · Single'
+                                : ''}
+                        {job.album && job.album !== title && !playlist ? ` · ${job.album}` : ''}
                         {job.video ? ' · Video' : ''}
                         {job.withoutVPN ? ' · Without VPN' : ''}
                         {job.file ? ` · ${job.file}` : ''}
@@ -114,7 +122,7 @@ export function MusicJobRow({
                             aria-controls={expanded ? trackID : undefined}
                             onClick={() => setExpanded(!expanded)}
                         >
-                            {expanded ? 'Hide tracks' : `${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}`}
+                            {expanded ? `Hide ${unit}s` : `${trackCount} ${trackCount === 1 ? unit : `${unit}s`}`}
                         </Button>
                     )}
                     {job.canRunWithoutVPN && (
@@ -122,7 +130,9 @@ export function MusicJobRow({
                             Run without VPN
                         </Button>
                     )}
-                    {(job.state === 'failed' || job.state === 'canceled') && (
+                    {(job.state === 'failed' ||
+                        job.state === 'canceled' ||
+                        (job.state === 'succeeded' && skipped > 0)) && (
                         <Button variant="outline" disabled={busy} onClick={() => onAction('retry', job)}>
                             Retry
                         </Button>
