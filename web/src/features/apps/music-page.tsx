@@ -37,6 +37,8 @@ export function MusicPage() {
     const client = useQueryClient()
     const [filter, setFilter] = useState<(typeof filters)[number]['label']>('All')
     const [approval, setApproval] = useState<MusicJob | null>(null)
+    // The YouTube sign in dialog, and the blocked download that opened it.
+    const [signIn, setSignIn] = useState<{ open: boolean; job?: MusicJob }>({ open: false })
     const refresh = () => client.invalidateQueries({ queryKey: ['music-jobs'] })
     const showError = (error: Error) => {
         void refresh()
@@ -128,7 +130,18 @@ export function MusicPage() {
                                     void refresh()
                                 }}
                             />
-                            <YouTubeAccount state={queue.youtubeAccount} onChanged={() => void refresh()} />
+                            <YouTubeAccount
+                                state={queue.youtubeAccount}
+                                open={signIn.open}
+                                onOpenChange={(open) =>
+                                    setSignIn((current) => (open ? { ...current, open } : { open }))
+                                }
+                                retry={Boolean(signIn.job)}
+                                onChanged={(saved) => {
+                                    if (saved && signIn.job) action.mutate({ kind: 'retry', job: signIn.job })
+                                    else void refresh()
+                                }}
+                            />
                             <LibraryToken />
                         </div>
                         <section
@@ -186,6 +199,7 @@ export function MusicPage() {
                                             busy={busy}
                                             onAction={(kind, job) => action.mutate({ kind, job })}
                                             onApprove={setApproval}
+                                            onSignIn={(job) => setSignIn({ open: true, job })}
                                         />
                                     ))}
                                 </ol>

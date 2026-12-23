@@ -29,13 +29,26 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, type MusicQueue } from '@/lib/api'
 
 // YouTubeAccount lets the Music worker download as your YouTube account. The
-// cookies go to the host, sealed, and never come back to the browser.
-export function YouTubeAccount({ state, onChanged }: { state: MusicQueue['youtubeAccount']; onChanged: () => void }) {
+// cookies go to the host, sealed, and never come back to the browser. The
+// page owns the dialog's open state, so a blocked download can open it.
+// retry says that download retries once the cookies are saved.
+export function YouTubeAccount({
+    state,
+    onChanged,
+    open,
+    onOpenChange,
+    retry,
+}: {
+    state: MusicQueue['youtubeAccount']
+    onChanged: (saved: boolean) => void
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    retry?: boolean
+}) {
     const id = useId()
-    const [open, setOpen] = useState(false)
     const [cookies, setCookies] = useState('')
     const done = (applied: boolean, saved: boolean) => {
-        onChanged()
+        onChanged(saved)
         if (applied) toast.success(saved ? 'Signed in to YouTube.' : 'Signed out of YouTube.')
         else
             toast(
@@ -48,7 +61,7 @@ export function YouTubeAccount({ state, onChanged }: { state: MusicQueue['youtub
         mutationFn: () => api.saveYouTubeAccount(cookies),
         onSuccess: ({ applied }) => {
             setCookies('')
-            setOpen(false)
+            onOpenChange(false)
             done(applied, true)
         },
     })
@@ -87,7 +100,7 @@ export function YouTubeAccount({ state, onChanged }: { state: MusicQueue['youtub
                             setCookies('')
                             save.reset()
                         }
-                        setOpen(next)
+                        onOpenChange(next)
                     }}
                 >
                     <DialogTrigger render={<Button size="sm" variant="outline" disabled={busy} />}>
@@ -100,6 +113,7 @@ export function YouTubeAccount({ state, onChanged }: { state: MusicQueue['youtub
                                 Open a private window and sign in to youtube.com. Export its cookies with a cookies.txt
                                 extension, then close the window without signing out. Signing out ends the session these
                                 cookies belong to.
+                                {retry && ' Once saved, the download tries the VPN again.'}
                             </DialogDescription>
                         </DialogHeader>
                         <form

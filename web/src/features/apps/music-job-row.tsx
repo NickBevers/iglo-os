@@ -7,6 +7,10 @@ import { musicSource } from './music-links'
 import { MusicTrackList } from './music-track-list'
 import { activeMusicJob, musicTitle } from './music-job'
 
+// The worker's message for a sign in or bot check (downloadError in
+// iglo-music downloader/download.go).
+const signInCheckMessage = 'The site asked for a sign in or a safety check'
+
 export function MusicJobRow({
     job,
     position,
@@ -14,6 +18,7 @@ export function MusicJobRow({
     busy,
     onAction,
     onApprove,
+    onSignIn,
 }: {
     job: MusicJob
     position: number
@@ -21,6 +26,7 @@ export function MusicJobRow({
     busy: boolean
     onAction: (action: MusicAction, job: MusicJob) => void
     onApprove: (job: MusicJob) => void
+    onSignIn: (job: MusicJob) => void
 }) {
     const [expanded, setExpanded] = useState(false)
     const source = musicSource(job.url)
@@ -39,6 +45,8 @@ export function MusicJobRow({
     const playlist = Boolean(job.songs?.length)
     const skipped = job.songs?.filter((song) => song.failed).length ?? 0
     const unit = playlist ? 'song' : 'track'
+    // YouTube's bot check over the VPN. A fresh sign in is the best way past it.
+    const signInCheck = job.state === 'blocked' && source.label === 'YouTube' && job.error === signInCheckMessage
     const status = {
         queued: position === 0 ? 'Next in line' : `Waiting, number ${position + 1} in line`,
         running:
@@ -123,6 +131,11 @@ export function MusicJobRow({
                             onClick={() => setExpanded(!expanded)}
                         >
                             {expanded ? `Hide ${unit}s` : `${trackCount} ${trackCount === 1 ? unit : `${unit}s`}`}
+                        </Button>
+                    )}
+                    {signInCheck && (
+                        <Button variant="outline" disabled={busy} onClick={() => onSignIn(job)}>
+                            Sign in again
                         </Button>
                     )}
                     {job.canRunWithoutVPN && (
