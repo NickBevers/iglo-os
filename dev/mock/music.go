@@ -62,6 +62,11 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
 			return downloader.BlockedError("The site refused the request (HTTP 403)")
 		}
+		// music-sign-in-check is YouTube's bot check over the VPN, which
+		// offers Sign in again on the Music page.
+		if _, err := os.Stat(statePath("music-sign-in-check")); err == nil && proxy != "" {
+			return downloader.BlockedError("The site asked for a sign in or a safety check")
+		}
 		ext := ".m4a"
 		if in.Video {
 			ext = ".mp4"
