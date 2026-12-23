@@ -11,7 +11,7 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc -b",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test checks/*.test.mjs src/features/apps/*/*.test.mjs src/features/resources/*.test.mjs"
+    "test": "node --experimental-strip-types --test checks/*.test.mjs src/features/apps/*/*.test.mjs src/features/resources/*.test.mjs src/features/apps/music-links.test.mjs"
   },
   "engines": {
     "node": ">=22"

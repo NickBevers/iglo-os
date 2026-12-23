@@ -50,6 +50,14 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		}
 		return "mock-proxy", nil
 	}
+	// A playlist link lists three songs. Each one downloads like a single.
+	songs := map[string]string{"iglodemo001": "Northern Lights", "iglodemo002": "Slow River", "iglodemo003": "Paper Boats"}
+	worker.List = func(ctx context.Context, link, proxy string) (downloader.Listing, error) {
+		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
+			return downloader.Listing{}, downloader.BlockedError("The site refused the request (HTTP 403)")
+		}
+		return downloader.Listing{Title: "Example Playlist", IDs: []string{"iglodemo001", "iglodemo002", "iglodemo003"}}, nil
+	}
 	worker.Execute = func(ctx context.Context, in downloader.Input, stage, proxy string) error {
 		if _, err := os.Stat(statePath("music-blocked")); err == nil && proxy != "" {
 			return downloader.BlockedError("The site refused the request (HTTP 403)")
@@ -66,6 +74,9 @@ func addMusicRoutes(mux *http.ServeMux) error {
 		title := strings.NewReplacer("-", " ", "_", " ").Replace(filepath.Base(link.Path))
 		if link.Host == "www.youtube.com" {
 			title = "Live at the Harbour"
+			if song, ok := songs[link.Query().Get("v")]; ok {
+				title = song
+			}
 		}
 		for i, name := range names {
 			update := downloader.TrackUpdate{Index: i + 1, Count: len(names), Title: title, Artist: "Example Artist"}
