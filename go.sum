@@ -16,6 +16,8 @@ github.com/NickBevers/iglo-music v0.7.1-0.20261223113005-ce6d5c732dae h1:JfFS1g3
 github.com/NickBevers/iglo-music v0.7.1-0.20261223113005-ce6d5c732dae/go.mod h1:wbi/5MxJjRdDkuPM5C9Xe1vNQAex1vHIa2ybdBE3JjU=
 github.com/NickBevers/iglo-music v0.7.1-0.20261223113741-4b2ddb4ef852 h1:oMt7NezGHDFDU85Y2fZ7Ds5qUrXIzAAvXigogHnGMwY=
 github.com/NickBevers/iglo-music v0.7.1-0.20261223113741-4b2ddb4ef852/go.mod h1:wbi/5MxJjRdDkuPM5C9Xe1vNQAex1vHIa2ybdBE3JjU=
+github.com/NickBevers/iglo-music v0.7.1-0.20261223121221-90f2053260dd h1:Yd6Ecjo45ETi9DW+611+jEot8sxcdcZmQu602B6WLfA=
+github.com/NickBevers/iglo-music v0.7.1-0.20261223121221-90f2053260dd/go.mod h1:wbi/5MxJjRdDkuPM5C9Xe1vNQAex1vHIa2ybdBE3JjU=
 github.com/NickBevers/iglo-remote v0.0.0-20261216185205-0fbc41869a29 h1:u84cInt0D0sMlFyZXPXoiI5VqHOJP0eCkuB5j80Ljvw=
 github.com/NickBevers/iglo-remote v0.0.0-20261216185205-0fbc41869a29/go.mod h1:vGSrzvweZqvxKdXG3lsHOH+8J6qLREzuzKcjxff64uM=
 github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
