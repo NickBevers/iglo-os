@@ -49,6 +49,11 @@ type Console interface {
 }
 
 // Logs reads journals and Docker logs through the host agent.
+// Processes lists the busiest processes of the host or a container, through the host agent.
+type Processes interface {
+	Processes(ctx context.Context, query agent.ProcessQuery) (agent.ProcessList, error)
+}
+
 type Logs interface {
 	Journal(ctx context.Context, query agent.JournalQuery) ([]agent.LogEntry, error)
 	DockerLogs(ctx context.Context, vmid, lines int) (agent.DockerLogs, error)
@@ -155,6 +160,7 @@ type Options struct {
 	Tailscale  Tailscale
 	Backups    Backups
 	Logs       Logs
+	Processes  Processes
 	Console    Console
 	Apps       Apps
 	Workloads  Workloads
@@ -221,6 +227,7 @@ func New(options Options) http.Handler {
 	mux.Handle("POST /api/guests/{node}/{type}/{vmid}/{action}", s.requireSession(http.HandlerFunc(s.guestAction)))
 	mux.Handle("GET /api/usage/{node}", s.requireSession(http.HandlerFunc(s.nodeUsage)))
 	mux.Handle("GET /api/usage/{node}/{type}/{vmid}", s.requireSession(http.HandlerFunc(s.guestUsage)))
+	mux.Handle("GET /api/processes", s.requireSession(http.HandlerFunc(s.processes)))
 	mux.Handle("GET /api/updates", s.requireSession(http.HandlerFunc(s.updatesStatus)))
 	mux.Handle("GET /api/updates/runs/{id}", s.requireSession(http.HandlerFunc(s.updatesRun)))
 	mux.Handle("POST /api/updates/check", s.requireSession(http.HandlerFunc(s.updatesCheck)))

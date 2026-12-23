@@ -73,6 +73,11 @@ the host. Several loops called it every 10 to 15 seconds:
 - **Listen instead of asking.** Where the software inside the container can
   push, the agent keeps one `pct exec curl -N` open and passes the events on.
   See the next section.
+- **Read the host, not the guest.** The CPU and Memory pages list processes
+  without `pct exec` or `docker stats`. The agent reads `/proc` and the cgroup
+  of each process on the host, and only while a page asks. Pages within 2
+  seconds share one sample. On the live host, with 741 processes, a fresh read
+  took 1 second (the window it measures) and a shared one under a millisecond.
 
 **Gain.** Half the `pct` calls of the worker leases, and for gaming, one
 long-lived process instead of 12 new ones a minute (counted).

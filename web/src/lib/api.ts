@@ -88,6 +88,39 @@ export type UsagePoint = {
 
 export type UsageTarget = { node: string; type?: Guest['type']; vmid?: number }
 
+export type ResourceKind = 'cpu' | 'memory'
+
+// One process of the host or of a container. cpu is busy CPU threads over the
+// sample, 1 being one thread all the time. rssBytes is resident memory, in
+// which shared pages count for every process that maps them.
+export type ProcessRow = {
+    pid: number
+    // The PID inside the container, when it differs.
+    nsPid?: number
+    name: string
+    cpu: number
+    rssBytes: number
+    guest?: number
+    guestType?: Guest['type']
+    // The Docker container the process runs in.
+    service?: string
+}
+
+// Why there is no process list: a VM runs its own kernel, a stopped guest has
+// no processes, and an older host agent or one that does not answer has no list.
+export type ProcessesReason = 'vm' | 'stopped' | 'missing' | 'agent-old' | 'agent-offline'
+
+export type Processes = {
+    available: boolean
+    reason?: ProcessesReason
+    // host, or the VMID of a guest.
+    target: string
+    sampledAt?: string
+    windowSeconds: number
+    count: number
+    processes: ProcessRow[]
+}
+
 export type Session = { username: string }
 export type MusicJob = {
     id: string
@@ -1106,6 +1139,8 @@ export const api = {
             'GET',
             `/usage/${type ? `${node}/${type}/${vmid}` : node}?${new URLSearchParams({ timeframe })}`,
         ),
+    processes: (target: string, sort: ResourceKind) =>
+        request<Processes>('GET', `/processes?${new URLSearchParams({ target, sort })}`),
     updates: () => request<Updates>('GET', '/updates'),
     updateRun: (id: string) => request<UpdateRun>('GET', `/updates/runs/${id}`),
     checkUpdates: () => request<void>('POST', '/updates/check'),

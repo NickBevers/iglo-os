@@ -76,6 +76,7 @@ func run(socketPath, adminPath string, socketGID int, logger *slog.Logger) error
 	gpu := agent.NewGPU()
 	gpu.Logger = logger
 	agent.RegisterGPU(mux, gpu)
+	agent.RegisterProcesses(mux, agent.NewProcesses())
 	mux.HandleFunc("GET /v1/health", health)
 	mux.HandleFunc("GET /v1/memory", func(w http.ResponseWriter, r *http.Request) {
 		memory, err := agent.ReadHostMemory()

@@ -259,6 +259,7 @@ func serve() error {
 		Tailscale:  tailscaleService,
 		Backups:    backupService,
 		Logs:       agentClient,
+		Processes:  agentClient,
 		Console:    agentClient,
 		Apps:       appsService,
 		Workloads:  workloadService,

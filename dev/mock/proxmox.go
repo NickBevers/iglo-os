@@ -111,6 +111,14 @@ func (p *fakeProxmox) resources(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// With the file vm-running, the VM runs, to try a VM on the CPU and Memory pages.
+	if _, err := os.Stat(statePath("vm-running")); err == nil {
+		for _, resource := range resources {
+			if resource["vmid"] == 200 {
+				resource["status"], resource["cpu"], resource["mem"], resource["uptime"] = "running", 0.4, 5_100_000_000, 7200
+			}
+		}
+	}
 	if _, err := os.Stat(statePath("headscale-budget-overflow")); err == nil {
 		resources = append(resources, map[string]any{"type": "qemu", "node": "pve", "vmid": 999, "name": "budget-fixture", "status": "stopped", "maxmem": int64(24 << 30)})
 	}
