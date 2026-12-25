@@ -12,7 +12,9 @@ export function FDroidPage() {
         <div className="flex flex-col gap-6">
             <header>
                 <h1 className="page-title">F-Droid</h1>
-                <p className="text-sm text-muted-foreground">Add the private Iglo Music repository to your phone.</p>
+                <p className="text-sm text-muted-foreground">
+                    Add the private repository for Iglo Music and Iglo Games to your phone.
+                </p>
             </header>
             {isPending && <p>Loading repository details…</p>}
             {error && <p role="alert">{error.message}</p>}
@@ -21,7 +23,7 @@ export function FDroidPage() {
                     <p className="text-sm">In F-Droid, open Repositories and scan this QR code.</p>
                     <img
                         src={`data:image/png;base64,${data.qrPng}`}
-                        alt="QR code for adding the Iglo Music repository"
+                        alt="QR code to add the repository for Iglo Music and Iglo Games"
                         className="size-56 rounded bg-white [image-rendering:pixelated]"
                     />
                     <p className="max-w-full font-mono text-sm break-all">
@@ -30,7 +32,8 @@ export function FDroidPage() {
                     <p className="text-sm font-medium">Fingerprint</p>
                     <p className="max-w-full font-mono text-sm break-all">{data.fingerprint}</p>
                     <p className="text-sm text-muted-foreground">
-                        Copy signed Iglo Music APKs to the incoming folder on the Apps share to publish an update.
+                        To publish updates for Iglo Music and Iglo Games, copy signed APKs to the incoming folder on the
+                        Apps share.
                     </p>
                 </section>
             )}

@@ -1,10 +1,14 @@
-# F-Droid for Iglo Music
+# F-Droid for Iglo Music and Iglo Games
 
 F-Droid serves signed Android releases on port 8794. It uses one core, 512 MiB of
 RAM and an 8 GB disk in a Debian 13 container. The repository is a static folder
 at `/var/lib/iglo-fdroid/current/repo`. You can copy it to another static host.
 Update the repository URL and sign the index again for the new address
 before asking phones to add it.
+
+Existing repositories keep their address and fingerprint. Only the name shown
+in F-Droid changes from **Iglo Music** to **Iglo**. Phones that already use
+the repository keep receiving updates without any setup.
 
 On a local Debian 13 test container limited to one core and 512 MiB, the working
 set was 108 MiB idle and peaked at 247 MiB while publishing four v2-signed
@@ -27,16 +31,26 @@ Install **F-Droid** from **Apps**. The installer creates `incoming` and
 
 ## Publish a release from the Mac
 
-Iglo Music 0.3.0 has version code 5 and requires Android 8 or later.
+Both apps require Android 8 or later and use the same release key.
+The importer accepts only these packages.
 
-1. In `iglo-music/android`, run `./gradlew :app:assembleRelease`.
+| App | Package | Build directory |
+| --- | --- | --- |
+| Iglo Music | `com.nickbevers.iglomusic` | `iglo-music/android` |
+| Iglo Games | `com.nickbevers.iglogames` | `iglo-games/android` |
+
+Iglo Music 0.3.0 has version code 5. Iglo Games starts at 0.1.0 with
+version code 1. Raise the version code for the app you publish.
+
+1. In the app’s build directory, run `./gradlew :app:assembleRelease`.
 2. In Finder, copy `app/build/outputs/apk/release/app-release.apk` into
    `Apps/incoming` on the NAS.
 3. The timer checks once a minute and waits at least 60 seconds after the last
    file change. It skips dotfiles such as Finder's AppleDouble files and
-   publishes signed `com.nickbevers.iglomusic` APKs with increasing version
-   codes. The repository keeps the last three releases. A byte-for-byte repeat
-   of the latest APK is cleared from incoming.
+   checks the APK signature and package. Each app keeps its three latest
+   releases. A new APK must have a higher version code than the latest
+   release of that app. The importer clears an exact copy of that release
+   from incoming.
 4. Check `Apps/rejected` and `journalctl -u iglo-fdroid-import.service` for
    rejected files. They keep the original file name with a UTC timestamp,
    and the folder keeps the newest 20. When a signing tool fails, the APK
@@ -68,7 +82,7 @@ after app operations.
 
 In Iglo-OS, open **Apps → F-Droid**. In the F-Droid client, open
 **Repositories** and scan the QR code. You can also paste the displayed link.
-Compare the fingerprint before adding the repository. Then find **Iglo Music**
+Compare the fingerprint before adding the repository. Then find **Iglo Music** or **Iglo Games**
 and install it. F-Droid can update an existing copy when its APK carries the
 same signer and a higher version code.
 
@@ -114,7 +128,7 @@ gpg --decrypt fdroid-repo-password.gpg | host_secret_put fdroid_repo_password
 ```
 
 If you lose the signing identity, install a fresh repository and remove and
-add it again on each phone. Installed Iglo Music APKs keep their original
+add it again on each phone. Installed APKs keep their original
 release signature.
 
 ## Run the importer tests

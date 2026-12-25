@@ -35,6 +35,7 @@ install_files() {
     '
     pct push "$CT_ID" "$STACK_DIR/repository.py" /usr/local/lib/iglo-fdroid/repository.py --perms 0644
     pct push "$CT_ID" "$STACK_DIR/com.nickbevers.iglomusic.yml" /usr/local/lib/iglo-fdroid/com.nickbevers.iglomusic.yml --perms 0644
+    pct push "$CT_ID" "$STACK_DIR/com.nickbevers.iglogames.yml" /usr/local/lib/iglo-fdroid/com.nickbevers.iglogames.yml --perms 0644
     pct push "$CT_ID" "$STACK_DIR/nginx.conf" /usr/local/lib/iglo-fdroid/nginx.conf --perms 0644
     local unit
     for unit in iglo-fdroid.service iglo-fdroid-import.service iglo-fdroid-import.timer; do

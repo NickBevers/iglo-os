@@ -1,4 +1,4 @@
-"""Import Iglo Music APKs and publish complete signed repository generations."""
+"""Import Iglo APKs and publish complete signed repository generations."""
 
 import base64
 from datetime import datetime, timezone
@@ -21,8 +21,8 @@ import zipfile
 STATE = Path("/var/lib/iglo-fdroid")
 SHARE = Path("/data/apps")
 ASSETS = Path(__file__).resolve().parent
-PACKAGE = "com.nickbevers.iglomusic"
-METADATA = ASSETS / f"{PACKAGE}.yml"
+PACKAGES = ("com.nickbevers.iglomusic", "com.nickbevers.iglogames")
+METADATA = {package: ASSETS / f"{package}.yml" for package in PACKAGES}
 PRIVATE_NETWORKS = tuple(
     ipaddress.ip_network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
@@ -88,8 +88,6 @@ def initialize():
         "repo_keyalias": "fdroid",
         "keystorepass": {"env": "FDROID_KEY_STORE_PASS"},
         "keypass": {"env": "FDROID_KEY_PASS"},
-        "repo_name": "Iglo Music",
-        "repo_description": "Iglo Music releases for Android.",
     }
     (directory / "config.yml").write_text(yaml.safe_dump(config))
     (directory / "config.yml").replace(STATE / "config.yml")
@@ -97,13 +95,16 @@ def initialize():
 
 
 def published_apks(current):
-    return sorted(
-        current.glob(f"repo/{PACKAGE}_*.apk"),
-        key=lambda apk: int(apk.stem.rsplit("_", 1)[1]),
-    )
+    return {
+        package: sorted(
+            current.glob(f"repo/{package}_*.apk"),
+            key=lambda apk: int(apk.stem.rsplit("_", 1)[1]),
+        )
+        for package in PACKAGES
+    }
 
 
-def publish(url, fingerprint, credentials, previous, candidate=None):
+def publish(url, fingerprint, credentials, releases):
     import yaml
 
     generation = STATE.resolve() / f"generation-{uuid.uuid4().hex}"
@@ -112,13 +113,18 @@ def publish(url, fingerprint, credentials, previous, candidate=None):
         repo = generation / "repo"
         repo.mkdir()
         (generation / "metadata").mkdir()
-        shutil.copyfile(METADATA, generation / "metadata" / METADATA.name)
+        for metadata in METADATA.values():
+            shutil.copyfile(metadata, generation / "metadata" / metadata.name)
         config = yaml.safe_load((STATE / "config.yml").read_text())
         config["repo_url"] = url
+        config["repo_name"] = "Iglo"
+        config["repo_description"] = "Iglo Music and Iglo Games releases for Android."
         (generation / "config.yml").write_text(yaml.safe_dump(config))
-        apks = previous if candidate is None else [*previous, candidate]
-        for apk in apks[-3:]:
-            shutil.copyfile(apk, repo / apk.name)
+        expected = set()
+        for package, apks in releases.items():
+            for apk in apks[-3:]:
+                shutil.copyfile(apk, repo / apk.name)
+                expected.add((package, f"/{apk.name}"))
         options = ["--create-metadata"] if not (STATE / "current").is_symlink() else []
         try:
             command(["fdroid", "update", *options], cwd=generation, env=credentials)
@@ -126,11 +132,14 @@ def publish(url, fingerprint, credentials, previous, candidate=None):
             raise PublishFailed("fdroid update failed while building the signed index") from None
         try:
             index = json.loads((repo / "index-v2.json").read_text())
-            versions = index["packages"].get(PACKAGE, {}).get("versions", {}).values()
-            indexed = {version["file"]["name"] for version in versions}
-        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            # Checked index v2 and SourceCode in fdroidserver 2.4.2 on 2026-12-25.
+            indexed = {
+                (package, version["file"]["name"])
+                for package, app in index["packages"].items()
+                for version in app["versions"].values()
+            }
+        except (FileNotFoundError, ValueError, KeyError, TypeError, AttributeError):
             raise PublishFailed("fdroid update did not produce a readable index") from None
-        expected = {f"/{apk.name}" for apk in apks[-3:]}
         if indexed != expected or not (repo / "entry.jar").is_file():
             raise PublishFailed("The signed index did not contain every expected release")
         (generation / "connection.json").write_text(json.dumps(connection(url, fingerprint)))
@@ -170,7 +179,7 @@ def copy_settled(source, destination, before):
         return bool(remaining) and snapshot(os.fstat(upload.fileno())) == snapshot(before)
 
 
-def validate(upload, signer):
+def validate(upload, signers):
     # Debian's apksigner verifies APK v2. Pin the full certificate digest
     # here and in the fdroidserver 2.4.2 AllowedAPKSigningKeys metadata.
     try:
@@ -186,8 +195,8 @@ def validate(upload, signer):
             raise Rejected("The file is broken or its APK signature is invalid") from None
         raise PublishFailed("apksigner could not verify the APK") from None
     digests = [line.split(": ", 1)[1] for line in output.splitlines() if "certificate SHA-256 digest: " in line]
-    if digests != [signer]:
-        raise Rejected("The APK signer does not match the Iglo Music release key")
+    if len(digests) != 1 or digests[0] not in signers.values():
+        raise Rejected("The APK must have one trusted signer")
     from fdroidserver.common import get_apk_id
 
     try:
@@ -198,9 +207,13 @@ def validate(upload, signer):
         if "<manifest> must be the first element" not in str(error):
             raise
         raise Rejected("The APK manifest could not be read") from None
-    if package != PACKAGE or not isinstance(version, int) or not 1 <= version <= 2100000000:
-        raise Rejected("The APK needs the Iglo Music package and a valid version code")
-    return version
+    if package not in PACKAGES:
+        raise Rejected("The APK must be Iglo Music or Iglo Games")
+    if digests[0] != signers[package]:
+        raise Rejected("The APK signer does not match the release key")
+    if not isinstance(version, int) or not 1 <= version <= 2100000000:
+        raise Rejected("The APK needs a valid version code")
+    return package, version
 
 
 def reject(source, reason):
@@ -230,7 +243,7 @@ def prune_rejected(folder):
         old.unlink(missing_ok=True)
 
 
-def import_apk(source, url, fingerprint, credentials, signer):
+def import_apk(source, url, fingerprint, credentials, signers):
     upload = STATE / ".incoming.apk"
     before = None
     staged = None
@@ -238,9 +251,10 @@ def import_apk(source, url, fingerprint, credentials, signer):
         before = source.lstat()
         if not copy_settled(source, upload, before):
             return
-        version = validate(upload, signer)
-        previous = published_apks(STATE / "current")
-        destination = f"{PACKAGE}_{version}.apk"
+        package, version = validate(upload, signers)
+        releases = published_apks(STATE / "current")
+        previous = releases[package]
+        destination = f"{package}_{version}.apk"
         if previous and version <= int(previous[-1].stem.rsplit("_", 1)[1]):
             latest = previous[-1]
             if latest.name == destination and filecmp.cmp(upload, latest, shallow=False):
@@ -250,8 +264,9 @@ def import_apk(source, url, fingerprint, credentials, signer):
                 return
             raise Rejected("The APK version code must be higher than the latest published release")
         staged = upload.rename(STATE / destination)
-        publish(url, fingerprint, credentials, previous, staged)
-        logging.info("Published Iglo Music version code %d", version)
+        previous.append(staged)
+        publish(url, fingerprint, credentials, releases)
+        logging.info("Published %s version code %d", package, version)
     except Rejected as error:
         if before is not None and snapshot(source.lstat()) == snapshot(before):
             reject(source, error)
@@ -322,9 +337,12 @@ def process_uploads():
         if uploads:
             import yaml
 
-            signer = yaml.safe_load(METADATA.read_text())["AllowedAPKSigningKeys"][0]
+            signers = {
+                package: yaml.safe_load(path.read_text())["AllowedAPKSigningKeys"][0]
+                for package, path in METADATA.items()
+            }
             for source in uploads:
-                import_apk(source, url, fingerprint, credentials, signer)
+                import_apk(source, url, fingerprint, credentials, signers)
     address_check.touch()
 
 

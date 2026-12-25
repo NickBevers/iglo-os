@@ -156,7 +156,7 @@ var Catalog = []App{{
 	HostStats:   true,
 	Links:       []Link{},
 }, {
-	ID: agent.FDroidApp, Name: "F-Droid", Description: "Serve signed Iglo Music updates to your Android phone.", Tag: agent.FDroidApp, Stack: true, Links: []Link{},
+	ID: agent.FDroidApp, Name: "F-Droid", Description: "Serve signed updates for Iglo Music and Iglo Games to your Android phone.", Tag: agent.FDroidApp, Stack: true, Links: []Link{},
 }, {
 	ID: agent.HeadscaleApp, Name: "Headscale", Description: "Your own private network controller and relay. Native services in a 512 MiB container. Requires public HTTPS and a static LAN address.", Tag: "headscale", Stack: true, Links: []Link{},
 }}

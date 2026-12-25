@@ -1,0 +1,9 @@
+Categories:
+  - Games
+License: MIT
+SourceCode: https://github.com/NickBevers/iglo-games
+AutoName: Iglo Games
+Summary: Play games from Iglo-OS on your phone
+Description: Starts your Iglo Games library on the phone through Moonlight.
+AllowedAPKSigningKeys:
+  - 217ab6a402aeeb70eb43d632bb32d164a8156536738abc528f55a52498f2f52e
