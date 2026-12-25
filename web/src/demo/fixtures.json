@@ -206,7 +206,7 @@
      "vmid": 190
     },
     {
-     "description": "Serve signed Iglo Music updates to your Android phone.",
+     "description": "Serve signed updates for Iglo Music and Iglo Games to your Android phone.",
      "id": "fdroid",
      "installed": true,
      "links": [],

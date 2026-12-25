@@ -41,7 +41,7 @@ const descriptions: Record<string, string> = {
     headscale:
         'Install your own Headscale controller and HTTPS proxy. Public DNS and router settings stay under your control.',
     photos: 'Install Immich in an isolated container with a local database and scoped access to your Photos and Backups shares.',
-    fdroid: 'Publish Iglo Music from a dedicated writable Apps share.',
+    fdroid: 'Publish Iglo Music and Iglo Games from a dedicated writable Apps share.',
     music: 'Install a music worker with local staging and write access to your Music share.',
     inbox: 'Install Video tools to import Inbox videos and shrink selected library files. The Videos share is writable.',
     gaming: 'Experimental. Install Wolf with ES-DE in a privileged container, with read access to your Games share. It only runs while you play.',

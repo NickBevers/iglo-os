@@ -57,7 +57,7 @@ bundle: build music-library
 	install -m 0644 deploy/stacks/video/iglo-video.service $(BUNDLE)/stacks/video/
 	mkdir -p $(BUNDLE)/stacks/fdroid
 	install -m 0755 deploy/stacks/fdroid/install.sh $(BUNDLE)/stacks/fdroid/
-	install -m 0644 deploy/stacks/fdroid/repository.py deploy/stacks/fdroid/com.nickbevers.iglomusic.yml deploy/stacks/fdroid/nginx.conf deploy/stacks/fdroid/iglo-fdroid.service deploy/stacks/fdroid/iglo-fdroid-import.service deploy/stacks/fdroid/iglo-fdroid-import.timer $(BUNDLE)/stacks/fdroid/
+	install -m 0644 deploy/stacks/fdroid/repository.py deploy/stacks/fdroid/com.nickbevers.iglomusic.yml deploy/stacks/fdroid/com.nickbevers.iglogames.yml deploy/stacks/fdroid/nginx.conf deploy/stacks/fdroid/iglo-fdroid.service deploy/stacks/fdroid/iglo-fdroid-import.service deploy/stacks/fdroid/iglo-fdroid-import.timer $(BUNDLE)/stacks/fdroid/
 	mkdir -p $(BUNDLE)/stacks/gaming
 	install -m 0755 deploy/stacks/gaming/install.sh deploy/stacks/gaming/diagnose.sh $(BUNDLE)/stacks/gaming/
 	install -m 0644 deploy/stacks/gaming/compose.yaml deploy/stacks/gaming/config.toml $(BUNDLE)/stacks/gaming/

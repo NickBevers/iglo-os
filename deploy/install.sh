@@ -305,7 +305,7 @@ install_scripts() {
         local fdroid_bundle="$BUNDLE_DIR/stacks/fdroid" fdroid_scripts="$SCRIPTS_DIR/stacks/fdroid"
         install -d -m 0755 "$fdroid_scripts"
         install -m 0755 "$fdroid_bundle/install.sh" "$fdroid_scripts/"
-        install -m 0644 "$fdroid_bundle/repository.py" "$fdroid_bundle/com.nickbevers.iglomusic.yml" "$fdroid_bundle/nginx.conf" "$fdroid_bundle/iglo-fdroid.service" "$fdroid_bundle/iglo-fdroid-import.service" "$fdroid_bundle/iglo-fdroid-import.timer" "$fdroid_scripts/"
+        install -m 0644 "$fdroid_bundle/repository.py" "$fdroid_bundle/com.nickbevers.iglomusic.yml" "$fdroid_bundle/com.nickbevers.iglogames.yml" "$fdroid_bundle/nginx.conf" "$fdroid_bundle/iglo-fdroid.service" "$fdroid_bundle/iglo-fdroid-import.service" "$fdroid_bundle/iglo-fdroid-import.timer" "$fdroid_scripts/"
     fi
     if [[ -d "$BUNDLE_DIR/stacks/headscale" ]]; then
         install -d -m 0755 "$SCRIPTS_DIR/stacks/headscale"
